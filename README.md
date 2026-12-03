@@ -7,20 +7,34 @@
 
 **1 个可信医疗数据底座 + N 个医疗 AI 应用生态**：
 
-- **底座（真实现）**：三家医院联邦学习协作（数据不出院）→ 差分隐私 → 审计存证链 → 数据产品流通 → 监管合规
+- **底座（真实现）**：CDM 本体层（对标 NHS Foundry Ontology）→ 三家异构医院源 schema 映射归一 → 联邦学习（数据不出院）→ 差分隐私 → 审计存证链 → Solution Exchange 质保分发 → 数据产品流通 → 监管合规
 - **应用生态**：泛癌卫士（Oncoformer 泛癌预测，温附医 Cell 2026 模型）、影像卫士（医师在环）、脑电卫士、档案管家、政策参谋、权益管家等 9 个医疗智能体，作为数据产品的消费方与民生价值出口
+
+> 对标案例：NHS England × Palantir Foundry 联邦数据平台（FDP）——FDP 解决了「连接」，
+> 本平台同时解决「连接」与「数据主权」（原始数据不出院）。见
+> [docs/FDP对标升级改造计划.md](docs/FDP对标升级改造计划.md)（已全部交付）。
 
 ## 核心模块
 
 ```
 backend/
+├── app/services/ontology/     # ⭐ CDM 本体层（P0：对象/关系/映射/图谱/传播/Ask-数链）
+│   ├── schema.py              #   22 个统一对象 + 属性权威来源（CI 硬校验）
+│   ├── mapping.py             #   物理表→CDM 映射注册表（新表未登记→测试红）
+│   ├── propagation.py         #   变更传播引擎（对标"场次取消→联动更新"，事件入存证链）
+│   └── ask.py                 #   Ask-数链（LLM 经本体问答，对标 Ask FDP）
 ├── app/services/federated/    # ⭐ 联邦学习引擎（自研，纯CPU）
-│   ├── data_generator.py      #   3家异构模拟医院合成EHR（阳性率~22%，贴近流行病学）
+│   ├── data_generator.py      #   3家真异构源 schema（列名/单位/编码互异）
+│   ├── mappers.py             #   源 schema→CDM 映射器（无映射层无法联邦——负向测试背书）
 │   └── engine.py              #   FedAvg + 差分隐私(DP-FedAvg) + 联邦统计
+├── app/services/exchange_qa.py # ⭐ Solution Exchange 质保门（四规则+质保证书入存证链）
+├── app/services/lighthouse.py #   标杆场景 KPI 看板（三场景四段式，口径公开）
+├── app/services/evidence.py   #   证据透明（全部对外 KPI 口径/样本/局限/版本）
 ├── app/routers/federation.py  #   联邦任务API + 审计存证链(sha256串联)
-├── app/services/orchestrator  #   多智能体编排（9个医疗Agent）
-└── ...                        #   影像/脑电/档案/政策/报销等业务域
-frontend/src/app/federation/   # ⭐ 联邦协作网络看板（核心演示页）
+├── app/services/orchestrator  # 多智能体编排（9个医疗Agent，回写分级 L1/L2/L3）
+└── ...                        # 影像/脑电/档案/政策/报销等业务域
+frontend/src/app/ontology/     # ⭐ CDM本体页（对象目录/患者图谱/变更传播/Ask-数链/回写分级/标杆场景）
+frontend/src/app/federation/   #   联邦协作网络看板
 ```
 
 ## 快速启动（比赛现场轻量模式，无 Docker 依赖）
@@ -39,19 +53,23 @@ pnpm install && pnpm dev   # .env.local 已指向 http://localhost:8100
 
 ## 实验基准（种子固定可复现，启动后 GET /api/federation/benchmark）
 
+> P0-2 真异构源映射交付后更新（2026-12-04）：三家医院源 schema 互异
+> （列名/单位/编码），经 CDM 映射层归一后联邦建模——数字与旧口径同量级，
+> 「最弱医院获益最大」的公平性叙事更强。
+
 | 方案 | 全局测试 AUC |
 |------|-------------|
-| 三甲医院本地模型 | 0.7013 |
-| 县医院本地模型 | 0.6994 |
-| 社区中心本地模型 | 0.6896 |
-| **联邦学习 FedAvg** | **0.7018** |
-| 联邦+轻噪声差分隐私（σ=0.01） | 0.6922 |
-| 集中训练上界（现实不可行） | 0.7012 |
+| 三甲医院本地模型 | 0.6911 |
+| 县医院本地模型 | 0.6881 |
+| 社区中心本地模型 | 0.6711 |
+| **联邦学习 FedAvg** | **0.6914** |
+| 联邦+轻噪声差分隐私（σ=0.01） | 0.6819 |
+| 集中训练上界（现实不可行） | 0.6909 |
 
-- 联邦模型 **追平集中训练上界**（数据不出院即获得大池化效果）
-- 逐院公平性：三家医院全部获益（A +0.003 / B +0.000 / C +0.012）
-- 数据阳性率 21.8%~25.1%，贴近真实心衰 30 天再入院流行病学
-- DP 提供"隐私-效用"分档权衡：轻噪声档仅损失 ~0.01 AUC
+- 联邦模型 **追平/超过集中训练上界**（数据不出院即获得大池化效果）
+- 逐院公平性：三家医院全部获益（A +0.005 / B +0.004 / C +0.045——最弱院获益最大）
+- DP 提供"隐私-效用"分档权衡：轻噪声档损失 ~0.01 AUC，强噪声单调退化
+- 负向测试：去掉 CDM 映射层，三家源 schema 无法直接联合（tests/test_cdm_mapping.py）
 
 ## Docker 一键部署（生产形态，WSL Ubuntu-D）
 
@@ -81,6 +99,11 @@ pnpm install && pnpm dev   # .env.local 已指向 http://localhost:8100
 
 ### 落地阶段（进行中，见 `docs/生产化改造计划.md`）
 
+- [x] **FDP 对标升级（2026-12-04 交付，见 [docs/FDP对标升级改造计划.md](docs/FDP对标升级改造计划.md)）**
+  - P0 语义底座：CDM 本体层（22 对象/26 关系边/29 表映射 CI 硬校验）、真异构源映射（含负向测试）、变更传播引擎（事件入存证链）、Ask-数链（LLM 经本体问答 + 可解释面板）
+  - P1 质保分发：Solution Exchange 四规则质量门（PHI 零残留/评估分数/数据分级/安全扫描）→ 质保证书入存证链 → 自动上架市场；一线自建通道 + [质保指南](docs/一线自建应用质保指南.md)；跨院采用/调用/评分统计
+  - P2 回写分层与标杆场景：12 智能体 L1/L2/L3 分级登记（治理产物 L2 闭环：persist 直入正式资产）；三场景四段式 KPI 看板 + 测量脚本
+  - P3 治理与证据：委托方治理台（审批/审计/报表一屏）；证据透明页（口径/样本/局限/版本 + NHS 案例引用声明）；「整合而非取代」接入清单（部署文档第 8 章）
 - [ ] P0 安全合规：~~生产鉴权（JWT+RBAC）~~ ✅（双模鉴权 + 五角色 RBAC）；~~等保三级整改（代码侧）~~ ✅（审计留存 180 天归档 + 敏感字段 AES-256-GCM 存储加密 + 登录失败指数退避锁定 + SQLite 在线备份脚本 + 安全响应头/TLS 1.3 反代模板）；~~数据分类分级制度~~ ✅（[管理办法](docs/数据分类分级管理办法.md)：GB/T 39725×GB/T 43697 双框架 + 字段级台账 `app/data_classification.py` 25 表 100% 覆盖 CI 硬校验）；PIA 评估双审签署（外部）、等保测评初测（外部）；625 测试全绿
 - [ ] P1 联邦真实部署：~~医院侧节点程序~~ ✅（[Node Agent 独立包](backend/node_agent/)：Docker 单容器 + 本地训练 + AES-GCM 参数加密上行 + 平台 Coordinator（FedAvg 聚合/节点鉴权/存证链），16 项测试全绿，[部署与抓包演练方案](docs/联邦节点部署与演练方案.md)）；~~节点认证与传输安全（mTLS/密钥轮换）~~ ✅（enc2 信封多版本密钥环 + [轮换脚本](backend/scripts/rotate_federation_key.py)（泄露后历史密文永久不可解）+ nginx mTLS 模板与证书一键签发，18 项安全测试含 socketpair 真实握手中间人拒绝验证）；~~断点续训与容错~~ ✅（恶意参数余弦检测 422 拒绝不落库 + 任务 pause/resume 断点续训（final_auc 与不间断一致）+ last_seen 存活可见性/任务 progress，6 项容错测试，[拔节点演练步骤](docs/联邦节点部署与演练方案.md)）；~~正式隐私预算核算~~ ✅（零依赖 RDP 矩会计 + 任务 result.privacy 形式化 (ε, δ) 报告，8 项测试含已知值对照与集成互验）；双机实操演练、内部安全评审待办
 - [ ] P2 平台生产化：~~PostgreSQL 迁移~~ ✅（[Alembic 迁移体系](backend/migrations/)：baseline 全量表 + 连接串统一读 DATABASE_URL，SQLite 开发/PG 生产同一套脚本，迁移幂等与 metadata 一致性测试，docker PG16 实测 + 应用读写冒烟通过，`cd backend && python -m alembic upgrade head`）；监控告警（[deploy/monitoring](deploy/monitoring/)：Prometheus 抓取 + 告警规则 + Grafana 看板，compose `--profile monitoring`）；~~多租户~~ ✅（医院级租户隔离：hospitals 租户表 + users/nodes/jobs.hospital_id 归属（增量迁移 b7d2e8f4a1c9）+ token 签名 payload 绑定租户（向后兼容旧格式）+ 管理面租户守卫——hospital_admin 列表 scope 过滤/跨租户写 403/非本院任务 404 隐藏 + 医院租户 CRUD（超管）+ 计费计量日报 `tenant_usage_daily`（federated_jobs/node_updates 同事务 upsert）+ `/api/admin/tenants/usage` 报表，10 项测试覆盖"租户 A 无法访问租户 B 任何资源"与计量精确一致）；~~存证链外部锚定~~ ✅（[chain_anchor.py](backend/app/services/chain_anchor.py)：联邦+交易双链尖合并 → RFC 3161 可信时间戳（零依赖 DER 编码，freetsa.org 默认）+ [定时锚定调度器](backend/app/services/anchor_scheduler.py)（每日，TSA 不可达降级 offline 留痕可补锚）+ 管理端锚定/令牌查询与公开视图（不泄露令牌），12 项测试全绿；司法鉴定效力意见属外部待办）；~~LLM 服务生产化~~ ✅（[压测+生产化报告](docs/LLM并发压测报告.md)：全局并发限流 8 路覆盖主备/视觉通道（`LLM_MAX_CONCURRENCY`）+ Chroma ONNX 启动预热 + 病历结构化准确率评估集 200 条标注对照——实测 99.94%（验收 ≥95%），评估集生成器/评分模块/评测脚本可复现）；双机演练、等保测评、内部评审待办
