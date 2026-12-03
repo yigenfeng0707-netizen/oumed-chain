@@ -21,6 +21,7 @@ import {
   X,
   Smartphone,
   CheckCircle2,
+  ShieldCheck,
 } from "lucide-react";
 import {
   BarChart,
@@ -43,10 +44,17 @@ import {
   precreatePayment,
   getPaymentOrder,
   completeSandboxPayment,
+  listExchangeApplications,
+  getExchangeStats,
+  adoptExchangeApp,
+  callExchangeApp,
+  rateExchangeApp,
   type DataProductItem,
   type DataTransactionItem,
   type RegulatoryView,
   type PaymentOrderView,
+  type ExchangeApplicationItem,
+  type ExchangeStats,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -252,6 +260,9 @@ export default function MarketplacePage() {
           <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{payError}</div>
         )}
       </section>
+
+      {/* 质保应用（Solution Exchange） */}
+      <ExchangeAppsSection />
 
       {/* 最近成交 + 存证链 */}
       {lastTx && (
@@ -520,5 +531,147 @@ function PaymentDialog({
         )}
       </motion.div>
     </div>
+  );
+}
+
+// ==================== 质保应用（Solution Exchange · P1-1/P1-2/P1-3） ====================
+
+const QA_RULE_LABELS: Record<string, string> = {
+  phi_zero_residual: "PHI 零残留",
+  eval_score: "评估分数",
+  data_classification: "数据分级",
+  security_scan: "安全扫描",
+};
+
+function ExchangeAppsSection() {
+  const [apps, setApps] = useState<ExchangeApplicationItem[]>([]);
+  const [stats, setStats] = useState<Record<string, ExchangeStats>>({});
+  const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await listExchangeApplications("certified");
+      if (list) {
+        setApps(list);
+        const entries = await Promise.all(
+          list.map(async (a) => [a.id, await getExchangeStats(a.id)] as const),
+        );
+        setStats(Object.fromEntries(entries.filter(([, s]) => s !== null)) as Record<string, ExchangeStats>);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  async function interact(appId: string, kind: "adopt" | "call" | "rate", hospital = "B_县人民医院") {
+    if (kind === "adopt") await adoptExchangeApp(appId, hospital);
+    else if (kind === "call") await callExchangeApp(appId, hospital);
+    else await rateExchangeApp(appId, hospital, 5);
+    const s = await getExchangeStats(appId);
+    if (s) setStats((prev) => ({ ...prev, [appId]: s }));
+  }
+
+  return (
+    <section className="space-y-3">
+      <h2 className="flex items-center gap-2 text-base font-bold text-slate-800">
+        <ShieldCheck className="h-4 w-4 text-cyan-600" />
+        质保应用（Solution Exchange）
+        <span className="text-xs font-normal text-slate-400">
+          经四规则质量门签发质保证书，跨院分发复用 · 按临床有用性竞争
+        </span>
+        {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
+      </h2>
+      <div className="grid gap-3 md:grid-cols-2">
+        {apps.map((a) => {
+          const s = stats[a.id];
+          return (
+            <div key={a.id} className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
+              <div className="flex items-start gap-2">
+                <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-semibold text-slate-800">{a.app_name}</span>
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">v{a.version}</span>
+                    {a.self_built && (
+                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">一线自建</span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">{a.provider}</div>
+                </div>
+                <span className="ml-auto shrink-0 font-mono text-[10px] text-slate-400">
+                  证书 {a.certificate_hash.slice(0, 10)}…
+                </span>
+              </div>
+
+              {/* 质量门四规则徽章 */}
+              <div className="mt-2 flex flex-wrap gap-1">
+                {a.qa_results.map((r) => (
+                  <span key={r.rule}
+                        className={cn("rounded-full border px-1.5 py-0.5 text-[10px]",
+                          r.passed ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                   : "border-red-200 bg-red-50 text-red-600")}>
+                    {QA_RULE_LABELS[r.rule] || r.rule}{r.passed ? " ✓" : " ✗"}
+                  </span>
+                ))}
+              </div>
+
+              {/* 跨院采用统计 */}
+              {s && (
+                <div className="mt-2 grid grid-cols-4 gap-2 rounded-xl bg-sky-50/60 p-2 text-center">
+                  <div><div className="text-sm font-bold text-slate-800">{s.adoption_count}</div><div className="text-[10px] text-slate-400">采用医院</div></div>
+                  <div><div className="text-sm font-bold text-slate-800">{s.total_calls}</div><div className="text-[10px] text-slate-400">调用量</div></div>
+                  <div><div className="text-sm font-bold text-slate-800">{s.avg_rating ?? "—"}</div><div className="text-[10px] text-slate-400">有用性评分</div></div>
+                  <div><div className="text-sm font-bold text-slate-800">{s.rating_count}</div><div className="text-[10px] text-slate-400">评分数</div></div>
+                </div>
+              )}
+
+              <div className="mt-2 flex items-center gap-1.5">
+                <button onClick={() => interact(a.id, "adopt")}
+                        className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[11px] text-sky-700 hover:bg-sky-50">
+                  模拟他院采用
+                </button>
+                <button onClick={() => interact(a.id, "call")}
+                        className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[11px] text-sky-700 hover:bg-sky-50">
+                  记录调用
+                </button>
+                <button onClick={() => interact(a.id, "rate")}
+                        className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[11px] text-sky-700 hover:bg-sky-50">
+                  评分 ★5
+                </button>
+                <button onClick={() => setExpanded(expanded === a.id ? null : a.id)}
+                        className="ml-auto text-[11px] text-slate-400 hover:text-slate-600">
+                  {expanded === a.id ? "收起" : "质检详情"}
+                </button>
+              </div>
+
+              {expanded === a.id && (
+                <div className="mt-2 space-y-1 rounded-xl bg-slate-50 p-2">
+                  {a.qa_results.map((r) => (
+                    <div key={r.rule} className="text-[11px] text-slate-600">
+                      <span className={r.passed ? "text-emerald-600" : "text-red-500"}>
+                        {QA_RULE_LABELS[r.rule] || r.rule}
+                      </span>
+                      ：{r.detail}
+                    </div>
+                  ))}
+                  <div className="pt-1 font-mono text-[10px] text-slate-400">
+                    存证 {a.prev_hash.slice(0, 12)}… → {a.event_hash.slice(0, 12)}…
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {!apps.length && !loading && (
+          <div className="col-span-full rounded-2xl border border-dashed border-sky-200 p-6 text-center text-sm text-slate-400">
+            暂无质保应用——通过 POST /api/exchange/apply 提交应用清单，质量门全过即自动上架（见 docs/一线自建应用质保指南.md）
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

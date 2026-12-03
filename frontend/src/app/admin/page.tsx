@@ -37,6 +37,7 @@ import {
   FileText,
   ChevronRight,
   Wallet,
+  Gavel,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { API_BASE } from "@/lib/api";
@@ -114,8 +115,23 @@ interface UserProfileData {
   body_organ_summary: Record<string, { label: string; count: number; latest_event_date: string }>;
 }
 
-interface PaymentsData {
-  total: number;
+interface CommissionerOverview {
+  role: string;
+  approvals: {
+    pending_applications: Array<{ id: string; app_name: string; provider: string; status: string; self_built: boolean; reviewer_note: string; created_at: string }>;
+    recently_delisted: Array<{ id: string; app_name: string; provider: string; status: string; reviewer_note: string; created_at: string }>;
+    certified_apps: number;
+  };
+  audits: {
+    access_denials: number;
+    propagation_events: number;
+    last_anchor: { created_at: string | null; status: string; tip_hash: string | null };
+  };
+  reports: { hospital_tenants: number; market_total_amount: number };
+  note: string;
+}
+
+interface PaymentsData {  total: number;
   mode: string;
   paid_count: number;
   revenue_cents: number;
@@ -162,6 +178,7 @@ export default function AdminPage() {
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [payments, setPayments] = useState<PaymentsData | null>(null);
+  const [commissioner, setCommissioner] = useState<CommissionerOverview | null>(null);
   const [error, setError] = useState("");
 
   // 登录表单
@@ -197,6 +214,13 @@ export default function AdminPage() {
     }
   }, [authFetch]);
 
+  const loadCommissioner = useCallback(async () => {
+    const res = await authFetch("/api/admin/commissioner/overview");
+    if (res && res.ok) {
+      setCommissioner(await res.json());
+    }
+  }, [authFetch]);
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -216,7 +240,8 @@ export default function AdminPage() {
   useEffect(() => {
     if (token && !data) loadOverview();
     if (token && !payments) loadPayments();
-  }, [token, data, payments, loadOverview, loadPayments]);
+    if (token && !commissioner) loadCommissioner();
+  }, [token, data, payments, commissioner, loadOverview, loadPayments, loadCommissioner]);
 
   const loadProfile = useCallback(
     async (userId: number) => {
@@ -551,6 +576,66 @@ export default function AdminPage() {
                       </table>
                     </div>
                   )}
+                </CardContent>
+              </Card>
+            </motion.div>
+          )}
+
+          {/* 委托方治理台（P3-1：审批/审计/报表一屏整合） */}
+          {commissioner && (
+            <motion.div {...fadeIn} transition={{ duration: 0.4, delay: 0.4 }}>
+              <Card className="rounded-xl border border-gray-100 bg-white shadow-sm">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex flex-wrap items-center gap-2 text-base font-semibold">
+                    <Gavel className="h-4 w-4 text-cyan-600" />
+                    委托方治理台
+                    <span className="text-xs font-normal text-muted-foreground">
+                      对标「NHS 始终是委托方与治理方」：审批 / 审计 / 报表一屏整合
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <div className="rounded-lg bg-slate-50 p-3 text-center">
+                      <div className="text-xl font-bold text-slate-800">{commissioner.approvals.certified_apps}</div>
+                      <div className="text-[11px] text-muted-foreground">质保应用在架</div>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-3 text-center">
+                      <div className="text-xl font-bold text-slate-800">{commissioner.audits.access_denials}</div>
+                      <div className="text-[11px] text-muted-foreground">越权拒绝（审计）</div>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-3 text-center">
+                      <div className="text-xl font-bold text-slate-800">{commissioner.audits.propagation_events}</div>
+                      <div className="text-[11px] text-muted-foreground">变更传播事件</div>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-3 text-center">
+                      <div className="text-xl font-bold text-slate-800">¥{commissioner.reports.market_total_amount.toLocaleString()}</div>
+                      <div className="text-[11px] text-muted-foreground">市场成交总额</div>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-3">
+                      <div className="mb-1 text-xs font-semibold text-amber-700">
+                        待治理应用（质保门结果待复核）：{commissioner.approvals.pending_applications.length} 件
+                      </div>
+                      {commissioner.approvals.pending_applications.map((a) => (
+                        <div key={a.id} className="text-[11px] text-slate-600">
+                          {a.app_name} · {a.provider} · {a.status}
+                        </div>
+                      ))}
+                      {commissioner.approvals.recently_delisted.map((a) => (
+                        <div key={a.id} className="text-[11px] text-slate-400">已下架：{a.app_name}（{a.reviewer_note}）</div>
+                      ))}
+                    </div>
+                    <div className="rounded-lg border border-sky-100 bg-sky-50/50 p-3 text-[11px] text-slate-600">
+                      <div>存证链外部锚定：{commissioner.audits.last_anchor.status}
+                        {commissioner.audits.last_anchor.created_at
+                          ? `（${new Date(commissioner.audits.last_anchor.created_at).toLocaleString("zh-CN")}）`
+                          : "（尚无锚定记录）"}</div>
+                      <div>医院租户：{commissioner.reports.hospital_tenants} 家</div>
+                      <div className="text-[10px] text-muted-foreground">操作端点复用既有 RBAC 接口（应用治理 /api/exchange，租户 /api/admin/tenants）</div>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </motion.div>

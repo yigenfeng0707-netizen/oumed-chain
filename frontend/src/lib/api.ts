@@ -1250,3 +1250,332 @@ export async function predictCohortPatient(
   );
   return data ?? { ...mockCancerCohortDetail, pid };
 }
+
+// ==================== CDM 本体层（P0-1/P0-3） ====================
+
+export interface OntologyObject {
+  key: string;
+  label: string;
+  kind: string;
+  description: string;
+  primary_tables: string[];
+  count: number;
+}
+
+export interface OntologyAttribute {
+  name: string;
+  label: string;
+  dtype: string;
+  description: string;
+  source: string;
+}
+
+export interface OntologyRelation {
+  key: string;
+  source?: string;
+  target?: string;
+  label: string;
+  cardinality: string;
+  soft?: boolean;
+}
+
+export interface OntologyGraphNode {
+  id: string;
+  object: string;
+  object_label: string;
+  ref: string;
+  label: string;
+  summary: string;
+  date: string;
+}
+
+export interface OntologyGraphEdge {
+  source: string;
+  target: string;
+  relation: string;
+}
+
+export interface OntologyPatientGraph {
+  patient?: { id: string; name: string; patient_id: number };
+  nodes: OntologyGraphNode[];
+  edges: OntologyGraphEdge[];
+  counts: Record<string, number>;
+  relations_used: string[];
+}
+
+export interface OntologyMapping {
+  table: string;
+  object: string | null;
+  kind: string;
+  note: string;
+}
+
+export interface PropagationRule {
+  event_type: string;
+  source_object: string;
+  label: string;
+  description: string;
+}
+
+export interface PropagationAffected {
+  object: string;
+  ref: string;
+  action: string;
+  note: string;
+  applied: boolean;
+}
+
+export interface PropagationEventDetail {
+  id: string;
+  event_type: string;
+  source_object: string;
+  payload: Record<string, unknown>;
+  affected: PropagationAffected[];
+  affected_count: number;
+  status: string;
+  prev_hash: string;
+  event_hash: string;
+  created_at: string;
+}
+
+/** CDM 对象目录（含行数统计） */
+export async function getOntologyObjects(): Promise<{
+  objects: OntologyObject[];
+  relation_count: number;
+} | null> {
+  return apiFetch("/api/ontology/objects");
+}
+
+/** CDM 对象详情（统一属性 + 关系边） */
+export async function getOntologyObjectDetail(key: string): Promise<{
+  key: string;
+  label: string;
+  description: string;
+  kind: string;
+  primary_tables: string[];
+  attributes: OntologyAttribute[];
+  relations_out: OntologyRelation[];
+  relations_in: OntologyRelation[];
+} | null> {
+  return apiFetch(`/api/ontology/objects/${encodeURIComponent(key)}`);
+}
+
+/** 物理表 → CDM 映射注册表 */
+export async function getOntologyMappings(): Promise<{
+  mappings: OntologyMapping[];
+  external_sources: Record<string, string>;
+  validation: Record<string, string[]>;
+} | null> {
+  return apiFetch("/api/ontology/mappings");
+}
+
+/** 患者跨域关联图谱 */
+export async function getOntologyPatientGraph(userId: string | number): Promise<OntologyPatientGraph | null> {
+  return apiFetch(`/api/ontology/patients/${encodeURIComponent(userId)}/graph`);
+}
+
+/** 传播规则目录 */
+export async function getPropagationRules(): Promise<PropagationRule[] | null> {
+  return apiFetch("/api/ontology/propagation/rules");
+}
+
+/** 执行变更传播 */
+export async function executePropagation(
+  event_type: string,
+  source_ref: string,
+  payload: Record<string, unknown> = {},
+): Promise<PropagationEventDetail | null> {
+  return apiFetch("/api/ontology/propagation/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ event_type, source_ref, payload }),
+  });
+}
+
+/** 最近传播事件列表 */
+export async function listPropagationEvents(limit = 20): Promise<PropagationEventDetail[] | null> {
+  return apiFetch(`/api/ontology/propagation/events?limit=${limit}`);
+}
+
+/** Ask-数链：LLM 经本体语义查询（返回含 ontology_trace 可解释面板） */
+export async function askDataChain(question: string): Promise<{
+  answer_summary: string;
+  query: { natural_language: string; sql: string | null; row_count: number; source: string };
+  result_table: { columns: string[]; rows: unknown[][]; row_count: number };
+  ontology_trace: {
+    matched: string | null;
+    label?: string;
+    mode: string;
+    objects: string[];
+    object_labels?: string[];
+    relations: string[];
+    backend: string | null;
+    explain: string;
+  };
+  ontology_detail?: unknown;
+} | null> {
+  return apiFetch("/api/data/query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+}
+
+// ==================== Solution Exchange 质保应用（P1-1/P1-2/P1-3） ====================
+
+export interface ExchangeQaResult {
+  rule: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface ExchangeApplicationItem {
+  id: string;
+  app_name: string;
+  provider: string;
+  version: string;
+  self_built: boolean;
+  manifest: Record<string, unknown>;
+  qa_results: ExchangeQaResult[];
+  certificate_hash: string;
+  status: string;
+  reviewer_note: string;
+  product_id: string;
+  prev_hash: string;
+  event_hash: string;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface ExchangeStats {
+  app_id: string;
+  adoption_count: number;
+  adopting_hospitals: string[];
+  total_calls: number;
+  rating_count: number;
+  avg_rating: number | null;
+  recent: Array<{ hospital: string; event: string; score: number | null; created_at: string }>;
+}
+
+/** 提交应用上架申请（自动质量门四规则） */
+export async function applyExchange(body: {
+  app_name: string;
+  provider: string;
+  self_built?: boolean;
+  manifest: Record<string, unknown>;
+}): Promise<ExchangeApplicationItem | null> {
+  return apiFetch("/api/exchange/apply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** 应用申请列表（可按状态过滤） */
+export async function listExchangeApplications(status?: string): Promise<ExchangeApplicationItem[] | null> {
+  const q = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch(`/api/exchange/applications${q}`);
+}
+
+/** 跨院采用统计 */
+export async function getExchangeStats(appId: string): Promise<ExchangeStats | null> {
+  return apiFetch(`/api/exchange/applications/${encodeURIComponent(appId)}/stats`);
+}
+
+/** 记录医院采用 */
+export async function adoptExchangeApp(appId: string, hospital: string): Promise<boolean> {
+  return apiFetch(`/api/exchange/applications/${encodeURIComponent(appId)}/adopt`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hospital }),
+  }) !== null;
+}
+
+/** 记录一次调用 */
+export async function callExchangeApp(appId: string, hospital: string): Promise<boolean> {
+  return apiFetch(`/api/exchange/applications/${encodeURIComponent(appId)}/call`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hospital }),
+  }) !== null;
+}
+
+/** 临床有用性评分（1-5） */
+export async function rateExchangeApp(appId: string, hospital: string, score: number): Promise<boolean> {
+  return apiFetch(`/api/exchange/applications/${encodeURIComponent(appId)}/rate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hospital, score }),
+  }) !== null;
+}
+
+// ==================== 回写分级与标杆场景（P2-1/P2-2） ====================
+
+export interface WritebackLevel {
+  agent: string;
+  label: string;
+  level: "L1" | "L2" | "L3";
+  evidence: string;
+  writeback: string;
+}
+
+export interface LighthouseKpi {
+  key: string;
+  label: string;
+  value: number | string;
+  unit: string;
+  caliber: string;
+  caveat: string;
+}
+
+export interface LighthouseScenario {
+  key: string;
+  name: string;
+  counterpart: string;
+  who_uses: string;
+  process_change: string;
+  writeback: string;
+  kpis: LighthouseKpi[];
+}
+
+/** 智能体回写分级（回写三深浅 · 治理成熟度） */
+export async function getWritebackLevels(): Promise<{
+  levels: Record<string, string>;
+  agents: WritebackLevel[];
+  summary: Record<string, number>;
+} | null> {
+  return apiFetch("/api/ontology/writeback-levels");
+}
+
+/** 标杆场景 KPI 看板（三场景四段式） */
+export async function getLighthouse(): Promise<{
+  scenarios: LighthouseScenario[];
+  caveat: string;
+  template: string;
+} | null> {
+  return apiFetch("/api/ontology/lighthouse");
+}
+
+// ==================== 证据透明（P3-2） ====================
+
+export interface EvidenceItem {
+  key: string;
+  name: string;
+  value: number | string;
+  unit?: string;
+  caliber: string;
+  sample: string;
+  limitations: string;
+  source: string;
+  reproducible: boolean;
+}
+
+/** 证据透明报告（全部对外 KPI 的口径/样本/局限/版本，公开可查） */
+export async function getEvidenceReport(): Promise<{
+  version: string;
+  updated_at: string;
+  principles: string[];
+  items: EvidenceItem[];
+} | null> {
+  return apiFetch("/api/evidence");
+}
