@@ -130,6 +130,13 @@ class KnowledgeBase:
     # 嵌入向量生成
     # ------------------------------------------------------------------
 
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        """公共嵌入入口：API 优先，失败回退本地 ONNX 默认嵌入（零网络）。
+
+        供知识库以外的语义匹配复用（如 Ask-数链本体目录的向量召回）。
+        """
+        return self._generate_embeddings(texts)
+
     def _generate_embeddings(self, texts: list[str]) -> list[list[float]]:
         """为文本列表生成嵌入向量
 

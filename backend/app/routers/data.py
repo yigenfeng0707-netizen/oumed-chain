@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.deps import SessionDep
+from app.deps import SessionDep, get_current_user
 from app.schemas import DataQueryRequest
 from app.services import orchestrator
 from app.services.data_lake import engine
@@ -24,17 +24,29 @@ from app.services.data_lake import engine
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/data", tags=["数据管家"])
 
+# 提权角色：可查询全量患者级数据（Ask-数链自 scope 豁免）
+_ELEVATED_ROLES = {"doctor", "regulator", "operator", "hospital_admin", "super_admin"}
+
 
 @router.post("/query")
-async def data_query(request: DataQueryRequest, db: AsyncSession = Depends(get_db), _session: str = SessionDep):
+async def data_query(request: DataQueryRequest, db: AsyncSession = Depends(get_db),
+                     _session: str = SessionDep,
+                     actor: dict = Depends(get_current_user)):
     """智能数据查询：自然语言问题 → 模板/LLM 生成只读 SQL → 执行并返回结构化结果。
 
     复用编排器的 LLM 实例（可用时走 NL2SQL，否则模板降级），
     45s 超时保护，超时降级为目录摘要。
+    权限硬化（T1）：演示模式全量放行；生产模式普通用户（member）的患者级
+    查询强制自 scope（仅本人数据），提权角色/演示身份不限制。
     """
+    elevated = bool(actor.get("demo_mode")) or actor.get("role") in _ELEVATED_ROLES
+    # 权限硬化：非提权用户的自 scope 身份取 token 签名身份，不信任请求体 user_id
+    effective_user_id = request.user_id if elevated else (
+        actor.get("public_id") or request.user_id)
     try:
         result = await asyncio.wait_for(
-            engine.smart_query(db, request.question, llm=orchestrator._llm, user_id=request.user_id),
+            engine.smart_query(db, request.question, llm=orchestrator._llm,
+                               user_id=effective_user_id, elevated=elevated),
             timeout=45.0,
         )
     except TimeoutError:

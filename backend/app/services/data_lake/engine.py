@@ -65,6 +65,7 @@ WAREHOUSE_TABLES: dict[str, dict[str, str]] = {
     "governed_records": {"label": "病历治理产物（正式资产）", "lineage": "治理流水线实时写入（脱敏+结构化，原文不落库）"},
     "body_archive_files": {"label": "档案原始附件", "lineage": "档案管家上传接口实时写入（加密存储）"},
     "cancer_prediction_records": {"label": "泛癌评估存档", "lineage": "泛癌卫士评估实时写入（监管审计口径）"},
+    "governance_conflicts": {"label": "治理冲突台账", "lineage": "冲突检测引擎实时写入（重复/矛盾检测+监管仲裁，含存证链）"},
 }
 
 # 湖层：原始/半结构化数据资产（目录扫描得到，此处登记业务含义）
@@ -349,18 +350,20 @@ async def catalog(session) -> dict[str, Any]:
     }
 
 
-async def smart_query(session, message: str, llm=None, user_id: str | None = None) -> dict[str, Any]:
+async def smart_query(session, message: str, llm=None, user_id: str | None = None,
+                      elevated: bool = False) -> dict[str, Any]:
     """智能数据查询（P0-4 起的前门）：先走 Ask-数链本体语义查询，
     未命中时回退到物理表级 NL2SQL（_smart_query_impl）。
 
     返回结构对齐 DATA_AGENT_PROMPT 的输出格式（answer_summary / query /
     result_table / data_source / quality_notes），本体命中时附带
     ontology_trace（traversed 的 CDM 对象与关系边）。
+    elevated=False（生产模式普通用户）时患者级查询强制自 scope。
     """
     from app.services.ontology.ask import ask_chain
 
     return await ask_chain(session, message, llm=llm, user_id=user_id,
-                           fallback=_smart_query_impl)
+                           elevated=elevated, fallback=_smart_query_impl)
 
 
 async def _smart_query_impl(session, message: str, llm=None,

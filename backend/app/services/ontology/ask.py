@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -35,6 +36,9 @@ class OntologyQuery:
     sql: str = ""
     federation_fn: Callable[[], dict[str, Any]] | None = None
     summary_template: str = ""
+    # 权限硬化（T1）：患者级查询在非提权角色下强制自 scope（仅本人数据）
+    user_scoped: bool = False
+    self_sql: str = ""
 
 
 def _fed_overview() -> dict:
@@ -91,7 +95,7 @@ ONTOLOGY_QUERIES: list[OntologyQuery] = [
     OntologyQuery(
         key="source_schema_mapping", label="三院源 schema 方言与 CDM 映射",
         keywords=("纳入标准", "方言", "字段差异", "数据格式", "异构", "映射", "源 schema",
-                  "数据格式差异", "标准差异"),
+                  "数据格式差异", "标准差异", "字段命名"),
         objects=("hospital", "encounter", "observation"),
         relations=("hospital_encounter", "encounter_observation"),
         explain="hospital →(承接就诊)→ encounter →(包含观测)→ observation；"
@@ -111,7 +115,7 @@ ONTOLOGY_QUERIES: list[OntologyQuery] = [
     ),
     OntologyQuery(
         key="patient_journey", label="患者跨域就医轨迹",
-        keywords=("就诊轨迹", "完整图景", "跨域", "就医轨迹", "患者视图"),
+        keywords=("就诊轨迹", "完整图景", "跨域", "就医轨迹", "患者视图", "健康图景"),
         objects=("patient", "encounter", "medication", "eeg_session", "imaging_study"),
         relations=("patient_encounter", "patient_medication", "patient_eeg", "patient_imaging"),
         explain="patient →(就诊/用药/脑电/影像)→ 四域对象；按患者汇总各域记录数",
@@ -123,6 +127,15 @@ ONTOLOGY_QUERIES: list[OntologyQuery] = [
              "LEFT JOIN eeg_records e ON e.user_id = u.id "
              "LEFT JOIN imaging_records i ON i.user_id = u.id "
              "GROUP BY u.name ORDER BY visits DESC LIMIT 20"),
+        self_sql=("SELECT u.name AS patient, COUNT(DISTINCT m.id) AS visits, "
+                  "COUNT(DISTINCT med.id) AS meds, COUNT(DISTINCT e.id) AS eeg, "
+                  "COUNT(DISTINCT i.id) AS imaging "
+                  "FROM users u LEFT JOIN medical_records m ON m.user_id = u.id "
+                  "LEFT JOIN medication_records med ON med.user_id = u.id "
+                  "LEFT JOIN eeg_records e ON e.user_id = u.id "
+                  "LEFT JOIN imaging_records i ON i.user_id = u.id "
+                  "WHERE u.id = {uid} GROUP BY u.name LIMIT 20"),
+        user_scoped=True,
         summary_template="患者跨域视图：就诊/用药/脑电/影像统一到患者主索引（CDM patient 对象）。",
     ),
     OntologyQuery(
@@ -183,6 +196,73 @@ def match_ontology_query(message: str) -> tuple[OntologyQuery | None, int]:
     return best, best_score
 
 
+# ---------------------------------------------------------------------------
+# 混合检索（T2）：目录向量召回——语义匹配补充关键词命中
+# ---------------------------------------------------------------------------
+
+SEMANTIC_THRESHOLD = 0.6  # 默认本地 ONNX 嵌入对中文区分度不足（实测正确/误配分数
+                          # 混叠在 0.35-0.48，见 data/ask_eval_set.json 评估）；
+                          # 配置向量 API（LLM_EMBEDDING_* 环境变量）后可下调启用
+
+_SEMANTIC_INDEX: dict | None = None
+_SEMANTIC_LOCK = threading.Lock()
+
+
+def _semantic_texts() -> list[str]:
+    return [f"{q.label}。{q.explain}。关键词：{'/'.join(q.keywords)}"
+            for q in ONTOLOGY_QUERIES]
+
+
+def _default_embed_fn(texts: list[str]) -> list[list[float]]:
+    from app.services.knowledge_base import KnowledgeBase
+    return KnowledgeBase().embed_texts(texts)
+
+
+def _build_semantic_index(embed_fn) -> dict:
+    texts = _semantic_texts()
+    vectors = embed_fn(texts)
+    return {"keys": [q.key for q in ONTOLOGY_QUERIES],
+            "vectors": [[float(x) for x in v] for v in vectors]}
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na = sum(x * x for x in a) ** 0.5
+    nb = sum(y * y for y in b) ** 0.5
+    if na == 0 or nb == 0:
+        return 0.0
+    return dot / (na * nb)
+
+
+def match_ontology_query_semantic(message: str, embed_fn=None) -> tuple[OntologyQuery | None, float]:
+    """目录向量召回：问题嵌入 → 与本体目录逐项余弦相似度 → 最优项。
+
+    embed_fn 可注入（测试确定性）；默认复用知识库嵌入（API 优先/本地 ONNX 回退）。
+    嵌入失败返回 (None, 0.0)——语义层是增强，不阻塞关键词/LLM/兜底路径。
+    """
+    global _SEMANTIC_INDEX
+    if embed_fn is None:
+        embed_fn = _default_embed_fn
+    try:
+        with _SEMANTIC_LOCK:
+            if _SEMANTIC_INDEX is None:
+                _SEMANTIC_INDEX = _build_semantic_index(embed_fn)
+            q_vec = embed_fn([message])[0]
+    except Exception as e:  # noqa: BLE001
+        logger.warning("目录向量召回嵌入失败: %s，跳过语义层", e)
+        return None, 0.0
+
+    best_key, best_score = None, 0.0
+    for key, vec in zip(_SEMANTIC_INDEX["keys"], _SEMANTIC_INDEX["vectors"]):
+        score = _cosine(q_vec, vec)
+        if score > best_score:
+            best_key, best_score = key, score
+    if best_score < SEMANTIC_THRESHOLD:
+        return None, best_score
+    q = next((x for x in ONTOLOGY_QUERIES if x.key == best_key), None)
+    return q, best_score
+
+
 def build_intent_prompt(message: str) -> str:
     """构造 LLM 意图选择提示词：给定本体查询目录，只允许选择 query_id。"""
     catalog = "\n".join(
@@ -212,12 +292,31 @@ def extract_query_id(response: str) -> str | None:
     return None
 
 
-async def _run_sql_query(session, q: OntologyQuery) -> dict[str, Any]:
-    ok, sql, reason = dl_engine.validate_sql(q.sql)
+async def _run_sql_query(session, q: OntologyQuery, elevated: bool = False,
+                         user_id: str | None = None) -> dict[str, Any]:
+    sql = q.sql
+    self_scoped = False
+    # 权限硬化（T1）：患者级查询，非提权角色强制自 scope（仅本人数据）
+    if q.user_scoped and not elevated and user_id:
+        uid = _normalize_uid(user_id)
+        if uid is not None:
+            sql = q.self_sql.replace("{uid}", str(uid))
+            self_scoped = True
+    ok, safe_sql, reason = dl_engine.validate_sql(sql)
     if not ok:
         return {"error": f"预置 SQL 校验失败：{reason}"}
-    table = await dl_engine.execute_query(session, sql)
-    return {"table": table}
+    table = await dl_engine.execute_query(session, safe_sql)
+    return {"table": table, "self_scoped": self_scoped}
+
+
+def _normalize_uid(user_id: str) -> int | None:
+    """患者引用解析：支持数字 id（"1"）与演示格式（"user_001"）；其余返回 None。"""
+    t = str(user_id).strip()
+    if t.isdigit():
+        return int(t)
+    if t.startswith("user_") and t[5:].isdigit():
+        return int(t[5:])
+    return None
 
 
 def _run_federation_query(q: OntologyQuery) -> dict[str, Any]:
@@ -245,10 +344,11 @@ def _trace(q: OntologyQuery | None, mode: str) -> dict:
 
 
 async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
-                    fallback=None) -> dict[str, Any]:
+                    fallback=None, elevated: bool = False) -> dict[str, Any]:
     """Ask-数链入口：本体语义查询（关键词/LLM 意图）→ 执行 → 带 trace 的回答。
 
     未命中本体查询时回退 fallback（物理表级 NL2SQL，由调用方注入避免递归）。
+    elevated=False（生产模式普通用户）时患者级查询强制自 scope（仅本人数据）。
     """
     message = (message or "").strip()
     q, mode = None, "fallback"
@@ -257,7 +357,15 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
     q, score = match_ontology_query(message)
     if q is not None and score > 0:
         mode = "keyword"
-    # 2. LLM 意图选择（在本体查询目录上推理，不生成 SQL）
+    # 2. 目录向量召回（混合检索：语义匹配补充关键词未命中的表达变体）
+    if q is None:
+        try:
+            sq, sem_score = match_ontology_query_semantic(message)
+            if sq is not None:
+                q, mode = sq, "semantic"
+        except Exception as e:  # noqa: BLE001
+            logger.warning("语义召回层异常: %s，跳过", e)
+    # 3. LLM 意图选择（在本体查询目录上推理，不生成 SQL）
     if q is None and llm is not None:
         try:
             response = await llm.chat(
@@ -283,7 +391,7 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
     # 执行
     try:
         if q.backend == "sql":
-            out = await _run_sql_query(session, q)
+            out = await _run_sql_query(session, q, elevated=elevated, user_id=user_id)
         else:
             out = _run_federation_query(q)
     except Exception as e:  # noqa: BLE001
@@ -305,6 +413,8 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
     summary = q.summary_template
     if table.get("row_count"):
         summary += f" 共 {table['row_count']} 条结果。"
+    if out.get("self_scoped"):
+        summary += "（权限自 scope：仅本人数据）"
     return {
         "answer_summary": summary,
         "query": {"natural_language": message, "sql": q.sql or None,
@@ -316,6 +426,6 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
                          "row_count": table.get("row_count", 0)},
         "data_source": {"layer": q.backend, "datasets": list(q.objects)},
         "quality_notes": [out["note"]] if out.get("note") else [],
-        "ontology_trace": _trace(q, mode),
+        "ontology_trace": _trace(q, mode) | {"self_scoped": bool(out.get("self_scoped"))},
         "ontology_detail": out.get("detail"),
     }
