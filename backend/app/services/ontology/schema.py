@@ -1,0 +1,286 @@
+"""CDM 对象与属性定义（Canonical Data Model · 全平台同一套定义的唯一事实源）。
+
+每个 CDM 对象 = 平台内某类业务实体的**统一语义定义**：
+- attributes 声明该对象的统一字段（名称/类型/含义/权威来源），
+  权威来源指向物理表字段（table.field）或派生口径（derived:/external:）；
+- primary_tables 列出该对象的权威源表（派生/外部对象可为空）。
+
+与 NHS Foundry Ontology 的对应：对象 ≈ Ontology 中的 Object Type；
+属性 ≈ Property；关系边见 relations.py；动作/传播在 P0-3 实现。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class CDMAttribute:
+    """CDM 统一属性：全平台对该字段的唯一定义。"""
+
+    name: str
+    label: str
+    dtype: str  # string / int / float / bool / datetime / json
+    description: str = ""
+    source: str = ""  # 权威来源："table.field" / "derived:..." / "external:..."
+
+
+@dataclass(frozen=True)
+class CDMObject:
+    """CDM 对象：跨系统、跨医院同一套定义的业务实体。"""
+
+    key: str
+    label: str
+    description: str
+    attributes: tuple[CDMAttribute, ...] = field(default_factory=tuple)
+    primary_tables: tuple[str, ...] = ()  # 权威源表（派生/外部对象为空）
+    kind: str = "entity"  # entity / derived / external
+
+    def attribute(self, name: str) -> CDMAttribute | None:
+        for a in self.attributes:
+            if a.name == name:
+                return a
+        return None
+
+
+def _obj(key: str, label: str, description: str, attrs: list[CDMAttribute],
+         tables: tuple[str, ...] = (), kind: str = "entity") -> CDMObject:
+    return CDMObject(key=key, label=label, description=description,
+                     attributes=tuple(attrs), primary_tables=tables, kind=kind)
+
+
+# ---------------------------------------------------------------------------
+# CDM 对象目录（20 个对象，覆盖平台全部 25 张物理表 + 联邦外部源）
+# ---------------------------------------------------------------------------
+
+CDM_OBJECTS: dict[str, CDMObject] = {
+    # ---- 患者与机构 ----
+    "patient": _obj("patient", "患者", "平台内自然人主索引（MPI 口径）：一名患者全平台同一标识。",
+         [CDMAttribute("patient_id", "患者ID", "string", "平台内唯一主索引", "users.id"),
+          CDMAttribute("name", "姓名", "string", "展示名（平台侧打码）", "users.name"),
+          CDMAttribute("age", "年龄", "int", "", "users.age"),
+          CDMAttribute("gender", "性别", "string", "", "users.gender"),
+          CDMAttribute("city", "城市", "string", "", "users.city"),
+          CDMAttribute("insurance_type", "参保类型", "string", "职工/居民等", "users.insurance_type"),
+          CDMAttribute("hospital_id", "所属医院租户", "int", "NULL=平台/患者侧", "users.hospital_id")],
+         ("users",)),
+    "hospital": _obj("hospital", "医院", "医疗机构租户：接入平台的医院/社区中心。",
+         [CDMAttribute("hospital_id", "医院ID", "int", "", "hospitals.id"),
+          CDMAttribute("name", "医院名称", "string", "", "hospitals.name"),
+          CDMAttribute("code", "租户编码", "string", "唯一编码", "hospitals.code"),
+          CDMAttribute("status", "状态", "string", "", "hospitals.status")],
+         ("hospitals",)),
+    # ---- 就诊与临床 ----
+    "encounter": _obj("encounter", "就诊", "一次就医事件（门诊/住院/急诊），临床数据的锚点。",
+         [CDMAttribute("encounter_id", "就诊ID", "int", "", "medical_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "medical_records.user_id"),
+          CDMAttribute("date", "就诊日期", "datetime", "", "medical_records.date"),
+          CDMAttribute("hospital", "就诊机构", "string", "机构名（与 hospital 对象软关联）", "medical_records.hospital"),
+          CDMAttribute("department", "科室", "string", "", "medical_records.department"),
+          CDMAttribute("diagnosis", "诊断", "string", "本次就诊诊断（加密字段）", "medical_records.diagnosis"),
+          CDMAttribute("visit_type", "就诊类型", "string", "门诊/住院/急诊", "medical_records.visit_type"),
+          CDMAttribute("total_cost", "总费用", "float", "元", "medical_records.total_cost"),
+          CDMAttribute("reimbursed_amount", "报销金额", "float", "元", "medical_records.reimbursed_amount")],
+         ("medical_records",)),
+    "condition": _obj("condition", "诊断/健康问题", "患者被诊断或自述的健康问题（统一视图：就诊诊断 + 档案自述）。",
+         [CDMAttribute("description", "描述", "string", "诊断原文或自述转述", "derived:medical_records.diagnosis + body_records.description"),
+          CDMAttribute("organ", "部位/器官", "string", "档案管家器官分类（就诊来源为空）", "derived:body_records.organ"),
+          CDMAttribute("event_date", "发生时间", "string", "允许不完整日期", "derived:body_records.event_date"),
+          CDMAttribute("source_type", "来源", "string", "encounter（就诊）/ chat / upload", "derived:body_records.source_type")],
+         (), "derived"),
+    "medication": _obj("medication", "用药", "一次用药/购药记录。",
+         [CDMAttribute("medication_id", "用药ID", "int", "", "medication_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "medication_records.user_id"),
+          CDMAttribute("date", "用药日期", "datetime", "", "medication_records.date"),
+          CDMAttribute("medication_name", "药品名", "string", "（加密字段）", "medication_records.medication_name"),
+          CDMAttribute("category", "药品大类", "string", "", "medication_records.category"),
+          CDMAttribute("quantity", "数量", "int", "", "medication_records.quantity"),
+          CDMAttribute("unit_price", "单价", "float", "元", "medication_records.unit_price"),
+          CDMAttribute("is_chronic", "慢病用药", "bool", "", "medication_records.is_chronic")],
+         ("medication_records",)),
+    "observation": _obj("observation", "检验/测量观测", "标准化生理/检验观测（联邦 EHR 特征的统一口径）。",
+         [CDMAttribute("observation_id", "观测ID", "string", "外部源行标识", "external:federation_ehr.row_id"),
+          CDMAttribute("patient_id", "患者ID", "string", "外部源患者标识", "external:federation_ehr.patient_id"),
+          CDMAttribute("name", "观测名", "string", "统一特征名（如 ejection_fraction）", "external:federation_ehr.feature"),
+          CDMAttribute("value", "观测值", "float", "统一单位下的数值", "external:federation_ehr.value"),
+          CDMAttribute("unit", "单位", "string", "CDM 统一单位", "derived:mapper 归一"),
+          CDMAttribute("recorded_at", "记录时间", "datetime", "", "external:federation_ehr.row_date")],
+         (), "external"),
+    # ---- 检查与评估 ----
+    "eeg_session": _obj("eeg_session", "脑电评估", "一次 EEG 采集会话的评估摘要。",
+         [CDMAttribute("session_id", "会话ID", "string", "", "eeg_records.session_id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "eeg_records.user_id"),
+          CDMAttribute("recorded_at", "记录时间", "datetime", "", "eeg_records.recorded_at"),
+          CDMAttribute("duration_seconds", "时长(秒)", "int", "", "eeg_records.duration_seconds"),
+          CDMAttribute("mental_state", "脑电状态", "string", "（加密字段）", "eeg_records.mental_state"),
+          CDMAttribute("metrics", "四维健康指标", "json", "（加密字段）", "eeg_records.metrics"),
+          CDMAttribute("alert_count", "预警数", "int", "", "eeg_records.alert_count")],
+         ("eeg_records",)),
+    "imaging_study": _obj("imaging_study", "影像检查", "一次影像 AI 分析会话（合成参数可复现，不存大体积原文）。",
+         [CDMAttribute("study_id", "检查ID", "string", "", "imaging_records.study_id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "imaging_records.user_id"),
+          CDMAttribute("study_type", "检查类型", "string", "胸片/CT/MRI", "imaging_records.study_type"),
+          CDMAttribute("recorded_at", "检查时间", "datetime", "", "imaging_records.recorded_at"),
+          CDMAttribute("findings", "AI 检测发现", "json", "（加密字段）", "imaging_records.findings"),
+          CDMAttribute("final_findings", "医师复核标注", "json", "医师在环产物", "imaging_records.final_findings"),
+          CDMAttribute("report", "结构化报告", "json", "（加密字段）", "imaging_records.report"),
+          CDMAttribute("risk_level", "风险等级", "string", "低/中/高/待复核", "imaging_records.risk_level")],
+         ("imaging_records",)),
+    "cancer_assessment": _obj("cancer_assessment", "泛癌评估", "Oncoformer 泛癌风险预测存档。",
+         [CDMAttribute("assessment_id", "评估ID", "int", "", "cancer_prediction_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "cancer_prediction_records.user_id"),
+          CDMAttribute("recorded_at", "评估时间", "datetime", "", "cancer_prediction_records.recorded_at"),
+          CDMAttribute("engine", "引擎", "string", "oncoformer / 预计算", "cancer_prediction_records.engine"),
+          CDMAttribute("mode", "模式", "string", "ehr_only/fused/img_only", "cancer_prediction_records.mode"),
+          CDMAttribute("source", "数据源", "string", "synthetic_visits/compass_cohort", "cancer_prediction_records.source"),
+          CDMAttribute("result", "风险报告", "json", "（加密字段）", "cancer_prediction_records.result")],
+         ("cancer_prediction_records",)),
+    # ---- 档案 ----
+    "archive_document": _obj("archive_document", "档案资料", "用户上传的医疗资料文档（解析文本，不存二进制）。",
+         [CDMAttribute("document_id", "资料ID", "int", "", "body_documents.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "body_documents.user_id"),
+          CDMAttribute("filename", "文件名", "string", "", "body_documents.filename"),
+          CDMAttribute("doc_kind", "资料类型", "string", "CT报告/MRI报告/病历文本", "body_documents.doc_kind"),
+          CDMAttribute("extracted_text", "解析文本", "string", "（加密字段）", "body_documents.extracted_text"),
+          CDMAttribute("uploaded_at", "上传时间", "datetime", "", "body_documents.uploaded_at")],
+         ("body_documents",)),
+    "archive_record": _obj("archive_record", "档案条目", "从对话/资料明确归档的一条部位健康信息（只增不删）。",
+         [CDMAttribute("record_id", "条目ID", "int", "", "body_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "body_records.user_id"),
+          CDMAttribute("organ", "部位/器官", "string", "", "body_records.organ"),
+          CDMAttribute("description", "原文转述", "string", "（加密字段）", "body_records.description"),
+          CDMAttribute("raw_excerpt", "原文片段", "string", "逐字引用（加密字段）", "body_records.raw_excerpt"),
+          CDMAttribute("event_date", "发生时间", "string", "允许不完整", "body_records.event_date"),
+          CDMAttribute("source_type", "来源类型", "string", "chat/upload", "body_records.source_type"),
+          CDMAttribute("document_id", "来源资料", "int", "回指 archive_document", "body_records.document_id")],
+         ("body_records",)),
+    "archive_attachment": _obj("archive_attachment", "档案附件", "数字人体档案原始附件（图片/PDF/CSV，加密存储）。",
+         [CDMAttribute("file_id", "附件ID", "int", "", "body_archive_files.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "body_archive_files.user_id"),
+          CDMAttribute("filename", "文件名", "string", "", "body_archive_files.filename"),
+          CDMAttribute("mime_type", "MIME 类型", "string", "", "body_archive_files.mime_type"),
+          CDMAttribute("size_bytes", "大小(字节)", "int", "", "body_archive_files.size_bytes"),
+          CDMAttribute("uploaded_at", "上传时间", "datetime", "", "body_archive_files.uploaded_at")],
+         ("body_archive_files",)),
+    # ---- 参保与授权 ----
+    "coverage": _obj("coverage", "参保记录", "逐月医保缴费记录。",
+         [CDMAttribute("coverage_id", "记录ID", "int", "", "insurance_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "insurance_records.user_id"),
+          CDMAttribute("year", "年度", "int", "", "insurance_records.year"),
+          CDMAttribute("month", "月份", "int", "", "insurance_records.month"),
+          CDMAttribute("base_amount", "缴费基数", "float", "元", "insurance_records.base_amount"),
+          CDMAttribute("personal_amount", "个人缴纳", "float", "元", "insurance_records.personal_amount"),
+          CDMAttribute("company_amount", "单位缴纳", "float", "元", "insurance_records.company_amount")],
+         ("insurance_records",)),
+    "authorization": _obj("authorization", "数据授权", "患者对某数据域/智能体的授权记录。",
+         [CDMAttribute("authorization_id", "授权ID", "int", "", "data_authorizations.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "data_authorizations.user_id"),
+          CDMAttribute("data_type", "数据域", "string", "", "data_authorizations.data_type"),
+          CDMAttribute("authorized_agent", "被授权方", "string", "", "data_authorizations.authorized_agent"),
+          CDMAttribute("authorized_at", "授权时间", "datetime", "", "data_authorizations.authorized_at"),
+          CDMAttribute("expires_at", "到期时间", "datetime", "", "data_authorizations.expires_at"),
+          CDMAttribute("is_active", "生效中", "bool", "", "data_authorizations.is_active")],
+         ("data_authorizations",)),
+    # ---- 政策 ----
+    "policy": _obj("policy", "政策文件", "医保政策知识库文档。",
+         [CDMAttribute("policy_id", "政策ID", "int", "", "policy_documents.id"),
+          CDMAttribute("title", "标题", "string", "", "policy_documents.title"),
+          CDMAttribute("source", "来源", "string", "", "policy_documents.source"),
+          CDMAttribute("publish_date", "发布日期", "datetime", "", "policy_documents.publish_date"),
+          CDMAttribute("category", "类别", "string", "", "policy_documents.category")],
+         ("policy_documents",)),
+    # ---- 数据要素流通 ----
+    "data_product": _obj("data_product", "数据产品", "数据要素市场目录中的上架商品（数据集/模型API/治理产物/应用）。",
+         [CDMAttribute("product_id", "产品ID", "string", "", "data_products.id"),
+          CDMAttribute("name", "产品名", "string", "", "data_products.name"),
+          CDMAttribute("provider", "提供方", "string", "医院/平台/三院联合", "data_products.provider"),
+          CDMAttribute("data_type", "类型", "string", "数据集/模型API/治理产物/算法服务/应用", "data_products.data_type"),
+          CDMAttribute("sample_count", "样本量", "int", "", "data_products.sample_count"),
+          CDMAttribute("price", "定价", "int", "元", "data_products.price"),
+          CDMAttribute("privacy_tech", "隐私技术", "string", "", "data_products.privacy_tech"),
+          CDMAttribute("status", "状态", "string", "在售/已下架", "data_products.status")],
+         ("data_products",)),
+    "transaction": _obj("transaction", "要素交易", "一笔数据产品交易（含分成与存证）。",
+         [CDMAttribute("transaction_id", "交易ID", "string", "", "data_transactions.id"),
+          CDMAttribute("product_id", "产品ID", "string", "", "data_transactions.product_id"),
+          CDMAttribute("buyer", "买方", "string", "", "data_transactions.buyer"),
+          CDMAttribute("amount", "金额", "int", "元", "data_transactions.amount"),
+          CDMAttribute("status", "状态", "string", "待授权/已成交/已驳回", "data_transactions.status"),
+          CDMAttribute("purpose", "用途限定", "string", "", "data_transactions.purpose"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "data_transactions.event_hash")],
+         ("data_transactions",)),
+    "payment_order": _obj("payment_order", "支付订单", "支付宝订单（市场购买/Agent 按次付费）。",
+         [CDMAttribute("order_no", "订单号", "string", "", "payment_orders.order_no"),
+          CDMAttribute("kind", "类型", "string", "marketplace/agent_service", "payment_orders.kind"),
+          CDMAttribute("ref_id", "关联对象", "string", "产品/交易/服务键", "payment_orders.ref_id"),
+          CDMAttribute("amount_cents", "金额(分)", "int", "", "payment_orders.amount_cents"),
+          CDMAttribute("status", "状态", "string", "pending/paid/closed", "payment_orders.status"),
+          CDMAttribute("gateway", "网关", "string", "sandbox/live", "payment_orders.gateway")],
+         ("payment_orders",)),
+    # ---- 联邦协作 ----
+    "federation_job": _obj("federation_job", "联邦任务", "一次联邦学习任务（进程内仿真与分布式双形态统一口径）。",
+         [CDMAttribute("job_id", "任务ID", "string", "", "federation_jobs.id / distributed_federation_jobs.id"),
+          CDMAttribute("task", "任务类型", "string", "如 hf_readmission", "federation_jobs.task"),
+          CDMAttribute("rounds", "轮次", "int", "", "federation_jobs.rounds"),
+          CDMAttribute("dp_sigma", "DP 噪声σ", "float", "0=关闭", "federation_jobs.dp_sigma"),
+          CDMAttribute("status", "状态", "string", "running/collecting/paused/done/failed", "federation_jobs.status"),
+          CDMAttribute("hospital_id", "发起租户", "int", "分布式任务归属医院", "distributed_federation_jobs.hospital_id"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "federation_jobs.event_hash")],
+         ("federation_jobs", "distributed_federation_jobs")),
+    "federated_node": _obj("federated_node", "联邦节点", "医院侧节点 Agent 注册项（平台只存凭证哈希）。",
+         [CDMAttribute("node_id", "节点ID", "string", "", "federated_nodes.id"),
+          CDMAttribute("name", "节点名称", "string", "", "federated_nodes.name"),
+          CDMAttribute("hospital_id", "所属医院", "int", "", "federated_nodes.hospital_id"),
+          CDMAttribute("status", "状态", "string", "active/disabled", "federated_nodes.status"),
+          CDMAttribute("last_seen_at", "最后活跃", "datetime", "", "federated_nodes.last_seen_at")],
+         ("federated_nodes",)),
+    # ---- 本体治理 ----
+    "propagation_event": _obj("propagation_event", "变更传播事件",
+         "一次业务变更沿 CDM 关系边的传播记录（含存证哈希）。",
+         [CDMAttribute("event_id", "事件ID", "string", "", "propagation_events.id"),
+          CDMAttribute("event_type", "事件类型", "string", "encounter.cancelled 等",
+                       "propagation_events.event_type"),
+          CDMAttribute("source_object", "源对象", "string", "object:ref 引用",
+                       "propagation_events.source_object"),
+          CDMAttribute("affected", "受影响对象", "json", "对象引用+动作清单",
+                       "propagation_events.affected"),
+          CDMAttribute("status", "状态", "string", "executed/failed", "propagation_events.status"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "propagation_events.event_hash")],
+         ("propagation_events",)),
+    # ---- 应用生态 ----
+    "exchange_app": _obj("exchange_app", "质保应用",
+         "经 Solution Exchange 质保门（四规则 QA）签发质保证书的应用。",
+         [CDMAttribute("app_id", "应用ID", "string", "", "exchange_applications.id"),
+          CDMAttribute("app_name", "应用名", "string", "", "exchange_applications.app_name"),
+          CDMAttribute("provider", "提供方", "string", "", "exchange_applications.provider"),
+          CDMAttribute("version", "版本", "string", "", "exchange_applications.version"),
+          CDMAttribute("self_built", "一线自建", "bool", "", "exchange_applications.self_built"),
+          CDMAttribute("manifest", "应用清单", "json", "能力/数据域/评估证据", "exchange_applications.manifest"),
+          CDMAttribute("qa_results", "质量门结果", "json", "四规则结论", "exchange_applications.qa_results"),
+          CDMAttribute("certificate_hash", "质保证书哈希", "string", "", "exchange_applications.certificate_hash"),
+          CDMAttribute("status", "状态", "string", "pending/certified/rejected/delisted",
+                       "exchange_applications.status")],
+         ("exchange_applications",)),
+    # ---- 治理资产 ----
+    "governed_record": _obj("governed_record", "治理产物",
+         "病历治理流水线（PHI 脱敏+结构化）产出的正式数据资产（原文不落库）。",
+         [CDMAttribute("record_id", "产物ID", "string", "", "governed_records.id"),
+          CDMAttribute("source_note_hash", "原文指纹", "string", "sha256，不存原文",
+                       "governed_records.source_note_hash"),
+          CDMAttribute("structured", "结构化结果", "json", "脱敏+结构化 JSON",
+                       "governed_records.structured"),
+          CDMAttribute("entity_count", "PHI 实体数", "int", "", "governed_records.entity_count"),
+          CDMAttribute("engine", "治理引擎", "string", "llm/rule", "governed_records.engine"),
+          CDMAttribute("status", "状态", "string", "ready/referenced/withdrawn",
+                       "governed_records.status"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "governed_records.event_hash")],
+         ("governed_records",)),
+}
+
+
+def get_object(key: str) -> CDMObject | None:
+    return CDM_OBJECTS.get(key)
+
+
+def object_keys() -> list[str]:
+    return list(CDM_OBJECTS)

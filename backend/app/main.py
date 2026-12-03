@@ -24,12 +24,15 @@ from app.routers import (
     data,
     drugs,
     eeg,
+    exchange,
+    evidence,
     federation,
     federation_nodes,
     governance,
     health_profile,
     imaging,
     marketplace,
+    ontology,
     payments,
     policy,
     security,
@@ -155,6 +158,9 @@ app.include_router(federation.router)
 app.include_router(federation_nodes.router)
 app.include_router(governance.router)
 app.include_router(marketplace.router)
+app.include_router(ontology.router)
+app.include_router(exchange.router)
+app.include_router(evidence.router)
 app.include_router(payments.router)
 app.include_router(eeg.router)
 app.include_router(imaging.router)

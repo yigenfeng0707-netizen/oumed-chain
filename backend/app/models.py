@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 from sqlalchemy import (
@@ -572,3 +573,101 @@ class TenantUsageDaily(Base):
     value = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False,
                         onupdate=lambda: datetime.now(UTC))
+
+
+class PropagationEvent(Base):
+    """本体变更传播事件（P0-3 · 对标 Foundry Ontology 的变更实时传播）。
+
+    一条业务变更（就诊取消/患者转院/授权撤销/产品下架）沿 CDM 关系边
+    传播到所有受影响对象；每个受影响对象带动作（update 实际变更 /
+    flag_review 标记复核 / notify 通知）。事件本身入存证链
+    （prev_hash/event_hash sha256 串联），任何篡改都会导致链条断裂。
+    """
+
+    __tablename__ = "propagation_events"
+
+    id = Column(String(36), primary_key=True)
+    event_type = Column(String(50), nullable=False)  # encounter.cancelled / patient.transferred / …
+    source_object = Column(String(120), nullable=False)  # 源对象 "encounter:11"
+    payload = Column(Text, default="{}")  # JSON：事件参数（如转院目标医院）
+    affected = Column(Text, default="[]")  # JSON：[{object, ref, action, note, applied}]
+    affected_count = Column(Integer, default=0)
+    status = Column(String(20), nullable=False, default="executed")  # executed/failed
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class ExchangeApplication(Base):
+    """应用上架申请（P1-1 Solution Exchange 质保门 · 对标 NHS 应用打包+质保跨院分发）。
+
+    提交 manifest → 自动质量门四规则（PHI 零残留/评估分数/数据分级合规/安全扫描）
+    → 全部通过签发质保证书（certificate_hash 入存证链）并自动上架为「应用」类数据产品；
+    任一失败驳回并列明原因。一线自建应用走同一质保门（P1-2「治理而非禁止」的产品化）。
+    """
+
+    __tablename__ = "exchange_applications"
+
+    id = Column(String(36), primary_key=True)
+    app_name = Column(String(120), nullable=False)
+    provider = Column(String(60), nullable=False)  # 医院/开发者/厂商
+    version = Column(String(20), default="1.0")
+    self_built = Column(Boolean, default=False)  # 一线自建通道（P1-2）
+    manifest = Column(Text, default="{}")  # JSON：能力/数据域/隐私技术/评估证据/安全扫描
+    qa_results = Column(Text, default="[]")  # JSON：[{rule, passed, detail}]
+    certificate_hash = Column(String(64), default="")  # 质保证书哈希（QA 全过时签发）
+    status = Column(String(20), nullable=False, default="pending")  # pending/certified/rejected/delisted
+    reviewer_note = Column(String(500), default="")
+    product_id = Column(String(36), default="")  # 自动上架的数据产品 id
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    reviewed_at = Column(DateTime, nullable=True)
+
+    @property
+    def manifest_json(self) -> dict:
+        return json.loads(self.manifest or "{}")
+
+    @property
+    def qa_results_json(self) -> list:
+        return json.loads(self.qa_results or "[]")
+
+
+class ExchangeAdoption(Base):
+    """应用跨院采用/调用/评分（P1-3 · 按 NHS「按临床有用性竞争的市场」口径）。"""
+
+    __tablename__ = "exchange_adoptions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    app_id = Column(String(36), nullable=False, index=True)
+    hospital = Column(String(60), nullable=False)  # 采用医院/机构
+    event = Column(String(20), nullable=False)  # adopt / call / rate
+    score = Column(Integer, nullable=True)  # 评分 1-5（rate 事件）
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class GovernedRecord(Base):
+    """病历治理产物正式资产（P2-1 回写分层 L2：采集直入正式资产）。
+
+    治理流水线（PHI 脱敏 + 结构化）的产物登记为湖仓正式资产：
+    - 只存脱敏后的结构化结果与原文 sha256 指纹（原文与 PHI 不落库）；
+    - 进入湖仓目录（data_lake.WAREHOUSE_TABLES），可被数据产品/联邦引用；
+    - event_hash 存证链：治理产物可审计、防篡改。
+    """
+
+    __tablename__ = "governed_records"
+
+    id = Column(String(36), primary_key=True)
+    user_id = Column(String(50), default="")  # 治理发起用户（可空：院内批量治理）
+    source_note_hash = Column(String(64), nullable=False)  # 原文 sha256 指纹（不存原文）
+    structured = Column(Text, default="{}")  # JSON：脱敏+结构化结果
+    entity_count = Column(Integer, default=0)  # PHI 脱敏实体数
+    engine = Column(String(20), default="rule")  # llm / rule（兜底）
+    status = Column(String(20), default="ready")  # ready / referenced / withdrawn
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+    @property
+    def structured_json(self) -> dict:
+        return json.loads(self.structured or "{}")

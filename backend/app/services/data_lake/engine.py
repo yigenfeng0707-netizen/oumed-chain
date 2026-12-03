@@ -52,6 +52,19 @@ WAREHOUSE_TABLES: dict[str, dict[str, str]] = {
     "imaging_records": {"label": "影像检查记录", "lineage": "影像引擎分析会话实时写入"},
     "body_documents": {"label": "档案资料存档（上传原文）", "lineage": "档案管家上传接口实时写入（湖层原文入仓）"},
     "body_records": {"label": "人体健康档案记录", "lineage": "档案管家从对话/资料抽取归档（只增不删）"},
+    # ---- 数据要素流通（P0-4 扩展：Ask-数链语义查询覆盖） ----
+    "data_products": {"label": "数据产品目录", "lineage": "市场页上架操作实时写入"},
+    "data_transactions": {"label": "数据要素交易", "lineage": "市场购买/授权成交实时写入（含存证链）"},
+    "payment_orders": {"label": "支付订单", "lineage": "支付宝下单/回调实时写入"},
+    "hospitals": {"label": "医院租户", "lineage": "管理端租户 CRUD 实时写入"},
+    # ---- 联邦协作（P0-4 扩展） ----
+    "federation_jobs": {"label": "联邦学习任务（进程内）", "lineage": "联邦协作页发起任务实时写入（含存证链）"},
+    "distributed_federation_jobs": {"label": "联邦学习任务（分布式）", "lineage": "节点协调器任务创建实时写入（含存证链）"},
+    "federated_nodes": {"label": "联邦节点注册表", "lineage": "节点注册实时写入（平台只存凭证哈希）"},
+    "propagation_events": {"label": "本体变更传播事件", "lineage": "CDM 变更传播引擎实时写入（含存证链）"},
+    "governed_records": {"label": "病历治理产物（正式资产）", "lineage": "治理流水线实时写入（脱敏+结构化，原文不落库）"},
+    "body_archive_files": {"label": "档案原始附件", "lineage": "档案管家上传接口实时写入（加密存储）"},
+    "cancer_prediction_records": {"label": "泛癌评估存档", "lineage": "泛癌卫士评估实时写入（监管审计口径）"},
 }
 
 # 湖层：原始/半结构化数据资产（目录扫描得到，此处登记业务含义）
@@ -337,11 +350,22 @@ async def catalog(session) -> dict[str, Any]:
 
 
 async def smart_query(session, message: str, llm=None, user_id: str | None = None) -> dict[str, Any]:
-    """智能数据查询：模板匹配（确定性）→ LLM NL2SQL → 目录兜底。
+    """智能数据查询（P0-4 起的前门）：先走 Ask-数链本体语义查询，
+    未命中时回退到物理表级 NL2SQL（_smart_query_impl）。
 
     返回结构对齐 DATA_AGENT_PROMPT 的输出格式（answer_summary / query /
-    result_table / data_source / quality_notes）。
+    result_table / data_source / quality_notes），本体命中时附带
+    ontology_trace（traversed 的 CDM 对象与关系边）。
     """
+    from app.services.ontology.ask import ask_chain
+
+    return await ask_chain(session, message, llm=llm, user_id=user_id,
+                           fallback=_smart_query_impl)
+
+
+async def _smart_query_impl(session, message: str, llm=None,
+                            user_id: str | None = None) -> dict[str, Any]:
+    """物理表级智能查询（旧版路径：模板匹配 → LLM NL2SQL → 目录兜底）。"""
     message = (message or "").strip()
 
     # 1. 预置模板优先（确定性、可离线）

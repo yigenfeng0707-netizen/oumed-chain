@@ -1,0 +1,321 @@
+"""Ask-数链（P0-4 · 对标 NHS Ask FDP：LLM 经本体问答）。
+
+与旧版 NL2SQL 的区别：查询目标从「物理表」升级为「本体对象路径」。
+问题先匹配本体语义查询目录（确定性关键词 / LLM 意图选择），再经映射层
+翻译为只读 SQL 或联邦元数据计算；回答附带 ontology_trace——
+查询 traversed 了哪些 CDM 对象与关系边，可解释、可审计。
+
+安全边界：SQL 全部预置并经 data_lake.engine.validate_sql 校验
+（表白名单 + 强制 LIMIT + 只读）；LLM 只做意图选择，不生成 SQL。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from app.services.data_lake import engine as dl_engine
+from app.services.ontology.relations import relations_from
+from app.services.ontology.schema import CDM_OBJECTS
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class OntologyQuery:
+    key: str
+    label: str
+    keywords: tuple[str, ...]
+    objects: tuple[str, ...]          # traversed 的 CDM 对象
+    relations: tuple[str, ...]        # traversed 的关系边
+    explain: str                      # 语义路径说明（可解释面板）
+    backend: str = "sql"              # sql | federation
+    sql: str = ""
+    federation_fn: Callable[[], dict[str, Any]] | None = None
+    summary_template: str = ""
+
+
+def _fed_overview() -> dict:
+    from app.services.federated import get_overview
+    return get_overview()
+
+
+def _source_schema_report() -> dict:
+    """三家医院源 schema 方言 → CDM 映射对照（Ask-数链的招牌问题）。"""
+    from app.services.federated import get_overview
+    from app.services.federated.mappers import HOSPITAL_MAPPERS
+    overview = get_overview()
+    rows = []
+    for h in overview["hospitals"]:
+        mapper = HOSPITAL_MAPPERS[h["site"]]
+        conversions = {
+            "B_县人民医院": "血压 kPa×7.501；HbA1c IFCC→NGSP：% = 0.09148×IFCC+2.152；肌酐 μmol/L÷88.4；血红蛋白 g/L÷10",
+            "A_三甲医院": "血红蛋白 g/L÷10；性别 M/F、随访 Y/N 重编码",
+            "C_社区卫生中心": "FS×(1/0.55)→EF；性别 1/2 重编码",
+        }[h["site"]]
+        rows.append({
+            "site": h["site"],
+            "dialect": h["source_dialect"],
+            "source_columns": len(h["source_columns"]),
+            "units": h["source_units"],
+            "encodings": h["source_encodings"],
+            "mapper": mapper.__class__.__name__,
+            "conversions": conversions,
+        })
+    return {
+        "columns": ["site", "dialect", "source_columns", "conversions"],
+        "rows": [[r["site"], r["dialect"], r["source_columns"], r["conversions"]] for r in rows],
+        "row_count": len(rows),
+        "detail": rows,
+    }
+
+
+def _cohort_inclusion_report() -> dict:
+    """三家医院心衰队列人群与纳入口径差异（联邦统计口径）。"""
+    overview = _fed_overview()
+    rows = []
+    for h in overview["hospitals"]:
+        rows.append([h["site"], h["total"], f"{h['prevalence']:.1%}",
+                     h["mean_age"], f"{h['missing_ef']:.0%}"])
+    return {
+        "columns": ["site", "n", "prevalence", "mean_age", "missing_ef"],
+        "rows": rows,
+        "row_count": len(rows),
+        "note": "纳入口径：三院共享人群真值按院抽取偏置切片；缺失经 CDM 映射层本院中位数填补",
+    }
+
+
+ONTOLOGY_QUERIES: list[OntologyQuery] = [
+    OntologyQuery(
+        key="source_schema_mapping", label="三院源 schema 方言与 CDM 映射",
+        keywords=("纳入标准", "方言", "字段差异", "数据格式", "异构", "映射", "源 schema",
+                  "数据格式差异", "标准差异"),
+        objects=("hospital", "encounter", "observation"),
+        relations=("hospital_encounter", "encounter_observation"),
+        explain="hospital →(承接就诊)→ encounter →(包含观测)→ observation；"
+                "三家源 schema 经 mapper 归一为 CDM 统一口径后联邦建模",
+        backend="federation", federation_fn=_source_schema_report,
+        summary_template="三家医院源 schema 互异（列名/单位/编码），经 CDM 映射层归一后联合建模——没有映射层无法联邦。",
+    ),
+    OntologyQuery(
+        key="cohort_inclusion", label="心衰队列人群与纳入口径",
+        keywords=("队列", "心衰", "再入院", "建模人群", "人群差异", "阳性率", "样本"),
+        objects=("encounter", "condition", "observation"),
+        relations=("patient_encounter", "encounter_condition", "encounter_observation"),
+        explain="patient →(就诊)→ encounter →(给出诊断/包含观测)→ condition/observation；"
+                "三院队列按联邦统计口径对比（无个体记录）",
+        backend="federation", federation_fn=_cohort_inclusion_report,
+        summary_template="三院心衰 30 天再入院队列：县医院/社区中心数据质量更弱（缺失更多），联邦后获益最大。",
+    ),
+    OntologyQuery(
+        key="patient_journey", label="患者跨域就医轨迹",
+        keywords=("就诊轨迹", "完整图景", "跨域", "就医轨迹", "患者视图"),
+        objects=("patient", "encounter", "medication", "eeg_session", "imaging_study"),
+        relations=("patient_encounter", "patient_medication", "patient_eeg", "patient_imaging"),
+        explain="patient →(就诊/用药/脑电/影像)→ 四域对象；按患者汇总各域记录数",
+        sql=("SELECT u.name AS patient, COUNT(DISTINCT m.id) AS visits, "
+             "COUNT(DISTINCT med.id) AS meds, COUNT(DISTINCT e.id) AS eeg, "
+             "COUNT(DISTINCT i.id) AS imaging "
+             "FROM users u LEFT JOIN medical_records m ON m.user_id = u.id "
+             "LEFT JOIN medication_records med ON med.user_id = u.id "
+             "LEFT JOIN eeg_records e ON e.user_id = u.id "
+             "LEFT JOIN imaging_records i ON i.user_id = u.id "
+             "GROUP BY u.name ORDER BY visits DESC LIMIT 20"),
+        summary_template="患者跨域视图：就诊/用药/脑电/影像统一到患者主索引（CDM patient 对象）。",
+    ),
+    OntologyQuery(
+        key="condition_sources", label="诊断/健康问题来源构成",
+        keywords=("诊断", "健康问题", "来源", "自述", "档案"),
+        objects=("encounter", "condition", "archive_record"),
+        relations=("encounter_condition", "archive_record_condition"),
+        explain="condition 为派生对象：就诊诊断（encounter_condition）与档案自述"
+                "（archive_record_condition）统一为同一视图",
+        sql=("SELECT '就诊诊断' AS source, COUNT(*) AS n FROM medical_records "
+             "UNION ALL SELECT '档案自述', COUNT(*) FROM body_records"),
+        summary_template="CDM condition 对象统一两个来源：就诊诊断与档案自述。",
+    ),
+    OntologyQuery(
+        key="market_flow", label="数据产品交易流转",
+        keywords=("交易", "流转", "市场", "产品", "成交", "分成", "下架"),
+        objects=("data_product", "transaction", "payment_order"),
+        relations=("product_transaction", "transaction_payment"),
+        explain="data_product →(成交)→ transaction →(支付)→ payment_order",
+        sql=("SELECT p.name AS product, p.data_type, t.status, COUNT(t.id) AS n, "
+             "COALESCE(SUM(t.amount), 0) AS amount "
+             "FROM data_products p LEFT JOIN data_transactions t ON t.product_id = p.id "
+             "GROUP BY p.name, p.data_type, t.status ORDER BY amount DESC"),
+        summary_template="数据要素流转：产品 → 交易（70/20/10 分成）→ 支付，全链存证。",
+    ),
+    OntologyQuery(
+        key="auth_coverage", label="数据授权覆盖",
+        keywords=("授权", "同意", "数据授权", "隐私授权"),
+        objects=("patient", "authorization"),
+        relations=("patient_authorization",),
+        explain="patient →(授权)→ authorization；按数据域与被授权方汇总",
+        sql=("SELECT data_type, authorized_agent, COUNT(*) AS n, "
+             "SUM(CASE WHEN is_active THEN 1 ELSE 0 END) AS active "
+             "FROM data_authorizations GROUP BY data_type, authorized_agent "
+             "ORDER BY n DESC"),
+        summary_template="授权按 CDM authorization 对象统计：数据域 × 被授权方。",
+    ),
+    OntologyQuery(
+        key="federation_history", label="联邦任务历史",
+        keywords=("联邦任务", "建模任务", "训练历史", "联邦", "auc"),
+        objects=("federation_job", "federated_node", "hospital"),
+        relations=("hospital_job", "node_job", "hospital_node"),
+        explain="hospital →(发起任务)→ federation_job；federated_node →(参与任务)→ federation_job",
+        sql=("SELECT task, status, COUNT(*) AS n FROM federation_jobs "
+             "GROUP BY task, status"),
+        summary_template="联邦任务按 CDM federation_job 对象统计（含平均最终 AUC）。",
+    ),
+]
+
+
+def match_ontology_query(message: str) -> tuple[OntologyQuery | None, int]:
+    """按关键词命中数为问题匹配本体语义查询（确定性）。"""
+    best, best_score = None, 0
+    for q in ONTOLOGY_QUERIES:
+        score = sum(1 for kw in q.keywords if kw in message)
+        if score > best_score:
+            best, best_score = q, score
+    return best, best_score
+
+
+def build_intent_prompt(message: str) -> str:
+    """构造 LLM 意图选择提示词：给定本体查询目录，只允许选择 query_id。"""
+    catalog = "\n".join(
+        f"- {q.key}: {q.label}（关键词：{'/'.join(q.keywords[:6])}）"
+        for q in ONTOLOGY_QUERIES)
+    return (
+        "你是医疗数据平台的意图路由器。根据用户问题，从以下本体语义查询目录中选择"
+        "最匹配的一项，只返回 JSON：{\"query_id\": \"...\"}。没有匹配项时返回"
+        " {\"query_id\": null}。\n\n"
+        f"目录：\n{catalog}\n\n用户问题：{message}"
+    )
+
+
+def extract_query_id(response: str) -> str | None:
+    """从 LLM 回复中提取 query_id（容错解析）。"""
+    try:
+        start = response.find("{")
+        end = response.rfind("}")
+        if start == -1 or end == -1:
+            return None
+        data = json.loads(response[start:end + 1])
+        qid = data.get("query_id")
+        if qid and any(q.key == qid for q in ONTOLOGY_QUERIES):
+            return qid
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+async def _run_sql_query(session, q: OntologyQuery) -> dict[str, Any]:
+    ok, sql, reason = dl_engine.validate_sql(q.sql)
+    if not ok:
+        return {"error": f"预置 SQL 校验失败：{reason}"}
+    table = await dl_engine.execute_query(session, sql)
+    return {"table": table}
+
+
+def _run_federation_query(q: OntologyQuery) -> dict[str, Any]:
+    report = q.federation_fn() if q.federation_fn else {}
+    return {"table": {k: report[k] for k in ("columns", "rows", "row_count") if k in report},
+            "note": report.get("note", ""), "detail": report.get("detail")}
+
+
+def _trace(q: OntologyQuery | None, mode: str) -> dict:
+    if q is None:
+        return {"matched": None, "mode": mode, "objects": [], "relations": [], "backend": None,
+                "explain": ""}
+    return {
+        "matched": q.key, "label": q.label, "mode": mode,
+        "objects": list(q.objects),
+        "object_labels": [CDM_OBJECTS[o].label for o in q.objects if o in CDM_OBJECTS],
+        "relations": list(q.relations),
+        "backend": q.backend, "explain": q.explain,
+        "relations_out_detail": [
+            {"key": r.key, "label": r.label, "target": r.target}
+            for obj in q.objects for r in relations_from(obj)
+            if r.key in q.relations
+        ],
+    }
+
+
+async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
+                    fallback=None) -> dict[str, Any]:
+    """Ask-数链入口：本体语义查询（关键词/LLM 意图）→ 执行 → 带 trace 的回答。
+
+    未命中本体查询时回退 fallback（物理表级 NL2SQL，由调用方注入避免递归）。
+    """
+    message = (message or "").strip()
+    q, mode = None, "fallback"
+
+    # 1. 确定性关键词匹配
+    q, score = match_ontology_query(message)
+    if q is not None and score > 0:
+        mode = "keyword"
+    # 2. LLM 意图选择（在本体查询目录上推理，不生成 SQL）
+    if q is None and llm is not None:
+        try:
+            response = await llm.chat(
+                messages=[{"role": "user", "content": build_intent_prompt(message)}],
+                temperature=0.0,
+            )
+            qid = extract_query_id(response or "")
+            if qid:
+                q = next(x for x in ONTOLOGY_QUERIES if x.key == qid)
+                mode = "llm"
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Ask-数链 LLM 意图选择失败: %s，降级关键词", e)
+
+    # 3. 兜底：交回旧版 NL2SQL 流程（物理表级）
+    if q is None:
+        if fallback is not None:
+            result = await fallback(session, message, llm=llm, user_id=user_id)
+        else:
+            result = await dl_engine.smart_query(session, message, llm=llm, user_id=user_id)
+        result["ontology_trace"] = _trace(None, "fallback_to_nl2sql")
+        return result
+
+    # 执行
+    try:
+        if q.backend == "sql":
+            out = await _run_sql_query(session, q)
+        else:
+            out = _run_federation_query(q)
+    except Exception as e:  # noqa: BLE001
+        logger.error("Ask-数链查询执行失败: %s | query=%s", e, q.key)
+        out = {"error": str(e)}
+
+    if "error" in out:
+        return {
+            "answer_summary": f"本体查询执行失败（{out['error']}）。",
+            "query": {"natural_language": message, "sql": q.sql or None, "row_count": 0,
+                      "time_range": "", "filters": [], "source": f"ontology:{q.key}"},
+            "result_table": {"columns": [], "rows": []},
+            "data_source": {"layer": q.backend, "datasets": list(q.objects)},
+            "quality_notes": [],
+            "ontology_trace": _trace(q, mode),
+        }
+
+    table = out["table"]
+    summary = q.summary_template
+    if table.get("row_count"):
+        summary += f" 共 {table['row_count']} 条结果。"
+    return {
+        "answer_summary": summary,
+        "query": {"natural_language": message, "sql": q.sql or None,
+                  "row_count": table.get("row_count", 0),
+                  "time_range": "", "filters": [],
+                  "source": f"ontology:{q.key}"},
+        "result_table": {"columns": table.get("columns", []),
+                         "rows": table.get("rows", []),
+                         "row_count": table.get("row_count", 0)},
+        "data_source": {"layer": q.backend, "datasets": list(q.objects)},
+        "quality_notes": [out["note"]] if out.get("note") else [],
+        "ontology_trace": _trace(q, mode),
+        "ontology_detail": out.get("detail"),
+    }

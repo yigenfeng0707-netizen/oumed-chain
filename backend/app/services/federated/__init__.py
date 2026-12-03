@@ -8,11 +8,19 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
-from app.services.federated.data_generator import FEATURES, HOSPITALS, TARGET, generate_all
+from app.services.federated.data_generator import (
+    FEATURES,
+    HOSPITALS,
+    SOURCE_SCHEMAS,
+    TARGET,
+    build_datasets,
+    generate_all,
+)
 from app.services.federated.engine import FedScaler, local_model_auc, run_federated
 
 # 全局数据集缓存（进程内一次生成，固定种子保证演示可复现）
 _DATASETS: dict | None = None
+_RAW: dict | None = None
 _SPLIT: dict | None = None
 _SCALER = None
 _CLIENTS: list[dict] | None = None
@@ -53,20 +61,25 @@ def _build_split(data: dict[str, pd.DataFrame]):
 
 
 def _ensure_data():
-    global _DATASETS, _SPLIT, _SCALER, _CLIENTS, _X_TEST, _Y_TEST
+    global _DATASETS, _RAW, _SPLIT, _SCALER, _CLIENTS, _X_TEST, _Y_TEST
     if _DATASETS is None:
-        _DATASETS = generate_all()
+        _RAW, _DATASETS = build_datasets()
         train, test, X_test, y_test, clients, scaler = _build_split(_DATASETS)
         _SPLIT = {"train": train, "test": test}
         _X_TEST, _Y_TEST, _CLIENTS, _SCALER = X_test, y_test, clients, scaler
 
 
 def get_overview() -> dict:
-    """三家医院数据全景（联邦统计口径，不含任何个体记录）。"""
+    """三家医院数据全景（联邦统计口径，不含任何个体记录）。
+
+    P0-2：同时暴露各院源 schema 方言与 CDM 统一口径的映射关系——
+    「先统一数据模型」的可视化证据。
+    """
     _ensure_data()
     hospitals = []
     for site, df in _DATASETS.items():
         tr, te = _SPLIT["train"][site], _SPLIT["test"][site]
+        schema = SOURCE_SCHEMAS[site]
         hospitals.append({
             "site": site,
             "total": int(len(df)),
@@ -75,6 +88,11 @@ def get_overview() -> dict:
             "prevalence": round(float(df[TARGET].mean()), 4),
             "mean_age": round(float(df["age"].mean()), 1),
             "missing_ef": HOSPITALS[site]["missing_ef"],
+            # 源 schema 方言（P0-2 真异构源映射）
+            "source_dialect": schema["dialect"],
+            "source_columns": schema["columns"],
+            "source_units": schema["units"],
+            "source_encodings": schema["encodings"],
         })
     return {
         "task": "心衰 30 天再入院风险预测",
@@ -82,6 +100,7 @@ def get_overview() -> dict:
         "n_features": len(FEATURES),
         "hospitals": hospitals,
         "global_test_n": int(len(_Y_TEST)),
+        "cdm_note": "各院源 schema（列名/单位/编码异构）经 mappers 归一为 CDM 统一口径后联邦建模",
     }
 
 

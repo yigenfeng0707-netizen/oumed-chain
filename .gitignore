@@ -186,3 +186,4 @@ docs/软著申请/*.docx
 docs/superpowers/
 # old demo videos (webm, re-renderable)
 docs/演示视频/*.webm
+lighthouse_report.json
