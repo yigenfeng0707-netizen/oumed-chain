@@ -23,7 +23,7 @@ import hmac as hmac_mod
 import os
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from sqlalchemy import String, Text
+from sqlalchemy import Boolean, LargeBinary, String, Text
 from sqlalchemy.types import TypeDecorator
 
 from app.config import settings
@@ -115,6 +115,78 @@ def decrypt_value(cipher: str | None) -> str | None:
         return ""
 
 
+def _crypt_bytes(plain: bytes, deterministic: bool = False) -> bytes:
+    key = _get_key()
+    if deterministic:
+        nonce = hmac_mod.new(key, plain, hashlib.sha256).digest()[:12]
+    else:
+        nonce = os.urandom(12)
+    ct = AESGCM(key).encrypt(nonce, plain, None)
+    return (_PREFIX + base64.b64encode(nonce).decode("ascii") + ":"
+            + base64.b64encode(ct).decode("ascii")).encode("ascii")
+
+
+def encrypt_bytes(plain: bytes | str | None) -> bytes | None:
+    """加密二进制明文（附件/影像等 LargeBinary）；未配置密钥/空值原样返回。
+
+    str 入参（历史代码把文本存入二进制列）按 UTF-8 编码后加密，避免直接崩溃。
+    """
+    if plain is None or plain == b"" or plain == "" or not encryption_enabled():
+        return plain if not isinstance(plain, str) else plain.encode("utf-8")
+    if isinstance(plain, str):
+        plain = plain.encode("utf-8")
+    return _crypt_bytes(plain)
+
+
+def decrypt_bytes(cipher: bytes | str | None) -> bytes | str | None:
+    """解密二进制密文；无 enc1: 前缀（存量明文 blob）原样返回。
+
+    兼容 SQLite TEXT 亲和把历史 blob 存成 str 的情况：密文按字符串路径
+    解回字节，明文原样返回（与改造前读取行为一致）。
+    """
+    if not cipher:
+        return cipher
+    if isinstance(cipher, str):
+        if not cipher.startswith(_PREFIX):
+            return cipher.encode("utf-8")  # 存量明文（TEXT 亲和）归一为 bytes
+        cipher = cipher.encode("ascii")
+    elif not cipher.startswith(_PREFIX.encode("ascii")):
+        return cipher
+    try:
+        _, nonce_b64, ct_b64 = cipher.decode("ascii").split(":", 2)
+        nonce = base64.b64decode(nonce_b64)
+        ct = base64.b64decode(ct_b64)
+        return AESGCM(_get_key()).decrypt(nonce, ct, None)
+    except Exception:  # noqa: BLE001 —— 解密失败不透传密文
+        import logging
+
+        logging.getLogger(__name__).warning("存储加密二进制字段解密失败（密钥不匹配或数据损坏），返回空值")
+        return b""
+
+
+def encrypt_bool(value: bool | None) -> str | None:
+    """布尔 → 可加密字符串（"1"/"0"）；None 原样返回。"""
+    if value is None:
+        return None
+    return "1" if value else "0"
+
+
+def decrypt_bool(value) -> bool | None:
+    """解密布尔字段：兼容存量 int 0/1 行、明文 "1"/"0" 行与 enc1 密文行。"""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return bool(value)
+    plain = decrypt_value(value) if isinstance(value, str) else value
+    if plain == "1":
+        return True
+    if plain == "0":
+        return False
+    return bool(plain)
+
+
 class EncryptedString(TypeDecorator):
     """透明加密字符串列（随机 nonce；不需要等值查询的敏感字段用）。"""
 
@@ -152,3 +224,37 @@ class DeterministicString(TypeDecorator):
 
     def process_result_value(self, value, dialect):
         return decrypt_value(value)
+
+
+class EncryptedBoolean(TypeDecorator):
+    """透明加密布尔列（"1"/"0" 密文存储；慢病标记等敏感布尔字段用）。
+
+    存量兼容：历史行是 SQLite 整数 0/1，读取时直接转 bool；无前缀明文
+    "1"/"0" 行同样可读，下次写回自动加密。
+    """
+
+    impl = String(60)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return encrypt_value(encrypt_bool(value))
+
+    def process_result_value(self, value, dialect):
+        return decrypt_bool(value)
+
+
+class EncryptedBinary(TypeDecorator):
+    """透明加密二进制列（原始医疗附件等 LargeBinary 字段用）。
+
+    密文格式与字符串一致（`enc1:<b64 nonce>:<b64 ct>` 的 ASCII 字节），
+    存量明文 blob 无前缀原样读回，下次写回自动加密。
+    """
+
+    impl = LargeBinary
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return encrypt_bytes(value)
+
+    def process_result_value(self, value, dialect):
+        return decrypt_bytes(value)

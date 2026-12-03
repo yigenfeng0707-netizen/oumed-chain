@@ -87,6 +87,40 @@ def test_pending_encryption_list_consistent():
                 assert (table, field) in pending
 
 
+def test_encrypted_flags_match_model_column_types():
+    """台账 encrypted=True 的字段，模型列必须真的是加密类型（防台账虚标）。
+
+    例外：distributed_job_updates.payload_enc 走应用层信封加密（P1.1/P1.2，
+    enc2 密钥环 + 轮换），非列级 TypeDecorator，由联邦安全测试覆盖。
+    """
+    from app.crypto import (
+        DeterministicString,
+        EncryptedBinary,
+        EncryptedBoolean,
+        EncryptedString,
+        EncryptedText,
+    )
+    enc_types = (DeterministicString, EncryptedBinary, EncryptedBoolean,
+                 EncryptedString, EncryptedText)
+    app_layer = {"distributed_job_updates.payload_enc"}
+    for table, fields in dc.registry().items():
+        for field, meta in fields.items():
+            if meta.get("encrypted") and f"{table}.{field}" not in app_layer:
+                col = Base.metadata.tables[table].columns[field]
+                assert isinstance(col.type, enc_types), \
+                    f"{table}.{field} 台账标记已加密，但模型列类型为 {type(col.type).__name__}"
+
+
+def test_all_level4_fields_encrypted():
+    """P0-1.3 加密扩展验收：4 级字段必须全部落地加密（待加密清单清空）。"""
+    unencrypted = [f"{t}.{f}"
+                   for t, fields in dc.registry().items()
+                   for f, meta in fields.items()
+                   if meta["level"] == 4 and not meta.get("encrypted")]
+    assert not unencrypted, f"4 级字段未加密：{unencrypted}"
+    assert dc.pending_encryption_fields() == {}
+
+
 def test_levels_and_categories_documented():
     """级别/类别字典完整（5 级模型 + 6 大类）。"""
     assert set(dc.LEVELS) == {1, 2, 3, 4, 5}

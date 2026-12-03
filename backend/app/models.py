@@ -14,7 +14,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, relationship
 
-from app.crypto import DeterministicString, EncryptedString, EncryptedText
+from app.crypto import (
+    DeterministicString,
+    EncryptedBinary,
+    EncryptedBoolean,
+    EncryptedString,
+    EncryptedText,
+)
 
 
 class Base(DeclarativeBase):
@@ -79,7 +85,8 @@ class ChatConversation(Base):
 
     id = Column(String(36), primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    title = Column(String(100), nullable=False, default="新对话")
+    # 等保三级·存储加密：对话标题由用户输入派生，可能含健康自述（4 级）
+    title = Column(EncryptedString, nullable=False, default="新对话")
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
@@ -98,7 +105,8 @@ class ChatMessage(Base):
     id = Column(Integer, primary_key=True, index=True)
     conversation_id = Column(String(36), ForeignKey("chat_conversations.id"), nullable=False, index=True)
     role = Column(String(20), nullable=False)
-    content = Column(Text, nullable=False)
+    # 等保三级·存储加密：健康自述 + LLM 出域内容（4 级，PIA 4.3 出域面管控）
+    content = Column(EncryptedText, nullable=False)
     agent_type = Column(String(50), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
@@ -147,7 +155,8 @@ class MedicationRecord(Base):
     category = Column(String(50), nullable=False)
     quantity = Column(Integer, nullable=False)
     unit_price = Column(Float, nullable=False)
-    is_chronic = Column(Boolean, default=False)
+    # 等保三级·存储加密：慢病标记属健康状况（4 级），密文存 "1"/"0"
+    is_chronic = Column(EncryptedBoolean, default=False)
 
     user = relationship("User", back_populates="medication_records")
 
@@ -192,18 +201,19 @@ class EEGRecord(Base):
     session_id = Column(String(80), nullable=False, index=True)
     recorded_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
     duration_seconds = Column(Integer, nullable=False, default=4)
-    mental_state = Column(String(30), nullable=False)
-    mental_state_label = Column(String(30), nullable=False)
+    # 等保三级·存储加密：脑电评估结果属敏感健康数据（4 级）
+    mental_state = Column(EncryptedString, nullable=False)
+    mental_state_label = Column(EncryptedString, nullable=False)
     # 五频段平均功率（JSON 字符串）
-    avg_band_powers = Column(Text, nullable=False)
+    avg_band_powers = Column(EncryptedText, nullable=False)
     # 四维健康指标 + 情绪（JSON 字符串）
-    metrics = Column(Text, nullable=False)
+    metrics = Column(EncryptedText, nullable=False)
     # 预警数量
     alert_count = Column(Integer, default=0)
     # 联动政策数量
     policy_link_count = Column(Integer, default=0)
     # 摘要
-    summary = Column(Text, default="")
+    summary = Column(EncryptedText, default="")
 
     user = relationship("User", back_populates="eeg_records")
 
@@ -223,14 +233,15 @@ class ImagingRecord(Base):
     study_type = Column(String(30), nullable=False)
     seed = Column(Integer, nullable=False, default=0)
     recorded_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    # 等保三级·存储加密：影像 AI 检测发现/复核标注/结构化报告（4 级，单独同意）
     # AI 检测发现（JSON 字符串）
-    findings = Column(Text, nullable=False)
+    findings = Column(EncryptedText, nullable=False)
     # 医生复核后标注（JSON 字符串）
-    final_findings = Column(Text, nullable=True)
+    final_findings = Column(EncryptedText, nullable=True)
     # 结构化报告（JSON 字符串）
-    report = Column(Text, nullable=True)
+    report = Column(EncryptedText, nullable=True)
     # 风险等级（低/中/高/待复核）
-    risk_level = Column(String(20), default="待复核")
+    risk_level = Column(EncryptedString, default="待复核")
     # 联动政策数量
     policy_link_count = Column(Integer, default=0)
 
@@ -255,8 +266,8 @@ class CancerPredictionRecord(Base):
     mode = Column(String(20), default="ehr_only")
     # synthetic_visits（模拟就诊序列）/ compass_cohort（真实脱敏队列）
     source = Column(String(30), default="synthetic_visits")
-    # 完整风险报告（JSON 字符串）
-    result = Column(Text, nullable=False)
+    # 等保三级·存储加密：完整泛癌风险报告（4 级，单独同意）
+    result = Column(EncryptedText, nullable=False)
 
     user = relationship("User", back_populates="cancer_records")
 
@@ -275,7 +286,8 @@ class BodyDocument(Base):
     mime_type = Column(String(80), default="")
     # CT报告 / MRI报告 / 病历文本 / 其他
     doc_kind = Column(String(30), default="其他")
-    extracted_text = Column(Text, default="")
+    # 等保三级·存储加密：医疗资料解析文本（4 级）
+    extracted_text = Column(EncryptedText, default="")
     uploaded_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     user = relationship("User", back_populates="body_documents")
@@ -294,8 +306,9 @@ class BodyRecord(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    # 器官/部位 key（见 services/body/taxonomy.py）
-    organ = Column(String(40), nullable=False, index=True)
+    # 器官/部位 key（见 services/body/taxonomy.py）；确定性加密——
+    # get_body_records 按 organ 等值过滤，索引保序（小枚举集合，泄露相等性已评估）
+    organ = Column(DeterministicString, nullable=False, index=True)
     # 原文转述
     # 等保三级·存储加密：原文转述与原文片段（健康自述，敏感个人信息），未配密钥时明文兼容
     description = Column(EncryptedText, nullable=False)
@@ -334,7 +347,8 @@ class BodyArchiveFile(Base):
     category = Column(String(40), default="原始资料")
     note = Column(String(200), default="")
     size_bytes = Column(Integer, nullable=False)
-    content = Column(LargeBinary, nullable=False)
+    # 等保三级·存储加密：原始医疗附件二进制（4 级；生产迁对象存储时沿用同款信封）
+    content = Column(EncryptedBinary, nullable=False)
     uploaded_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     user = relationship("User", back_populates="body_archive_files")
