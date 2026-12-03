@@ -72,6 +72,8 @@ TABLE_MAPPINGS: dict[str, TableMapping] = {
                                        "应用跨院采用/调用/评分记录"),
     "governed_records": TableMapping("governed_records", "governed_record", "primary",
                                      "病历治理产物正式资产（脱敏+结构化，含存证链）"),
+    "governance_conflicts": TableMapping("governance_conflicts", None, "infrastructure",
+                                         "治理冲突台账（重复/矛盾检测+监管仲裁，含存证链）"),
     # ---- 基础设施（不参与临床语义） ----
     "chat_conversations": TableMapping("chat_conversations", None, "infrastructure", "对话会话"),
     "chat_messages": TableMapping("chat_messages", None, "infrastructure", "对话消息"),

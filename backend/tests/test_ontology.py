@@ -296,7 +296,7 @@ def test_router_mappings(client):
     resp = client.get("/api/ontology/mappings")
     assert resp.status_code == 200
     body = resp.json()
-    assert len(body["mappings"]) == 29
+    assert len(body["mappings"]) == 30
     assert body["validation"] == {}
     assert "federation_ehr" in body["external_sources"]
 

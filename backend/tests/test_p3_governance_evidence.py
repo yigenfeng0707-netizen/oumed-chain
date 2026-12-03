@@ -62,9 +62,9 @@ def test_evidence_report_shape(client):
     assert body["updated_at"]
     assert len(body["principles"]) >= 3
     keys = {i["key"] for i in body["items"]}
-    assert {"federation_benchmark", "uci_validation", "structure_accuracy",
-            "governed_assets", "market_volume", "lighthouse",
-            "nhs_case_citation"} <= keys
+    assert {"federation_benchmark", "uci_validation", "synthea_validation",
+            "structure_accuracy", "governed_assets", "market_volume",
+            "lighthouse", "nhs_case_citation"} <= keys
     for item in body["items"]:
         assert item["caliber"], f"{item['key']} 缺口径"
         assert "source" in item and "limitations" in item
@@ -76,3 +76,14 @@ def test_evidence_nhs_citation_honest(client):
     item = next(i for i in resp.json()["items"] if i["key"] == "nhs_case_citation")
     assert "自报" in item["value"]
     assert "2029" in item["caliber"]
+
+
+def test_evidence_includes_conflict_ledger(client):
+    """P3-4 治理冲突裁定台账接入证据透明页（含双链校验口径）。"""
+    resp = client.get("/api/evidence")
+    assert resp.status_code == 200
+    item = next(i for i in resp.json()["items"]
+                if i["key"] == "governance_conflicts")
+    assert item["reproducible"] is True
+    assert "确定性规则检测" in item["caliber"]
+    assert "双链" in item["caliber"]

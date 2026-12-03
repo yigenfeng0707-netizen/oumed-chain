@@ -20,6 +20,7 @@ from app.routers import (
     body_archive,
     cancer,
     claims,
+    conflicts,
     coverage,
     data,
     drugs,
@@ -157,6 +158,7 @@ app.include_router(security.router)
 app.include_router(federation.router)
 app.include_router(federation_nodes.router)
 app.include_router(governance.router)
+app.include_router(conflicts.router)
 app.include_router(marketplace.router)
 app.include_router(ontology.router)
 app.include_router(exchange.router)

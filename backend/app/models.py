@@ -671,3 +671,41 @@ class GovernedRecord(Base):
     @property
     def structured_json(self) -> dict:
         return json.loads(self.structured or "{}")
+
+
+class GovernanceConflict(Base):
+    """治理冲突台账（P3-4 对标 FDP 数据治理：重复/矛盾检测 + 监管仲裁）。
+
+    两类确定性冲突（规则检测，无 LLM）：
+    - duplicate：同一原文指纹（source_note_hash）被重复治理登记 → 重复资产；
+    - contradiction：同一患者跨院治理结果的稳定属性矛盾（如性别 男/女）。
+
+    台账自身 sha256 存证链（prev_hash/event_hash 串联，与 federation_jobs 同款）：
+    登记即入链、登记哈希不因仲裁改写；仲裁动作另经传播事件链
+    （propagation_events，事件类型 conflict.adjudicated）留痕，双链可分别验证。
+    """
+
+    __tablename__ = "governance_conflicts"
+
+    id = Column(String(36), primary_key=True)
+    conflict_type = Column(String(20), nullable=False)  # duplicate / contradiction
+    subject_type = Column(String(30), nullable=False)   # governed_record / patient_attribute
+    subject_key = Column(String(120), nullable=False)   # 原文指纹 或 user:{id}:sex
+    payload_a = Column(Text, default="{}")  # JSON：冲突一方快照（含 record_id）
+    payload_b = Column(Text, default="{}")  # JSON：冲突另一方快照
+    detail = Column(Text, default="")  # 人读描述
+    status = Column(String(20), default="open")  # open / adjudicated / dismissed
+    resolution = Column(Text, default="{}")  # JSON：{action, note, adjudication_event_id}
+    adjudicator_id = Column(String(50), default="")
+    adjudicated_at = Column(DateTime, nullable=True)
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+    @property
+    def payload_a_json(self) -> dict:
+        return json.loads(self.payload_a or "{}")
+
+    @property
+    def payload_b_json(self) -> dict:
+        return json.loads(self.payload_b or "{}")
