@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.deps import ScopeDep, SessionDep
+from app.deps import ScopeDep, SessionDep, require_roles
 from app.models import Base, PropagationEvent
 from app.services.ontology import (
     CDM_OBJECTS,
@@ -108,10 +108,16 @@ async def patient_graph(user_id: str, db: AsyncSession = Depends(get_db)):
     return g
 
 
-@router.get("/objects/{object_key}/neighbors/{ref}", dependencies=[SessionDep])
+@router.get("/objects/{object_key}/neighbors/{ref}")
 async def object_neighbors(object_key: str, ref: str,
-                           db: AsyncSession = Depends(get_db)):
-    """任意对象的邻接查询（按关系边解析；目录级会话校验，临床原文不出本接口）。"""
+                           db: AsyncSession = Depends(get_db),
+                           _actor: dict = Depends(require_roles(
+                               "doctor", "regulator", "operator", "hospital_admin"))):
+    """任意对象的邻接查询（按关系边解析）。
+
+    权限硬化（T1）：邻接结果含患者级信息（回指患者/诊断原文），生产模式
+    仅临床/治理角色可查；member 403 落越权审计。目录级端点保持会话校验。
+    """
     if object_key not in CDM_OBJECTS:
         raise HTTPException(status_code=404, detail=f"CDM 对象 {object_key} 不存在")
     return await graph.neighbors(db, object_key, ref)
