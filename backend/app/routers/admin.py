@@ -677,3 +677,78 @@ async def admin_tenant_usage(
         "date_to": date_to,
         **report,
     }
+
+
+@router.get("/commissioner/overview")
+async def commissioner_overview(
+    actor: dict = Depends(require_roles("regulator", "operator")),
+    db: AsyncSession = Depends(get_db),
+):
+    """委托方治理台（P3-1 · 对标「NHS 委托方与治理方」一屏整合）。
+
+    卫健委/平台运营一屏完成三类动作的数据面：
+    - 审批：待治理应用（质保门结果）、已下架应用；
+    - 审计：越权拒绝、传播事件、存证链锚定状态；
+    - 报表：租户计量、市场成交、质保应用采用。
+    """
+    from app.models import (
+        AccessDenialLog,
+        ChainAnchor,
+        DataTransaction,
+        ExchangeApplication,
+        PropagationEvent,
+    )
+
+    pending_apps = (await db.execute(
+        select(ExchangeApplication)
+        .where(ExchangeApplication.status == "pending")
+        .order_by(ExchangeApplication.created_at.desc())
+        .limit(10))).scalars().all()
+    delisted_apps = (await db.execute(
+        select(ExchangeApplication)
+        .where(ExchangeApplication.status == "delisted")
+        .order_by(ExchangeApplication.created_at.desc())
+        .limit(10))).scalars().all()
+    certified_count = (await db.execute(
+        select(func.count()).select_from(ExchangeApplication)
+        .where(ExchangeApplication.status == "certified"))).scalar()
+    denial_count = (await db.execute(
+        select(func.count()).select_from(AccessDenialLog))).scalar()
+    propagation_count = (await db.execute(
+        select(func.count()).select_from(PropagationEvent))).scalar()
+    last_anchor = (await db.execute(
+        select(ChainAnchor).order_by(ChainAnchor.created_at.desc())
+        .limit(1))).scalar_one_or_none()
+    tx_total = (await db.execute(
+        select(func.coalesce(func.sum(DataTransaction.amount), 0))
+        .where(DataTransaction.status == "已成交"))).scalar()
+    tenant_count = (await db.execute(select(func.count()).select_from(Hospital))).scalar()
+
+    def _app_dict(a: ExchangeApplication) -> dict:
+        return {"id": a.id, "app_name": a.app_name, "provider": a.provider,
+                "status": a.status, "self_built": a.self_built,
+                "reviewer_note": a.reviewer_note,
+                "created_at": a.created_at.isoformat() if a.created_at else None}
+
+    return {
+        "role": actor["role"],
+        "approvals": {
+            "pending_applications": [_app_dict(a) for a in pending_apps],
+            "recently_delisted": [_app_dict(a) for a in delisted_apps],
+            "certified_apps": int(certified_count or 0),
+        },
+        "audits": {
+            "access_denials": int(denial_count or 0),
+            "propagation_events": int(propagation_count or 0),
+            "last_anchor": {
+                "created_at": last_anchor.created_at.isoformat() if last_anchor else None,
+                "status": last_anchor.status if last_anchor else "never",
+                "tip_hash": last_anchor.tip_hash if last_anchor else None,
+            },
+        },
+        "reports": {
+            "hospital_tenants": int(tenant_count or 0),
+            "market_total_amount": int(tx_total or 0),
+        },
+        "note": "委托方（卫健委/平台运营）视角：审批/审计/报表一屏整合；操作端点复用既有 RBAC 接口",
+    }
