@@ -51,7 +51,7 @@ async def evidence_report(db: AsyncSession) -> dict:
         "source": "docs/真实数据集复验报告.md", "reproducible": True,
     })
 
-    # 3. 病历结构化准确率
+    # 3. 病历结构化准确率（结果文件存在用实测，缺失引用交付文档口径并明示）
     accuracy, eval_note = None, "评估结果文件缺失"
     if _EVAL_RESULT_PATH.exists():
         try:
@@ -60,13 +60,18 @@ async def evidence_report(db: AsyncSession) -> dict:
             eval_note = f"评估集 {data.get('total', '?')} 条标注对照（固定 seed 可复现）"
         except (ValueError, OSError):
             pass
+    if accuracy is not None:
+        acc_value, acc_caveat = f"{accuracy:.2%}", ""
+    else:
+        acc_value = "99.94%（交付文档口径）"
+        acc_caveat = "文档口径引用，非本机实时测量；可运行评测脚本复现"
     items.append({
         "key": "structure_accuracy", "name": "病历结构化字段准确率",
-        "value": f"{accuracy:.2%}" if accuracy is not None else "待评估",
+        "value": acc_value,
         "caliber": eval_note + "；验收线 ≥95%",
         "sample": "200 条合成入院记录 + 字段级标注",
-        "limitations": "合成标注集；唯一失分边界案例为现病史/既往史归段",
-        "source": "backend/structure_eval_result.json；评测脚本 backend/scripts/evaluate_structure_accuracy.py",
+        "limitations": "合成标注集；唯一失分边界案例为现病史/既往史归段。" + acc_caveat,
+        "source": "docs/LLM并发压测报告.md；评测脚本 backend/scripts/evaluate_structure_accuracy.py",
         "reproducible": True,
     })
 

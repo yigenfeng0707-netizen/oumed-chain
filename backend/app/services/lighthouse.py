@@ -26,7 +26,8 @@ from app.services.federated import get_overview, run_job
 logger = logging.getLogger(__name__)
 
 # 结构化准确率评估结果（P2.5 LLM 服务生产化交付：200 条标注对照）
-_EVAL_RESULT_PATH = Path(__file__).resolve().parents[3] / "structure_eval_result.json"
+# 路径指向 backend/structure_eval_result.json（app→yibao 改名后层级不变，parents[2]=backend）
+_EVAL_RESULT_PATH = Path(__file__).resolve().parents[2] / "structure_eval_result.json"
 
 # 手工治理基线（行业口径估计，非平台实测——诚实标注）
 MANUAL_GOVERN_MINUTES_PER_NOTE = 8
@@ -36,7 +37,7 @@ CAVEAT = "早期效益证据仍在积累，需谨慎解读；口径与测量脚�
 
 async def _governance_kpis(db: AsyncSession) -> dict:
     kpis = []
-    # 结构化准确率（评估集口径）
+    # 结构化准确率（评估集口径）：结果文件存在用实测，缺失引用交付文档口径并明示
     accuracy, eval_note = None, "评估结果文件缺失（运行 backend/scripts/evaluate_structure_accuracy.py 生成）"
     if _EVAL_RESULT_PATH.exists():
         try:
@@ -49,6 +50,12 @@ async def _governance_kpis(db: AsyncSession) -> dict:
         kpis.append({"key": "structure_accuracy", "label": "结构化字段准确率",
                      "value": round(float(accuracy), 4), "unit": "",
                      "caliber": eval_note, "caveat": ""})
+    else:
+        kpis.append({"key": "structure_accuracy", "label": "结构化字段准确率",
+                     "value": "99.94%（交付文档口径）", "unit": "",
+                     "caliber": "见 docs/LLM并发压测报告.md（200 条标注对照实测）；"
+                                "结果文件未生成，可运行 scripts/evaluate_structure_accuracy.py 复现",
+                     "caveat": "文档口径引用，非本机实时测量"})
     # 治理产物资产
     total = (await db.execute(select(func.count()).select_from(GovernedRecord))).scalar()
     entities = (await db.execute(

@@ -134,8 +134,11 @@ async def writeback_levels(_session: str = SessionDep):
 
 
 @router.get("/lighthouse")
-async def lighthouse(db: AsyncSession = Depends(get_db), _session: str = SessionDep):
-    """标杆场景 KPI 看板（P2-2）：三场景四段式，全部数字实时计算、口径公开。"""
+async def lighthouse_dashboard(db: AsyncSession = Depends(get_db), _session: str = SessionDep):
+    """标杆场景 KPI 看板（P2-2）：三场景四段式，全部数字实时计算、口径公开。
+
+    注意：端点函数名不得与 services.lighthouse 模块同名（会遮蔽导入）。
+    """
     return await lighthouse.lighthouse_report(db)
 
 

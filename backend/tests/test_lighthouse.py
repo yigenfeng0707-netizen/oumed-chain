@@ -106,3 +106,31 @@ def test_measure_script_runs():
     with open(out_path, encoding="utf-8") as f:
         report = json.load(f)
     assert len(report["scenarios"]) == 3
+
+
+# ---------------------------------------------------------------------------
+# 路由层（回归保护：端点函数名不得遮蔽 services.lighthouse 模块）
+# ---------------------------------------------------------------------------
+
+@pytest_asyncio.fixture
+async def client(db):
+    from fastapi.testclient import TestClient
+
+    from app.database import get_db
+    from app.main import app
+
+    async def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def test_router_lighthouse_endpoint(client):
+    """GET /api/ontology/lighthouse 返回 200 与三场景（回归：函数名遮蔽模块导入）。"""
+    resp = client.get("/api/ontology/lighthouse")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert [s["key"] for s in body["scenarios"]] == ["governance_copilot", "federation", "market"]
+    assert body["caveat"]
