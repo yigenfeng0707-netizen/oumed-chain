@@ -51,6 +51,31 @@ async def evidence_report(db: AsyncSession) -> dict:
         "source": "docs/真实数据集复验报告.md", "reproducible": True,
     })
 
+    # 2b. Synthea 真实数据路线复验（结果文件存在用实测，缺失给复现指引）
+    synthea_value, synthea_note = "待评估", "结果文件缺失（运行 scripts/evaluate_synthea.py）"
+    _SYNTHEA_RESULT_PATH = Path(__file__).resolve().parents[2] / "synthea_eval_result.json"
+    if _SYNTHEA_RESULT_PATH.exists():
+        try:
+            sd = json.loads(_SYNTHEA_RESULT_PATH.read_text(encoding="utf-8"))
+            n_total = sum(s["total"] for s in sd.get("sites", {}).values())
+            synthea_value = (f"联邦 AUC {sd.get('fed_auc')} vs 集中上界 "
+                             f"{sd.get('pooled_oracle_auc')}（{n_total} 例住院）")
+            synthea_note = ("Synthea 标准导出（-p 600 -s 2026 可复现）→ CDM 特征工程 → "
+                            "同一 FedAvg 管线；三站点切分见结果文件")
+        except (ValueError, OSError, TypeError):
+            pass
+    items.append({
+        "key": "synthea_validation", "name": "Synthea 真实数据路线复验",
+        "value": synthea_value,
+        "caliber": synthea_note + "；特征工程契约（LOINC/单位换算/30 天再入院）见 "
+                                    "app/services/federated/synthea.py",
+        "sample": "Synthea 住院 cohort（encounter 级）",
+        "limitations": "Synthea 为指南驱动的合成患者生成器——「真实数据替身」而非真实院方数据；"
+                       "EF 特征在标准导出中 100% 缺失，按站点中位数/0 填补（如实报告）",
+        "source": "backend/synthea_eval_result.json；评测脚本 backend/scripts/evaluate_synthea.py",
+        "reproducible": True,
+    })
+
     # 3. 病历结构化准确率（结果文件存在用实测，缺失引用交付文档口径并明示）
     accuracy, eval_note = None, "评估结果文件缺失"
     if _EVAL_RESULT_PATH.exists():
@@ -95,7 +120,29 @@ async def evidence_report(db: AsyncSession) -> dict:
         "source": "GET /api/marketplace/regulatory", "reproducible": True,
     })
 
-    # 5. 标杆场景 KPI（引用 lighthouse 实时口径）
+    # 5. Ask-数链质量基线（T3：评估集 62 条，可复现）
+    ask_eval_note, ask_eval_value = "评估结果文件缺失（运行 backend/scripts/evaluate_ask_chain.py 生成）", "待评估"
+    _ASK_EVAL_PATH = Path(__file__).resolve().parents[2] / "ask_eval_result.json"
+    if _ASK_EVAL_PATH.exists():
+        try:
+            ask_data = json.loads(_ASK_EVAL_PATH.read_text(encoding="utf-8"))
+            s = ask_data.get("summary", {})
+            ask_eval_value = (f"意图命中率 {s.get('intent_accuracy', 0):.1%} / "
+                              f"综合 {s.get('overall', 0):.1%}（{s.get('items', 0)} 条）")
+            ask_eval_note = "评估集 data/ask_eval_set.json，固定标注可复现；验收线 意图命中率 ≥95%"
+        except (ValueError, OSError):
+            pass
+    items.append({
+        "key": "ask_eval", "name": "Ask-数链质量基线",
+        "value": ask_eval_value,
+        "caliber": ask_eval_note + "；三项评分（意图/对象覆盖/回答命中）加权",
+        "sample": "62 条标注问答对（7 个本体语义查询 + 兜底）",
+        "limitations": "合成标注集；默认本地嵌入对中文区分度不足，语义层需配置向量 API 后启用",
+        "source": "backend/ask_eval_result.json；评测脚本 backend/scripts/evaluate_ask_chain.py",
+        "reproducible": True,
+    })
+
+    # 6. 标杆场景 KPI（引用 lighthouse 实时口径）
     items.append({
         "key": "lighthouse", "name": "标杆场景 KPI",
         "value": "三场景四段式（治理/联邦/流通）",
@@ -104,7 +151,29 @@ async def evidence_report(db: AsyncSession) -> dict:
         "source": "backend/scripts/measure_lighthouse.py（测量脚本可复现）", "reproducible": True,
     })
 
-    # 6. 案例引用声明（NHS FDP 自报数字的证据强度）
+    # 7. 治理冲突裁定台账（P3-4：检测规则 + 监管仲裁 + 双链校验）
+    try:
+        from app.services import conflict as conflict_svc
+        cs = await conflict_svc.conflict_stats(db)
+        items.append({
+            "key": "governance_conflicts", "name": "治理冲突裁定台账",
+            "value": f"{cs['total']} 条冲突（已仲裁 {cs['by_status'].get('adjudicated', 0)} / "
+                     f"已结案 {cs['by_status'].get('dismissed', 0)} / 待裁定 "
+                     f"{cs['by_status'].get('open', 0)}）",
+            "caliber": "确定性规则检测（重复=同原文指纹重复登记；矛盾=同患者稳定属性冲突）；"
+                       "仅 regulator 可仲裁；台账登记链 + 仲裁传播链双链校验",
+            "sample": "平台实时数据", "limitations": "演示环境冲突量",
+            "source": "POST /api/governance/conflicts/detect；GET /api/governance/conflicts/stats",
+            "reproducible": True,
+        })
+    except Exception:  # noqa: BLE001
+        items.append({
+            "key": "governance_conflicts", "name": "治理冲突裁定台账",
+            "value": "暂不可用", "caliber": "台账统计失败", "sample": "",
+            "limitations": "", "source": "", "reproducible": False,
+        })
+
+    # 8. 案例引用声明（NHS FDP 自报数字的证据强度）
     items.append({
         "key": "nhs_case_citation", "name": "NHS FDP 案例引用声明",
         "value": "Optica -28% / IP CCS +6.6% 为 NHS England 自报口径",

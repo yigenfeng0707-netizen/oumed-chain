@@ -1,0 +1,667 @@
+{
+  "version": "1.0",
+  "summary": {
+    "items": 62,
+    "intent_accuracy": 1.0,
+    "object_coverage": 1.0,
+    "answer_hit_rate": 1.0,
+    "overall": 1.0,
+    "by_query": {
+      "source_schema_mapping": {
+        "n": 8,
+        "intent": 1.0
+      },
+      "cohort_inclusion": {
+        "n": 8,
+        "intent": 1.0
+      },
+      "patient_journey": {
+        "n": 8,
+        "intent": 1.0
+      },
+      "condition_sources": {
+        "n": 8,
+        "intent": 1.0
+      },
+      "market_flow": {
+        "n": 8,
+        "intent": 1.0
+      },
+      "auth_coverage": {
+        "n": 8,
+        "intent": 1.0
+      },
+      "federation_history": {
+        "n": 8,
+        "intent": 1.0
+      },
+      "fallback": {
+        "n": 6,
+        "intent": 1.0
+      }
+    }
+  },
+  "details": [
+    {
+      "id": "source_schema_mapping-01",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-02",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-03",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-04",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-05",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-06",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-07",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-08",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-01",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-02",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-03",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-04",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-05",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-06",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-07",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-08",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-01",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-02",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-03",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-04",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-05",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-06",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-07",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-08",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-01",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-02",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-03",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-04",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-05",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-06",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-07",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-08",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-01",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-02",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-03",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-04",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-05",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-06",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-07",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-08",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-01",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-02",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-03",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-04",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-05",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-06",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-07",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-08",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-01",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-02",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-03",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-04",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-05",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-06",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-07",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-08",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-01",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-02",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-03",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-04",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-05",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-06",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    }
+  ],
+  "note": "确定性基线（关键词匹配、语义层可关）；语义层机制见 tests/test_ask_semantic.py"
+}
