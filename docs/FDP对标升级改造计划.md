@@ -1,14 +1,16 @@
 # NHS FDP 对标升级改造计划（语义底座 · 质保分发 · 回写分层）
 
-> **✅ 交付状态（2026-12-04）：P0-P3 全部 12 项交付完成，全量回归 730 passed / 1 skipped（基线 633 → +97 项新测试），覆盖率 68.4%。**
+> **✅ 交付状态（2026-12-04）：P0-P3 全部 12 项交付完成；同日追加 P3-4 治理冲突裁定（重复/矛盾检测 + 监管仲裁工作流 + 台账/传播双链）。全量回归 765 passed / 1 skipped（基线 633 → +132 项新测试）。**
 >
 > 交付明细：
-> - **P0 语义底座**：`app/services/ontology/`（22 对象 / 26 关系边 / 29 表映射 CI 硬校验）；真异构源映射（三家源 schema 互异 + 负向测试「无映射层无法联邦」+ node_agent 映射 SDK 双端契约）；变更传播引擎（四类事件、update/flag_review/notify 三动作、事件入存证链）；Ask-数链（本体语义查询目录 + LLM 意图选择 + ontology_trace 可解释面板）
+> - **P0 语义底座**：`app/services/ontology/`（22 对象 / 26 关系边 / 30 表映射 CI 硬校验）；真异构源映射（三家源 schema 互异 + 负向测试「无映射层无法联邦」+ node_agent 映射 SDK 双端契约）；变更传播引擎（四类事件、update/flag_review/notify 三动作、事件入存证链）；Ask-数链（本体语义查询目录 + LLM 意图选择 + ontology_trace 可解释面板）
 > - **P1 质保分发**：`app/services/exchange_qa.py` 四规则质量门 → 质保证书 → 自动上架「应用」类产品；一线自建通道 + [一线自建应用质保指南](一线自建应用质保指南.md)；跨院采用/调用/评分统计（精确一致性测试）
 > - **P2 回写分层与标杆场景**：12 智能体 L1/L2/L3 分级（L2 闭环：治理产物 persist 直入 governed_records 正式资产、入湖仓目录与存证链）；三场景四段式 KPI 看板 + [测量脚本](../backend/scripts/measure_lighthouse.py)
-> - **P3 治理与证据**：委托方治理台 `/api/admin/commissioner/overview`（审批/审计/报表一屏）；证据透明 `/api/evidence`（口径/样本/局限/版本 + NHS 案例引用声明）；「整合而非取代」接入清单（[联邦节点部署与演练方案](联邦节点部署与演练方案.md) 第 8 章）
+> - **P3 治理与证据**：委托方治理台 `/api/admin/commissioner/overview`（审批/审计/报表一屏）；证据透明 `/api/evidence`（口径/样本/局限/版本 + NHS 案例引用声明）；治理冲突裁定 `/api/governance/conflicts`（duplicate/contradiction 确定性检测、regulator 仲裁 keep_a/keep_b/dismiss、台账登记链 + 仲裁传播链双链留痕）；「整合而非取代」接入清单（[联邦节点部署与演练方案](联邦节点部署与演练方案.md) 第 8 章）
 >
 > 基准数字更新：真异构映射下联邦 AUC 0.6914（≥ 全部本地模型；C 院获益 +0.045 最大），README 已同步。
+>
+> **P4 真实数据路线（2026-12-04）**：Synthea 标准导出（-p 600 -s 2026）→ CDM 特征工程 → 同一 FedAvg 管线，联邦 AUC **0.7817** ≥ 全部本地模型（0.6076–0.7792）、逼近集中上界 0.7998——详见 [Synthea真实数据路线报告](Synthea真实数据路线报告.md)，证据透明页 synthea_validation 项可查。
 
 > 依据：2026-11 公众号「AI风起兮」《NHS England × Palantir Foundry：联邦数据平台（FDP）与 Canonical Data Model 本体实践》解读（一手来源标注为 Tom Bartlett《Inside FDP – part 2》）。
 > 定位：`docs/生产化改造计划.md` 之后的下一阶段——补齐「1 个可信底座 + N 个应用生态」中最缺的**语义层**与**治理机制**。

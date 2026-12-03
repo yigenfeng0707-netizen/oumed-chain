@@ -1,0 +1,77 @@
+{
+  "data_source": "D:/APPs/温州AI医疗比赛/_synthea/output/csv",
+  "task": "心衰 30 天再入院风险预测（Synthea 真实数据替身）",
+  "n_features": 13,
+  "sites": {
+    "Synthea-Boston": {
+      "total": 159,
+      "train": 119,
+      "test": 40,
+      "prevalence": 0.1006
+    },
+    "Synthea-Springfield": {
+      "total": 228,
+      "train": 171,
+      "test": 57,
+      "prevalence": 0.1491
+    },
+    "Synthea-Worcester": {
+      "total": 242,
+      "train": 181,
+      "test": 61,
+      "prevalence": 0.2397
+    }
+  },
+  "test_n": 158,
+  "missing_rate": {
+    "age": 0.0,
+    "sex_male": 0.0,
+    "bmi": 0.275,
+    "systolic_bp": 0.2671,
+    "hba1c": 0.5564,
+    "creatinine": 0.7234,
+    "ejection_fraction": 1.0,
+    "sodium": 0.7234,
+    "hemoglobin": 0.3052,
+    "prior_admissions": 0.0,
+    "comorbidity_count": 0.0,
+    "polypharmacy": 0.0,
+    "followup_planned": 0.0
+  },
+  "local_auc": {
+    "Synthea-Boston": 0.7701,
+    "Synthea-Springfield": 0.6076,
+    "Synthea-Worcester": 0.7792
+  },
+  "dp": {
+    "0.01": {
+      "auc": 0.8165,
+      "label": "轻噪声"
+    },
+    "0.03": {
+      "auc": 0.7201,
+      "label": "中噪声"
+    },
+    "0.08": {
+      "auc": 0.5592,
+      "label": "强噪声"
+    }
+  },
+  "fed_auc": 0.7817,
+  "fed_curve": [
+    0.5,
+    0.7775,
+    0.7783,
+    0.7792,
+    0.7795,
+    0.7798,
+    0.7795,
+    0.7795,
+    0.7795,
+    0.78,
+    0.78,
+    0.7803,
+    0.7817
+  ],
+  "pooled_oracle_auc": 0.7998
+}
