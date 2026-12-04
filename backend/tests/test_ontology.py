@@ -256,6 +256,21 @@ async def test_object_counts(db):
     assert by_key["patient"]["count"] == 1
 
 
+@pytest.mark.asyncio
+async def test_object_counts_covers_exchange_and_propagation(db):
+    """对象目录计数必须覆盖 exchange_applications / propagation_events（防漏登记 _COUNT_TABLEs）。"""
+    from app.models import ExchangeApplication, PropagationEvent
+
+    db.add(ExchangeApplication(id="app-1", app_name="测试应用", provider="A_三甲医院",
+                               status="certified"))
+    db.add(PropagationEvent(id="evt-1", event_type="encounter.cancelled",
+                            source_object="encounter:1", status="executed"))
+    await db.commit()
+    by_key = {r["key"]: r for r in await graph.object_counts(db)}
+    assert by_key["exchange_app"]["count"] == 1
+    assert by_key["propagation_event"]["count"] == 1
+
+
 # ---------------------------------------------------------------------------
 # 路由
 # ---------------------------------------------------------------------------

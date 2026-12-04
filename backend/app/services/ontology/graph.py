@@ -45,6 +45,8 @@ from app.models import (
     TenantUsageDaily,
     User,
     GovernedRecord,
+    ExchangeApplication,
+    PropagationEvent,
 )
 from app.services.ontology.schema import CDM_OBJECTS
 
@@ -119,6 +121,8 @@ _COUNT_TABLES: dict[str, type] = {
     "access_denial_logs": AccessDenialLog, "tenant_usage_daily": TenantUsageDaily,
     "distributed_job_updates": DistributedUpdate,
     "governed_records": GovernedRecord,
+    "exchange_applications": ExchangeApplication,
+    "propagation_events": PropagationEvent,
 }
 
 

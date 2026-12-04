@@ -19,7 +19,7 @@
 ```
 backend/
 ├── app/services/ontology/     # ⭐ CDM 本体层（P0：对象/关系/映射/图谱/传播/Ask-数链）
-│   ├── schema.py              #   22 个统一对象 + 属性权威来源（CI 硬校验）
+│   ├── schema.py              #   23 个统一对象 + 属性权威来源（CI 硬校验）
 │   ├── mapping.py             #   物理表→CDM 映射注册表（新表未登记→测试红）
 │   ├── propagation.py         #   变更传播引擎（对标"场次取消→联动更新"，事件入存证链）
 │   └── ask.py                 #   Ask-数链（LLM 经本体问答，对标 Ask FDP）
