@@ -39,22 +39,31 @@ C2_FILES = [
 
 C2_MODELS_SLICE = ("class ExchangeApplication", "class GovernanceConflict")
 
+# 件六：数链医疗数据治理冲突裁定系统 V1.0（C4）
+C4_FILES = [
+    "app/routers/conflicts.py",
+    "app/services/conflict.py",
+]
+
+C4_MODELS_SLICE = ("class GovernanceConflict", None)  # 至文件尾
+
 
 def read_source(rel: str) -> str:
     return (BACKEND / rel).read_text(encoding="utf-8").rstrip()
 
 
-def models_slice() -> str:
+def models_slice(bounds: tuple[str, str | None] = C2_MODELS_SLICE) -> str:
     text = (BACKEND / "app" / "models.py").read_text(encoding="utf-8")
-    start = text.index(C2_MODELS_SLICE[0])
-    end = text.index(C2_MODELS_SLICE[1])
+    start = text.index(bounds[0])
+    end = text.index(bounds[1]) if bounds[1] else len(text)
     return text[start:end].rstrip()
 
 
-def build_doc(software_title: str, files: list[str], out_name: str) -> None:
+def build_doc(software_title: str, files: list[str], out_name: str,
+              models_bounds: tuple[str, str | None] | None = None) -> None:
     chunks = [read_source(f) for f in files if f != "app/models.py"]
     if "app/models.py" in files:
-        chunks.append(models_slice())
+        chunks.append(models_slice(models_bounds or C2_MODELS_SLICE))
     code_lines: list[str] = []
     for c in chunks:
         code_lines.extend(c.splitlines())
@@ -85,3 +94,7 @@ if __name__ == "__main__":
     build_doc("数链数据产品交易质保门系统 V1.0",
               C2_FILES + ["app/models.py"],
               "5-数链数据产品交易质保门系统V1.0-源代码.txt")
+    build_doc("数链医疗数据治理冲突裁定系统 V1.0",
+              C4_FILES + ["app/models.py"],
+              "6-数链医疗数据治理冲突裁定系统V1.0-源代码.txt",
+              models_bounds=C4_MODELS_SLICE)
