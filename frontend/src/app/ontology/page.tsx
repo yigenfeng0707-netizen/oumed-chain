@@ -490,6 +490,13 @@ export default function OntologyPage() {
                   ))}
                 </div>
               )}
+              {askResult.ontology_trace.params && Object.keys(askResult.ontology_trace.params).length > 0 && (
+                <div className="mt-1.5 text-[11px] leading-5 text-slate-600">
+                  抽取参数：{Object.entries(askResult.ontology_trace.params).map(([k, v]) => (
+                    <span key={k} className="mr-1 rounded bg-white px-1 py-0.5 text-[10px] text-cyan-700">{k}={String(v)}</span>
+                  ))}
+                </div>
+              )}
             </div>
           </motion.div>
         )}

@@ -1,495 +1,1359 @@
 {
-  "version": "1.0",
-  "note": "Ask-数链质量评估集：60 条标注问答对（7 个本体语义查询各 8 条 + 6 条兜底）。预期：命中项 trace.matched == expected_query 且 mode in keyword/semantic/llm；兜底项 trace.matched is None（回退物理表级路径）。",
-  "scoring": {
-    "intent": 0.6,
-    "objects": 0.2,
-    "answer": 0.2
+ "version": "1.1",
+ "note": "Ask-数链质量评估集：150 条标注问答对（7 个本体语义查询 + 兜底）。P0-2 起带 expected_params 参数标注（patient_journey/market_flow/federation_history），参数抽取走「规则层（枚举/姓名匹配）→ LLM Schema 层（增强）」两级链路。预期：命中项 trace.matched == expected_query 且 mode in keyword/router/semantic/llm；兜底项 trace.matched is None。",
+ "scoring": {
+  "intent": 0.4,
+  "params": 0.3,
+  "objects": 0.15,
+  "answer": 0.15
+ },
+ "items": [
+  {
+   "id": "source_schema_mapping-01",
+   "question": "三家医院的纳入标准有什么差异？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
   },
-  "items": [
-    {
-      "id": "source_schema_mapping-01",
-      "question": "三家医院的纳入标准有什么差异？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "source_schema_mapping-02",
-      "question": "三家医院的数据格式差异体现在哪里？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "source_schema_mapping-03",
-      "question": "各医院的字段命名有什么不一样？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "source_schema_mapping-04",
-      "question": "三家医院的源 schema 方言分别是什么？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "source_schema_mapping-05",
-      "question": "不同医院的数据结构是异构的吗？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "source_schema_mapping-06",
-      "question": "医院数据是怎么映射到统一模型的？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "source_schema_mapping-07",
-      "question": "三家医院的字段差异具体指什么？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "source_schema_mapping-08",
-      "question": "联邦建模前各院数据格式怎么对齐？",
-      "expected_query": "source_schema_mapping",
-      "must_contain": [
-        "映射"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-01",
-      "question": "心衰队列的建模人群规模是多少？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-02",
-      "question": "三家医院心衰再入院队列各有多少样本？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-03",
-      "question": "各院队列的阳性率分别是多少？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-04",
-      "question": "联邦建模的人群差异体现在哪里？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-05",
-      "question": "心衰 30 天再入院队列的建模人群？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-06",
-      "question": "再入院预测任务覆盖多少患者？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-07",
-      "question": "三家医院的心衰队列人群结构差异？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "cohort_inclusion-08",
-      "question": "建模样本的阳性率贴近真实流行病学吗？",
-      "expected_query": "cohort_inclusion",
-      "must_contain": [
-        "队列"
-      ]
-    },
-    {
-      "id": "patient_journey-01",
-      "question": "患者的跨域就医轨迹怎么看？",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "patient_journey-02",
-      "question": "帮我看看患者的完整健康图景",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "patient_journey-03",
-      "question": "某位患者的就诊轨迹汇总",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "patient_journey-04",
-      "question": "跨域的患者视图包含哪些内容？",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "patient_journey-05",
-      "question": "患者的就医轨迹包括哪些域？",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "patient_journey-06",
-      "question": "如何查看一个患者的完整图景？",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "patient_journey-07",
-      "question": "患者视图里脑电和影像都有吗？",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "patient_journey-08",
-      "question": "跨域就医轨迹按什么汇总？",
-      "expected_query": "patient_journey",
-      "must_contain": [
-        "患者"
-      ]
-    },
-    {
-      "id": "condition_sources-01",
-      "question": "诊断和健康问题分别来自哪些来源？",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "condition_sources-02",
-      "question": "档案自述和就诊诊断是怎么统一的？",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "condition_sources-03",
-      "question": "健康问题的来源构成是什么？",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "condition_sources-04",
-      "question": "患者自述的健康问题存在哪里？",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "condition_sources-05",
-      "question": "就诊诊断和档案自述如何关联？",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "condition_sources-06",
-      "question": "诊断来源统计一下",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "condition_sources-07",
-      "question": "档案里的健康自述算诊断吗？",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "condition_sources-08",
-      "question": "健康问题的来源有哪几类？",
-      "expected_query": "condition_sources",
-      "must_contain": [
-        "诊断"
-      ]
-    },
-    {
-      "id": "market_flow-01",
-      "question": "数据产品的成交情况怎么样？",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "market_flow-02",
-      "question": "市场最近的交易有哪些？",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "market_flow-03",
-      "question": "数据要素的流转链路是什么？",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "market_flow-04",
-      "question": "产品下架会影响已成交的交易吗？",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "market_flow-05",
-      "question": "交易的分成比例是多少？",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "market_flow-06",
-      "question": "在售的数据产品有哪些？",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "market_flow-07",
-      "question": "市场成交金额统计一下",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "market_flow-08",
-      "question": "数据产品的交易怎么存证？",
-      "expected_query": "market_flow",
-      "must_contain": [
-        "交易"
-      ]
-    },
-    {
-      "id": "auth_coverage-01",
-      "question": "数据授权的覆盖情况怎么样？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "auth_coverage-02",
-      "question": "患者的授权记录怎么统计？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "auth_coverage-03",
-      "question": "各数据域的授权覆盖情况？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "auth_coverage-04",
-      "question": "隐私授权有哪些类型？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "auth_coverage-05",
-      "question": "用户的同意记录存在哪里？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "auth_coverage-06",
-      "question": "授权按被授权方怎么汇总？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "auth_coverage-07",
-      "question": "数据授权的到期情况如何？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "auth_coverage-08",
-      "question": "授权统计的口径是什么？",
-      "expected_query": "auth_coverage",
-      "must_contain": [
-        "授权"
-      ]
-    },
-    {
-      "id": "federation_history-01",
-      "question": "联邦任务的历史记录有哪些？",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "federation_history-02",
-      "question": "建模任务的运行情况统计一下",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "federation_history-03",
-      "question": "联邦训练历史怎么查？",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "federation_history-04",
-      "question": "联邦任务的成败情况如何？",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "federation_history-05",
-      "question": "最近的联邦建模任务状态？",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "federation_history-06",
-      "question": "联邦任务按状态怎么分布？",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "federation_history-07",
-      "question": "训练历史里的任务类型有哪些？",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "federation_history-08",
-      "question": "联邦任务的平均轮次是多少？",
-      "expected_query": "federation_history",
-      "must_contain": [
-        "联邦"
-      ]
-    },
-    {
-      "id": "fallback-01",
-      "question": "今天天气怎么样？",
-      "expected_query": "fallback",
-      "must_contain": []
-    },
-    {
-      "id": "fallback-02",
-      "question": "你会唱歌吗？",
-      "expected_query": "fallback",
-      "must_contain": []
-    },
-    {
-      "id": "fallback-03",
-      "question": "帮我叫一份外卖",
-      "expected_query": "fallback",
-      "must_contain": []
-    },
-    {
-      "id": "fallback-04",
-      "question": "温州今天多少度？",
-      "expected_query": "fallback",
-      "must_contain": []
-    },
-    {
-      "id": "fallback-05",
-      "question": "讲个笑话听听",
-      "expected_query": "fallback",
-      "must_contain": []
-    },
-    {
-      "id": "fallback-06",
-      "question": "明天股票行情如何？",
-      "expected_query": "fallback",
-      "must_contain": []
-    }
-  ]
+  {
+   "id": "source_schema_mapping-02",
+   "question": "三家医院的数据格式差异体现在哪里？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
+  },
+  {
+   "id": "source_schema_mapping-03",
+   "question": "各医院的字段命名有什么不一样？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
+  },
+  {
+   "id": "source_schema_mapping-04",
+   "question": "三家医院的源 schema 方言分别是什么？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
+  },
+  {
+   "id": "source_schema_mapping-05",
+   "question": "不同医院的数据结构是异构的吗？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
+  },
+  {
+   "id": "source_schema_mapping-06",
+   "question": "医院数据是怎么映射到统一模型的？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
+  },
+  {
+   "id": "source_schema_mapping-07",
+   "question": "三家医院的字段差异具体指什么？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
+  },
+  {
+   "id": "source_schema_mapping-08",
+   "question": "联邦建模前各院数据格式怎么对齐？",
+   "expected_query": "source_schema_mapping",
+   "must_contain": [
+    "映射"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-01",
+   "question": "心衰队列的建模人群规模是多少？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-02",
+   "question": "三家医院心衰再入院队列各有多少样本？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-03",
+   "question": "各院队列的阳性率分别是多少？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-04",
+   "question": "联邦建模的人群差异体现在哪里？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-05",
+   "question": "心衰 30 天再入院队列的建模人群？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-06",
+   "question": "再入院预测任务覆盖多少患者？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-07",
+   "question": "三家医院的心衰队列人群结构差异？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "cohort_inclusion-08",
+   "question": "建模样本的阳性率贴近真实流行病学吗？",
+   "expected_query": "cohort_inclusion",
+   "must_contain": [
+    "队列"
+   ]
+  },
+  {
+   "id": "patient_journey-01",
+   "question": "患者的跨域就医轨迹怎么看？",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "patient_journey-02",
+   "question": "帮我看看患者的完整健康图景",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "patient_journey-03",
+   "question": "某位患者的就诊轨迹汇总",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "patient_journey-04",
+   "question": "跨域的患者视图包含哪些内容？",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "patient_journey-05",
+   "question": "患者的就医轨迹包括哪些域？",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "patient_journey-06",
+   "question": "如何查看一个患者的完整图景？",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "patient_journey-07",
+   "question": "患者视图里脑电和影像都有吗？",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "patient_journey-08",
+   "question": "跨域就医轨迹按什么汇总？",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "患者"
+   ]
+  },
+  {
+   "id": "condition_sources-01",
+   "question": "诊断和健康问题分别来自哪些来源？",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "condition_sources-02",
+   "question": "档案自述和就诊诊断是怎么统一的？",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "condition_sources-03",
+   "question": "健康问题的来源构成是什么？",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "condition_sources-04",
+   "question": "患者自述的健康问题存在哪里？",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "condition_sources-05",
+   "question": "就诊诊断和档案自述如何关联？",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "condition_sources-06",
+   "question": "诊断来源统计一下",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "condition_sources-07",
+   "question": "档案里的健康自述算诊断吗？",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "condition_sources-08",
+   "question": "健康问题的来源有哪几类？",
+   "expected_query": "condition_sources",
+   "must_contain": [
+    "诊断"
+   ]
+  },
+  {
+   "id": "market_flow-01",
+   "question": "数据产品的成交情况怎么样？",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "market_flow-02",
+   "question": "市场最近的交易有哪些？",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "market_flow-03",
+   "question": "数据要素的流转链路是什么？",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "market_flow-04",
+   "question": "产品下架会影响已成交的交易吗？",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "market_flow-05",
+   "question": "交易的分成比例是多少？",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "market_flow-06",
+   "question": "在售的数据产品有哪些？",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "market_flow-07",
+   "question": "市场成交金额统计一下",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "market_flow-08",
+   "question": "数据产品的交易怎么存证？",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "交易"
+   ]
+  },
+  {
+   "id": "auth_coverage-01",
+   "question": "数据授权的覆盖情况怎么样？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "auth_coverage-02",
+   "question": "患者的授权记录怎么统计？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "auth_coverage-03",
+   "question": "各数据域的授权覆盖情况？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "auth_coverage-04",
+   "question": "隐私授权有哪些类型？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "auth_coverage-05",
+   "question": "用户的同意记录存在哪里？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "auth_coverage-06",
+   "question": "授权按被授权方怎么汇总？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "auth_coverage-07",
+   "question": "数据授权的到期情况如何？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "auth_coverage-08",
+   "question": "授权统计的口径是什么？",
+   "expected_query": "auth_coverage",
+   "must_contain": [
+    "授权"
+   ]
+  },
+  {
+   "id": "federation_history-01",
+   "question": "联邦任务的历史记录有哪些？",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "federation_history-02",
+   "question": "建模任务的运行情况统计一下",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "federation_history-03",
+   "question": "联邦训练历史怎么查？",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "federation_history-04",
+   "question": "联邦任务的成败情况如何？",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "federation_history-05",
+   "question": "最近的联邦建模任务状态？",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "federation_history-06",
+   "question": "联邦任务按状态怎么分布？",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "federation_history-07",
+   "question": "训练历史里的任务类型有哪些？",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "federation_history-08",
+   "question": "联邦任务的平均轮次是多少？",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "联邦"
+   ]
+  },
+  {
+   "id": "fallback-01",
+   "question": "今天天气怎么样？",
+   "expected_query": "fallback",
+   "must_contain": []
+  },
+  {
+   "id": "fallback-02",
+   "question": "你会唱歌吗？",
+   "expected_query": "fallback",
+   "must_contain": []
+  },
+  {
+   "id": "fallback-03",
+   "question": "帮我叫一份外卖",
+   "expected_query": "fallback",
+   "must_contain": []
+  },
+  {
+   "id": "fallback-04",
+   "question": "温州今天多少度？",
+   "expected_query": "fallback",
+   "must_contain": []
+  },
+  {
+   "id": "fallback-05",
+   "question": "讲个笑话听听",
+   "expected_query": "fallback",
+   "must_contain": []
+  },
+  {
+   "id": "fallback-06",
+   "question": "明天股票行情如何？",
+   "expected_query": "fallback",
+   "must_contain": []
+  },
+  {
+   "id": "patient_journey-01-b",
+   "question": "查一下张阿姨的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "张阿姨"
+   ],
+   "expected_params": {
+    "patient": "张阿姨"
+   }
+  },
+  {
+   "id": "patient_journey-02-b",
+   "question": "查一下李大爷的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "李大爷"
+   ],
+   "expected_params": {
+    "patient": "李大爷"
+   }
+  },
+  {
+   "id": "patient_journey-03-b",
+   "question": "查一下王先生的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "王先生"
+   ],
+   "expected_params": {
+    "patient": "王先生"
+   }
+  },
+  {
+   "id": "patient_journey-04-b",
+   "question": "查一下赵女士的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "赵女士"
+   ],
+   "expected_params": {
+    "patient": "赵女士"
+   }
+  },
+  {
+   "id": "patient_journey-05-b",
+   "question": "查一下陈同学的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "陈同学"
+   ],
+   "expected_params": {
+    "patient": "陈同学"
+   }
+  },
+  {
+   "id": "patient_journey-06-b",
+   "question": "查一下刘阿姨的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "刘阿姨"
+   ],
+   "expected_params": {
+    "patient": "刘阿姨"
+   }
+  },
+  {
+   "id": "patient_journey-07-b",
+   "question": "查一下周先生的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "周先生"
+   ],
+   "expected_params": {
+    "patient": "周先生"
+   }
+  },
+  {
+   "id": "patient_journey-08-b",
+   "question": "查一下吴女士的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "吴女士"
+   ],
+   "expected_params": {
+    "patient": "吴女士"
+   }
+  },
+  {
+   "id": "patient_journey-09",
+   "question": "查一下孙大爷的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "孙大爷"
+   ],
+   "expected_params": {
+    "patient": "孙大爷"
+   }
+  },
+  {
+   "id": "patient_journey-10",
+   "question": "查一下郑先生的就诊轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "郑先生"
+   ],
+   "expected_params": {
+    "patient": "郑先生"
+   }
+  },
+  {
+   "id": "patient_journey-11",
+   "question": "帮我查张阿姨的患者视图",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "张阿姨"
+   ],
+   "expected_params": {
+    "patient": "张阿姨"
+   }
+  },
+  {
+   "id": "patient_journey-12",
+   "question": "看一下刘阿姨的跨域健康图景",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "刘阿姨"
+   ],
+   "expected_params": {
+    "patient": "刘阿姨"
+   }
+  },
+  {
+   "id": "patient_journey-13",
+   "question": "患者的跨域数据汇总",
+   "expected_query": "patient_journey",
+   "expected_params": {}
+  },
+  {
+   "id": "patient_journey-14",
+   "question": "病人的就诊轨迹在哪里看",
+   "expected_query": "patient_journey",
+   "expected_params": {}
+  },
+  {
+   "id": "patient_journey-15",
+   "question": "健康图景包含哪些内容",
+   "expected_query": "patient_journey",
+   "expected_params": {}
+  },
+  {
+   "id": "market_flow-16",
+   "question": "已成交的数据产品有哪些",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-17",
+   "question": "待付款的交易有哪些",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "待付款"
+   }
+  },
+  {
+   "id": "market_flow-18",
+   "question": "已取消的交易统计",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "已取消"
+   }
+  },
+  {
+   "id": "market_flow-19",
+   "question": "看看已成交的产品",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-20",
+   "question": "待付款状态的数据交易",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "待付款"
+   }
+  },
+  {
+   "id": "market_flow-21",
+   "question": "已成交产品的销售分成",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-22",
+   "question": "列出已取消的交易",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "已取消"
+   }
+  },
+  {
+   "id": "market_flow-23",
+   "question": "已成交的交易金额",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-24",
+   "question": "有多少笔待付款的交易",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "待付款"
+   }
+  },
+  {
+   "id": "market_flow-25",
+   "question": "已成交产品的分成比例",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-26",
+   "question": "数据买卖的情况怎么样",
+   "expected_query": "market_flow",
+   "expected_params": {}
+  },
+  {
+   "id": "market_flow-27",
+   "question": "产品销售统计",
+   "expected_query": "market_flow",
+   "expected_params": {}
+  },
+  {
+   "id": "market_flow-28",
+   "question": "数据的变现情况",
+   "expected_query": "market_flow",
+   "expected_params": {}
+  },
+  {
+   "id": "federation_history-29",
+   "question": "完成的联邦任务有哪些",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "done"
+   ],
+   "expected_params": {
+    "status": "done"
+   }
+  },
+  {
+   "id": "federation_history-30",
+   "question": "运行中的建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "running"
+   ],
+   "expected_params": {
+    "status": "running"
+   }
+  },
+  {
+   "id": "federation_history-31",
+   "question": "失败的联邦任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "failed"
+   ],
+   "expected_params": {
+    "status": "failed"
+   }
+  },
+  {
+   "id": "federation_history-32",
+   "question": "已经完成的联合建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "done"
+   ],
+   "expected_params": {
+    "status": "done"
+   }
+  },
+  {
+   "id": "federation_history-33",
+   "question": "正在运行的联邦任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "running"
+   ],
+   "expected_params": {
+    "status": "running"
+   }
+  },
+  {
+   "id": "federation_history-34",
+   "question": "失败的建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "failed"
+   ],
+   "expected_params": {
+    "status": "failed"
+   }
+  },
+  {
+   "id": "federation_history-35",
+   "question": "done 状态的联邦任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "done"
+   ],
+   "expected_params": {
+    "status": "done"
+   }
+  },
+  {
+   "id": "federation_history-36",
+   "question": "运行完成的建模任务统计",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "done"
+   ],
+   "expected_params": {
+    "status": "done"
+   }
+  },
+  {
+   "id": "federation_history-37",
+   "question": "跑失败的联邦训练任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "failed"
+   ],
+   "expected_params": {
+    "status": "failed"
+   }
+  },
+  {
+   "id": "federation_history-38",
+   "question": "运行中的联邦建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "running"
+   ],
+   "expected_params": {
+    "status": "running"
+   }
+  },
+  {
+   "id": "federation_history-39",
+   "question": "联合建模跑过多少次",
+   "expected_query": "federation_history",
+   "expected_params": {}
+  },
+  {
+   "id": "federation_history-40",
+   "question": "协同训练的任务列表",
+   "expected_query": "federation_history",
+   "expected_params": {}
+  },
+  {
+   "id": "federation_history-41",
+   "question": "跨院训练的统计",
+   "expected_query": "federation_history",
+   "expected_params": {}
+  },
+  {
+   "id": "condition_sources-42",
+   "question": "病症信息的录入渠道",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-43",
+   "question": "病情数据从哪来",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-44",
+   "question": "病人的病史存在哪",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-45",
+   "question": "疾病记录的出处",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-46",
+   "question": "患者自述与医生记录的关系",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "fallback-47",
+   "question": "帮我查一下快递",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-48",
+   "question": "附近有什么好玩的",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-49",
+   "question": "今天股市收盘了吗",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-50",
+   "question": "推荐一部电影",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-51",
+   "question": "帮我订机票",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-52",
+   "question": "明天几点开会",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-53",
+   "question": "今天穿什么",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-54",
+   "question": "你会做什么菜",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "patient_journey-117",
+   "question": "张阿姨的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "张阿姨"
+   ],
+   "expected_params": {
+    "patient": "张阿姨"
+   }
+  },
+  {
+   "id": "patient_journey-118",
+   "question": "李大爷的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "李大爷"
+   ],
+   "expected_params": {
+    "patient": "李大爷"
+   }
+  },
+  {
+   "id": "patient_journey-119",
+   "question": "王先生的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "王先生"
+   ],
+   "expected_params": {
+    "patient": "王先生"
+   }
+  },
+  {
+   "id": "patient_journey-120",
+   "question": "赵女士的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "赵女士"
+   ],
+   "expected_params": {
+    "patient": "赵女士"
+   }
+  },
+  {
+   "id": "patient_journey-121",
+   "question": "陈同学的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "陈同学"
+   ],
+   "expected_params": {
+    "patient": "陈同学"
+   }
+  },
+  {
+   "id": "patient_journey-122",
+   "question": "刘阿姨的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "刘阿姨"
+   ],
+   "expected_params": {
+    "patient": "刘阿姨"
+   }
+  },
+  {
+   "id": "patient_journey-123",
+   "question": "周先生的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "周先生"
+   ],
+   "expected_params": {
+    "patient": "周先生"
+   }
+  },
+  {
+   "id": "patient_journey-124",
+   "question": "吴女士的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "吴女士"
+   ],
+   "expected_params": {
+    "patient": "吴女士"
+   }
+  },
+  {
+   "id": "patient_journey-125",
+   "question": "孙大爷的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "孙大爷"
+   ],
+   "expected_params": {
+    "patient": "孙大爷"
+   }
+  },
+  {
+   "id": "patient_journey-126",
+   "question": "郑先生的跨域就医轨迹",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "郑先生"
+   ],
+   "expected_params": {
+    "patient": "郑先生"
+   }
+  },
+  {
+   "id": "patient_journey-127",
+   "question": "张阿姨的患者视图详情",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "张阿姨"
+   ],
+   "expected_params": {
+    "patient": "张阿姨"
+   }
+  },
+  {
+   "id": "patient_journey-128",
+   "question": "李大爷的完整健康图景",
+   "expected_query": "patient_journey",
+   "must_contain": [
+    "李大爷"
+   ],
+   "expected_params": {
+    "patient": "李大爷"
+   }
+  },
+  {
+   "id": "market_flow-129",
+   "question": "已成交的产品的交易明细",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-130",
+   "question": "待付款的交易记录",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "待付款"
+   }
+  },
+  {
+   "id": "market_flow-131",
+   "question": "已取消的交易有哪些",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "已取消"
+   }
+  },
+  {
+   "id": "market_flow-132",
+   "question": "已成交商品的金额统计",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-133",
+   "question": "待付款的交易总额",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "待付款"
+   }
+  },
+  {
+   "id": "market_flow-134",
+   "question": "已取消的产品交易",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "已取消"
+   }
+  },
+  {
+   "id": "market_flow-135",
+   "question": "已成交订单的分成明细",
+   "expected_query": "market_flow",
+   "must_contain": [
+    "已成交"
+   ],
+   "expected_params": {
+    "status": "已成交"
+   }
+  },
+  {
+   "id": "market_flow-136",
+   "question": "待付款产品的交易状态",
+   "expected_query": "market_flow",
+   "expected_params": {
+    "status": "待付款"
+   }
+  },
+  {
+   "id": "federation_history-137",
+   "question": "已完成的联邦建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "done"
+   ],
+   "expected_params": {
+    "status": "done"
+   }
+  },
+  {
+   "id": "federation_history-138",
+   "question": "运行中的联邦训练任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "running"
+   ],
+   "expected_params": {
+    "status": "running"
+   }
+  },
+  {
+   "id": "federation_history-139",
+   "question": "失败了的联邦任务列表",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "failed"
+   ],
+   "expected_params": {
+    "status": "failed"
+   }
+  },
+  {
+   "id": "federation_history-140",
+   "question": "完成的跨院建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "done"
+   ],
+   "expected_params": {
+    "status": "done"
+   }
+  },
+  {
+   "id": "federation_history-141",
+   "question": "运行中的协同建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "running"
+   ],
+   "expected_params": {
+    "status": "running"
+   }
+  },
+  {
+   "id": "federation_history-142",
+   "question": "失败的联合建模任务",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "failed"
+   ],
+   "expected_params": {
+    "status": "failed"
+   }
+  },
+  {
+   "id": "federation_history-143",
+   "question": "已完成的训练任务列表",
+   "expected_query": "federation_history",
+   "must_contain": [
+    "done"
+   ],
+   "expected_params": {
+    "status": "done"
+   }
+  },
+  {
+   "id": "condition_sources-144",
+   "question": "健康问题的来源分布",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-145",
+   "question": "诊断数据的渠道构成",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-146",
+   "question": "档案自述的统计",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-147",
+   "question": "病症来源有几种类型",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "condition_sources-148",
+   "question": "病情信息的渠道分布",
+   "expected_query": "condition_sources"
+  },
+  {
+   "id": "source_schema_mapping-149",
+   "question": "三家医院的表结构一样吗",
+   "expected_query": "source_schema_mapping"
+  },
+  {
+   "id": "source_schema_mapping-150",
+   "question": "各家医院的列名统一吗",
+   "expected_query": "source_schema_mapping"
+  },
+  {
+   "id": "source_schema_mapping-151",
+   "question": "三家的数据格式为什么不同",
+   "expected_query": "source_schema_mapping"
+  },
+  {
+   "id": "source_schema_mapping-152",
+   "question": "医院数据的对齐方式",
+   "expected_query": "source_schema_mapping"
+  },
+  {
+   "id": "source_schema_mapping-153",
+   "question": "三院数据的编码差异",
+   "expected_query": "source_schema_mapping"
+  },
+  {
+   "id": "cohort_inclusion-154",
+   "question": "三家医院各有多少建模病例",
+   "expected_query": "cohort_inclusion"
+  },
+  {
+   "id": "cohort_inclusion-155",
+   "question": "训练数据的患者规模",
+   "expected_query": "cohort_inclusion"
+  },
+  {
+   "id": "cohort_inclusion-156",
+   "question": "各院的病例分布",
+   "expected_query": "cohort_inclusion"
+  },
+  {
+   "id": "cohort_inclusion-157",
+   "question": "建模数据里有多少患者",
+   "expected_query": "cohort_inclusion"
+  },
+  {
+   "id": "cohort_inclusion-158",
+   "question": "三院的患者结构差异",
+   "expected_query": "cohort_inclusion"
+  },
+  {
+   "id": "auth_coverage-159",
+   "question": "数据的许可覆盖情况",
+   "expected_query": "auth_coverage"
+  },
+  {
+   "id": "auth_coverage-160",
+   "question": "患者的许可记录统计",
+   "expected_query": "auth_coverage"
+  },
+  {
+   "id": "auth_coverage-161",
+   "question": "各类数据的许可比例",
+   "expected_query": "auth_coverage"
+  },
+  {
+   "id": "auth_coverage-162",
+   "question": "许可的到期情况",
+   "expected_query": "auth_coverage"
+  },
+  {
+   "id": "fallback-163",
+   "question": "帮我查天气",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-164",
+   "question": "现在几点了",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-165",
+   "question": "帮我写封邮件",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-166",
+   "question": "最近的新闻",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-167",
+   "question": "帮我算个数学题",
+   "expected_query": "fallback"
+  },
+  {
+   "id": "fallback-168",
+   "question": "明天适合穿什么",
+   "expected_query": "fallback"
+  }
+ ]
 }

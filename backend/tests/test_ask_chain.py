@@ -64,13 +64,14 @@ async def db():
 
 
 class _FakeLLM:
-    def __init__(self, reply: str):
-        self.reply = reply
+    def __init__(self, reply: str = "", replies: list[str] | None = None):
+        self.replies = list(replies) if replies is not None else [reply]
         self.calls = 0
 
     async def chat(self, messages, temperature=0.0):
+        reply = self.replies[min(self.calls, len(self.replies) - 1)]
         self.calls += 1
-        return self.reply
+        return reply
 
 
 # ---------------------------------------------------------------------------
@@ -140,12 +141,17 @@ async def test_ask_sql_market_flow(db):
 
 @pytest.mark.asyncio
 async def test_ask_llm_intent(db):
-    """LLM 只做意图选择：返回目录中的 query_id 即执行对应语义查询。"""
-    llm = _FakeLLM('{"query_id": "market_flow"}')
+    """LLM 只做意图选择：返回目录中的 query_id 即执行对应语义查询。
+
+    market_flow 带参数 Schema（P0-2）：第 1 次调用 = 意图选择，第 2 次 = 参数抽取
+    （规则层未命中 → LLM Schema 层；本例返回 {} 即无参数，按默认口径执行）。
+    """
+    llm = _FakeLLM(replies=['{"query_id": "market_flow"}', "{}"])
     result = await ask_chain(db, "帮我看看最近的情况", llm=llm)
-    assert llm.calls == 1
+    assert llm.calls == 2
     assert result["ontology_trace"]["mode"] == "llm"
     assert result["ontology_trace"]["matched"] == "market_flow"
+    assert result["ontology_trace"].get("params") == {}
 
 
 @pytest.mark.asyncio

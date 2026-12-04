@@ -17,8 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.models import Base  # noqa: E402
+from app.models import Base, User  # noqa: E402
 from app.services import ask_eval  # noqa: E402
+
+# 演示患者（P0-2 参数抽取的姓名值域；与 scripts/evaluate_ask_chain.py 种子一致）
+DEMO_PATIENTS = ["张阿姨", "李大爷", "王先生", "赵女士", "陈同学",
+                 "刘阿姨", "周先生", "吴女士", "孙大爷", "郑先生"]
 
 
 @pytest_asyncio.fixture
@@ -28,6 +32,11 @@ async def db():
         await conn.run_sync(Base.metadata.create_all)
     session = async_sessionmaker(engine, class_=AsyncSession,
                                  expire_on_commit=False)()
+    for i, name in enumerate(DEMO_PATIENTS, start=1):
+        session.add(User(id=i, name=name, age=60,
+                         gender="女" if ("阿姨" in name or "女士" in name) else "男",
+                         city="温州", insurance_type="职工医保", employee_status="退休"))
+    await session.commit()
     yield session
     await session.close()
     await engine.dispose()
@@ -41,7 +50,10 @@ def test_eval_set_integrity():
     valid = {q.key for q in ask_eval.ask_module.ONTOLOGY_QUERIES} | {"fallback"}
     assert all(i["expected_query"] in valid for i in items)
     assert any(i["expected_query"] == "fallback" for i in items), "必须含兜底项"
-    assert all(isinstance(i.get("must_contain"), list) for i in items)
+    assert all(i.get("must_contain") is None or isinstance(i.get("must_contain"), list)
+               for i in items)
+    assert all(i.get("expected_params") is None or isinstance(i.get("expected_params"), dict)
+               for i in items), "expected_params 须为 dict 或缺省"
     assert sum(data["scoring"].values()) == pytest.approx(1.0)
 
 
@@ -58,7 +70,20 @@ def test_score_item_perfect_and_wrong():
                                 "objects": []},
              "answer_summary": "诊断来源…", "result_table": {"rows": []}}
     s2 = ask_eval.score_item(item, wrong)
-    assert s2["intent"] == 0.0 and s2["objects"] == 0.0 and s2["total"] < 0.2
+    assert s2["intent"] == 0.0 and s2["objects"] == 0.0
+    assert s2["params"] == 1.0  # 无 expected_params → 参数分空缺记满分（不计罚）
+    assert s2["total"] <= 0.3
+
+    # 参数分：带 expected_params 的条目，抽取全对=1.0 / 全错=0.0（多字段按并集比例）
+    pitem = {"id": "p", "expected_query": "patient_journey",
+             "expected_params": {"patient": "张阿姨"}}
+    ptrace = {"matched": "patient_journey", "mode": "router",
+              "objects": [], "params": {"patient": "张阿姨"}}
+    assert ask_eval.score_item(pitem, {"ontology_trace": ptrace})["params"] == 1.0
+    ptrace_half = dict(ptrace, params={"patient": "李大爷"})
+    assert ask_eval.score_item(pitem, {"ontology_trace": ptrace_half})["params"] == 0.0
+    ptrace_empty = dict(ptrace, params={})
+    assert ask_eval.score_item(pitem, {"ontology_trace": ptrace_empty})["params"] == 0.0
 
     fallback_item = {"id": "y", "expected_query": "fallback", "must_contain": []}
     s3 = ask_eval.score_item(fallback_item, {"ontology_trace": {"matched": None}})

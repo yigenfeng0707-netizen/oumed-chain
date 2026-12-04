@@ -1,42 +1,43 @@
 {
-  "version": "1.0",
+  "version": "1.1",
   "summary": {
-    "items": 62,
+    "items": 168,
     "intent_accuracy": 1.0,
+    "param_accuracy": 1.0,
     "object_coverage": 1.0,
     "answer_hit_rate": 1.0,
     "overall": 1.0,
     "by_query": {
       "source_schema_mapping": {
-        "n": 8,
+        "n": 13,
         "intent": 1.0
       },
       "cohort_inclusion": {
-        "n": 8,
+        "n": 13,
         "intent": 1.0
       },
       "patient_journey": {
-        "n": 8,
+        "n": 35,
         "intent": 1.0
       },
       "condition_sources": {
-        "n": 8,
+        "n": 18,
         "intent": 1.0
       },
       "market_flow": {
-        "n": 8,
+        "n": 29,
         "intent": 1.0
       },
       "auth_coverage": {
-        "n": 8,
+        "n": 12,
         "intent": 1.0
       },
       "federation_history": {
-        "n": 8,
+        "n": 28,
         "intent": 1.0
       },
       "fallback": {
-        "n": 6,
+        "n": 20,
         "intent": 1.0
       }
     }
@@ -48,6 +49,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -58,6 +60,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -68,6 +71,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -78,6 +82,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -88,6 +93,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -98,6 +104,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -108,6 +115,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -118,6 +126,7 @@
       "matched": "source_schema_mapping",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -128,6 +137,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -138,6 +148,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -148,6 +159,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -158,6 +170,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -168,6 +181,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -178,6 +192,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -188,6 +203,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -198,6 +214,7 @@
       "matched": "cohort_inclusion",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -208,6 +225,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -218,6 +236,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -228,6 +247,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -238,6 +258,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -248,6 +269,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -258,6 +280,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -268,6 +291,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -278,6 +302,7 @@
       "matched": "patient_journey",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -288,6 +313,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -298,6 +324,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -308,6 +335,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -318,6 +346,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -328,6 +357,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -338,6 +368,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -348,6 +379,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -358,6 +390,7 @@
       "matched": "condition_sources",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -368,6 +401,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -378,6 +412,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -388,6 +423,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -398,6 +434,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -408,6 +445,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -418,6 +456,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -428,6 +467,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -438,6 +478,7 @@
       "matched": "market_flow",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -448,6 +489,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -458,6 +500,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -468,6 +511,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -478,6 +522,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -488,6 +533,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -498,6 +544,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -508,6 +555,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -518,6 +566,7 @@
       "matched": "auth_coverage",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -528,6 +577,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -538,6 +588,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -548,6 +599,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -558,6 +610,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -568,6 +621,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -578,6 +632,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -588,6 +643,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -598,6 +654,7 @@
       "matched": "federation_history",
       "mode": "keyword",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -608,6 +665,7 @@
       "matched": null,
       "mode": "fallback_to_nl2sql",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -618,6 +676,7 @@
       "matched": null,
       "mode": "fallback_to_nl2sql",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -628,6 +687,7 @@
       "matched": null,
       "mode": "fallback_to_nl2sql",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -638,6 +698,7 @@
       "matched": null,
       "mode": "fallback_to_nl2sql",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -648,6 +709,7 @@
       "matched": null,
       "mode": "fallback_to_nl2sql",
       "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0
@@ -658,6 +720,1173 @@
       "matched": null,
       "mode": "fallback_to_nl2sql",
       "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-01-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-02-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-03-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-04-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-05-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-06-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-07-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-08-b",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-09",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-10",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-11",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-12",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-13",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-14",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-15",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-16",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-17",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-18",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-19",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-20",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-21",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-22",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-23",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-24",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-25",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-26",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-27",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-28",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-29",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-30",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-31",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-32",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-33",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-34",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-35",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-36",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-37",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-38",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-39",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-40",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-41",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-42",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-43",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-44",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-45",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-46",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-47",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-48",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-49",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-50",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-51",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-52",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-53",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-54",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-117",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-118",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-119",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-120",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-121",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-122",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-123",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-124",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-125",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-126",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-127",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "patient_journey-128",
+      "expected": "patient_journey",
+      "matched": "patient_journey",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-129",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-130",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-131",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-132",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-133",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-134",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-135",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "market_flow-136",
+      "expected": "market_flow",
+      "matched": "market_flow",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-137",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-138",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-139",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-140",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-141",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-142",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "federation_history-143",
+      "expected": "federation_history",
+      "matched": "federation_history",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-144",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-145",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-146",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-147",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "condition_sources-148",
+      "expected": "condition_sources",
+      "matched": "condition_sources",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-149",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-150",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-151",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "keyword",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-152",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "source_schema_mapping-153",
+      "expected": "source_schema_mapping",
+      "matched": "source_schema_mapping",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-154",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-155",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-156",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-157",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "cohort_inclusion-158",
+      "expected": "cohort_inclusion",
+      "matched": "cohort_inclusion",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-159",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-160",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-161",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "auth_coverage-162",
+      "expected": "auth_coverage",
+      "matched": "auth_coverage",
+      "mode": "router",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-163",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-164",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-165",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-166",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-167",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
+      "objects": 1.0,
+      "answer": 1.0,
+      "total": 1.0
+    },
+    {
+      "id": "fallback-168",
+      "expected": "fallback",
+      "matched": null,
+      "mode": "fallback_to_nl2sql",
+      "intent": 1.0,
+      "params": 1.0,
       "objects": 1.0,
       "answer": 1.0,
       "total": 1.0

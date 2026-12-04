@@ -27,8 +27,8 @@ logger = logging.getLogger(__name__)
 _EVAL_SET_PATH = Path(__file__).resolve().parents[3] / "data" / "ask_eval_set.json"
 _RESULT_PATH = Path(__file__).resolve().parents[2] / "ask_eval_result.json"
 
-# 与评估集 scoring 字段一致的权重
-WEIGHTS = {"intent": 0.6, "objects": 0.2, "answer": 0.2}
+# 与评估集 scoring 字段一致的权重（P0-2 起四项：意图/参数/对象/回答）
+WEIGHTS = {"intent": 0.4, "params": 0.3, "objects": 0.15, "answer": 0.15}
 
 
 def load_eval_set() -> dict:
@@ -73,10 +73,26 @@ def score_item(item: dict, result: dict) -> dict:
     else:
         answer = 1.0
 
-    total = (WEIGHTS["intent"] * intent + WEIGHTS["objects"] * objects_score
-             + WEIGHTS["answer"] * answer)
+    # 参数分（P0-2）：无 expected_params 的条目记 1.0（不涉参数，不计罚）；
+    # 有则按「字段并集逐字段比对」打分（抽取与期望的键值全对=1.0）
+    expected_params = item.get("expected_params")
+    if expected_params is None:
+        params_score = 1.0
+    else:
+        extracted = trace.get("params") or {}
+        keys = set(str(k) for k in expected_params) | set(str(k) for k in extracted)
+        if keys:
+            hit = sum(1 for k in keys
+                      if str(extracted.get(k, "")).strip() == str(expected_params.get(k, "")).strip())
+            params_score = hit / len(keys)
+        else:
+            params_score = 1.0
+
+    total = (WEIGHTS["intent"] * intent + WEIGHTS["params"] * params_score
+             + WEIGHTS["objects"] * objects_score + WEIGHTS["answer"] * answer)
     return {"id": item["id"], "expected": expected, "matched": matched,
             "mode": trace.get("mode"), "intent": round(intent, 2),
+            "params": round(params_score, 2),
             "objects": round(objects_score, 2), "answer": round(answer, 2),
             "total": round(total, 2)}
 
@@ -111,9 +127,12 @@ async def run_eval(session: AsyncSession, llm=None, use_semantic: bool = True,
             ask_module.match_ontology_query_semantic = original
 
     n = len(details) or 1
+    param_items = [d for d in details if d.get("params") is not None]
     summary = {
         "items": n,
         "intent_accuracy": round(sum(d["intent"] for d in details) / n, 4),
+        "param_accuracy": round(sum(d["params"] for d in param_items) / len(param_items), 4)
+        if param_items else None,
         "object_coverage": round(sum(d["objects"] for d in details) / n, 4),
         "answer_hit_rate": round(sum(d["answer"] for d in details) / n, 4),
         "overall": round(sum(d["total"] for d in details) / n, 4),

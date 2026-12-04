@@ -13,15 +13,33 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
+
+from sqlalchemy import select
 
 from app.services.data_lake import engine as dl_engine
 from app.services.ontology.relations import relations_from
 from app.services.ontology.schema import CDM_OBJECTS
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ParamSpec:
+    """查询参数 Schema（P0-2 · 对标 Xing4.0「category + args」统一协议）。
+
+    type: enum（固定值域，问题中子串匹配）| patient_name（患者姓名，
+    与 users 表已知姓名匹配 + 严格字符白名单校验后绑定）。
+    """
+    name: str
+    type: str
+    desc: str
+    column: str = ""                  # 绑定的 SQL 列（如 "t.status" / "u.name"）
+    values: tuple[str, ...] = ()      # enum 值域
+    aliases: tuple[tuple[str, str], ...] = ()  # 中文别名 → 值（如 ("已完成", "done")）
 
 
 @dataclass(frozen=True)
@@ -39,6 +57,8 @@ class OntologyQuery:
     # 权限硬化（T1）：患者级查询在非提权角色下强制自 scope（仅本人数据）
     user_scoped: bool = False
     self_sql: str = ""
+    # 参数 Schema（P0-2）：sql 模板含 {filters} 占位符，按抽取结果绑定 WHERE 子句
+    params: tuple[ParamSpec, ...] = ()
 
 
 def _fed_overview() -> dict:
@@ -126,7 +146,7 @@ ONTOLOGY_QUERIES: list[OntologyQuery] = [
              "LEFT JOIN medication_records med ON med.user_id = u.id "
              "LEFT JOIN eeg_records e ON e.user_id = u.id "
              "LEFT JOIN imaging_records i ON i.user_id = u.id "
-             "GROUP BY u.name ORDER BY visits DESC LIMIT 20"),
+             "{filters}GROUP BY u.name ORDER BY visits DESC LIMIT 20"),
         self_sql=("SELECT u.name AS patient, COUNT(DISTINCT m.id) AS visits, "
                   "COUNT(DISTINCT med.id) AS meds, COUNT(DISTINCT e.id) AS eeg, "
                   "COUNT(DISTINCT i.id) AS imaging "
@@ -136,6 +156,7 @@ ONTOLOGY_QUERIES: list[OntologyQuery] = [
                   "LEFT JOIN imaging_records i ON i.user_id = u.id "
                   "WHERE u.id = {uid} GROUP BY u.name LIMIT 20"),
         user_scoped=True,
+        params=(ParamSpec("patient", "patient_name", "患者姓名", column="u.name"),),
         summary_template="患者跨域视图：就诊/用药/脑电/影像统一到患者主索引（CDM patient 对象）。",
     ),
     OntologyQuery(
@@ -158,7 +179,9 @@ ONTOLOGY_QUERIES: list[OntologyQuery] = [
         sql=("SELECT p.name AS product, p.data_type, t.status, COUNT(t.id) AS n, "
              "COALESCE(SUM(t.amount), 0) AS amount "
              "FROM data_products p LEFT JOIN data_transactions t ON t.product_id = p.id "
-             "GROUP BY p.name, p.data_type, t.status ORDER BY amount DESC"),
+             "{filters}GROUP BY p.name, p.data_type, t.status ORDER BY amount DESC"),
+        params=(ParamSpec("status", "enum", "交易状态", column="t.status",
+                          values=("已成交", "待付款", "已取消")),),
         summary_template="数据要素流转：产品 → 交易（70/20/10 分成）→ 支付，全链存证。",
     ),
     OntologyQuery(
@@ -180,7 +203,12 @@ ONTOLOGY_QUERIES: list[OntologyQuery] = [
         relations=("hospital_job", "node_job", "hospital_node"),
         explain="hospital →(发起任务)→ federation_job；federated_node →(参与任务)→ federation_job",
         sql=("SELECT task, status, COUNT(*) AS n FROM federation_jobs "
-             "GROUP BY task, status"),
+             "{filters}GROUP BY task, status"),
+        params=(ParamSpec("status", "enum", "任务状态", column="status",
+                          values=("running", "done", "failed"),
+                          aliases=(("已完成", "done"), ("完成", "done"), ("跑完", "done"),
+                                   ("运行中", "running"), ("正在运行", "running"),
+                                   ("进行中", "running"), ("失败", "failed"))),),
         summary_template="联邦任务按 CDM federation_job 对象统计（含平均最终 AUC）。",
     ),
 ]
@@ -293,20 +321,140 @@ def extract_query_id(response: str) -> str | None:
 
 
 async def _run_sql_query(session, q: OntologyQuery, elevated: bool = False,
-                         user_id: str | None = None) -> dict[str, Any]:
+                         user_id: str | None = None,
+                         args: dict | None = None) -> dict[str, Any]:
     sql = q.sql
     self_scoped = False
-    # 权限硬化（T1）：患者级查询，非提权角色强制自 scope（仅本人数据）
+    # 权限硬化（T1）：患者级查询，非提权角色强制自 scope（仅本人数据）；
+    # 自 scope 优先于患者名参数（本人查询不因提到他人姓名而扩权）
     if q.user_scoped and not elevated and user_id:
         uid = _normalize_uid(user_id)
         if uid is not None:
             sql = q.self_sql.replace("{uid}", str(uid))
             self_scoped = True
+    elif args:
+        sql = sql.replace("{filters}", _bind_filters(q, args or {}))
+    sql = sql.replace("{filters}", "")
     ok, safe_sql, reason = dl_engine.validate_sql(sql)
     if not ok:
         return {"error": f"预置 SQL 校验失败：{reason}"}
     table = await dl_engine.execute_query(session, safe_sql)
     return {"table": table, "self_scoped": self_scoped}
+
+
+# ---------------------------------------------------------------------------
+# 参数抽取与绑定（P0-2 · 对标 Xing4.0「category + args」统一协议）
+# ---------------------------------------------------------------------------
+
+_PATIENT_NAME_RE = re.compile(r"^[\u4e00-\u9fa5A-Za-z0-9_·]{1,20}$")
+
+_known_names_cache: dict[str, tuple] = {}
+
+
+async def _known_patient_names(session) -> tuple:
+    """users 表已知患者姓名（规则抽取的值域；小表直查，随库更新）。"""
+    from app.models import User
+    try:
+        rows = (await session.execute(select(User.name))).scalars().all()
+        return tuple(n for n in rows if n)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("患者姓名查询失败: %s", e)
+        return ()
+
+
+def _validate_param_value(spec: ParamSpec, value) -> str | None:
+    """参数值校验：enum 须在值域内；patient_name 须过字符白名单（防注入）。"""
+    if value is None:
+        return None
+    v = str(value).strip()
+    if not v:
+        return None
+    if spec.type == "enum":
+        return v if v in spec.values else None
+    if spec.type == "patient_name":
+        return v if _PATIENT_NAME_RE.fullmatch(v) else None
+    return None
+
+
+def _bind_filters(q: OntologyQuery, args: dict) -> str:
+    """把已校验的参数绑定为 WHERE 子句（值均过白名单/值域校验，终审仍走 validate_sql）。"""
+    clauses = []
+    for spec in q.params:
+        v = _validate_param_value(spec, args.get(spec.name))
+        if not v or not spec.column:
+            continue
+        if spec.type == "enum":
+            clauses.append(f"{spec.column} = '{v}'")
+        elif spec.type == "patient_name":
+            clauses.append(f"{spec.column} LIKE '%{v}%'")
+    return ("WHERE " + " AND ".join(clauses) + " ") if clauses else ""
+
+
+def _build_param_prompt(q: OntologyQuery, missing: list[ParamSpec], message: str) -> str:
+    """Xing4.0 式 Schema 引导抽取提示词：只声明缺失字段，JSON 返回。"""
+    schema = {}
+    for s in missing:
+        values = "/".join(s.values) if s.values else ""
+        alias_hint = f"（中文表述：{'/'.join(a for a, _ in s.aliases)}）" if s.aliases else ""
+        schema[s.name] = f"{s.desc}（可选值：{values}）{alias_hint}" if values else s.desc
+    return (
+        f"你是医疗数据平台的参数抽取器。当前查询：{q.label}。\n"
+        f"参数 Schema：{json.dumps(schema, ensure_ascii=False)}\n\n"
+        f"用户问题：{message}\n\n"
+        "从问题中抽取参数，只返回 JSON：{\"字段名\": \"值\"}。"
+        "没有的字段不要编造；无法判断时只返回 {}。"
+    )
+
+
+def _parse_param_json(response: str) -> dict:
+    """容错解析 LLM 参数 JSON（截取首尾大括号）。"""
+    try:
+        start, end = response.find("{"), response.rfind("}")
+        if start == -1 or end <= start:
+            return {}
+        data = json.loads(response[start:end + 1])
+        return data if isinstance(data, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+async def _extract_params(session, q: OntologyQuery, message: str,
+                          llm=None) -> dict:
+    """参数抽取两级链路：规则层（枚举/姓名子串匹配，确定性）→ LLM Schema 层（增强）。
+
+    规则抽到的字段不再问 LLM；LLM 不可用或失败时返回规则层结果（可为空 dict，
+    查询以默认口径执行，不中断）。
+    """
+    args: dict = {}
+    for spec in q.params:
+        if spec.type == "enum":
+            # 值域（长词优先）+ 中文别名，均子串匹配
+            candidates = [(v, v) for v in spec.values] + list(spec.aliases)
+            for alias, value in sorted(candidates, key=lambda x: len(x[0]), reverse=True):
+                if alias in message:
+                    args[spec.name] = value
+                    break
+        elif spec.type == "patient_name":
+            if session is not None:
+                for name in sorted(await _known_patient_names(session), key=len, reverse=True):
+                    if name in message:
+                        args[spec.name] = name
+                        break
+    missing = [s for s in q.params if s.name not in args]
+    if missing and llm is not None:
+        try:
+            response = await llm.chat(
+                messages=[{"role": "user", "content": _build_param_prompt(q, missing, message)}],
+                temperature=0.0,
+            )
+            parsed = _parse_param_json(response or "")
+            for spec in missing:
+                v = _validate_param_value(spec, parsed.get(spec.name))
+                if v:
+                    args[spec.name] = v
+        except Exception as e:  # noqa: BLE001
+            logger.warning("参数抽取 LLM 层失败: %s，使用规则层结果", e)
+    return args
 
 
 def _normalize_uid(user_id: str) -> int | None:
@@ -414,9 +562,17 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
         return result
 
     # 执行
+    args: dict = {}
+    if q.params:
+        try:
+            args = await _extract_params(session, q, message, llm)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("参数抽取异常: %s，按默认口径执行", e)
+            args = {}
     try:
         if q.backend == "sql":
-            out = await _run_sql_query(session, q, elevated=elevated, user_id=user_id)
+            out = await _run_sql_query(session, q, elevated=elevated, user_id=user_id,
+                                       args=args)
         else:
             out = _run_federation_query(q)
     except Exception as e:  # noqa: BLE001
@@ -427,6 +583,8 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
         trace = _trace(q, mode)
         if router_info:
             trace["router"] = _router_trace(router_info)
+        if q.params:
+            trace["params"] = dict(args)
         return {
             "answer_summary": f"本体查询执行失败（{out['error']}）。",
             "query": {"natural_language": message, "sql": q.sql or None, "row_count": 0,
@@ -443,9 +601,14 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
         summary += f" 共 {table['row_count']} 条结果。"
     if out.get("self_scoped"):
         summary += "（权限自 scope：仅本人数据）"
+    if args:
+        applied = "、".join(f"{k}={v}" for k, v in args.items())
+        summary += f"（已按 {applied} 过滤）"
     trace = _trace(q, mode) | {"self_scoped": bool(out.get("self_scoped"))}
     if router_info:
         trace["router"] = _router_trace(router_info)
+    if q.params:
+        trace["params"] = dict(args)
     return {
         "answer_summary": summary,
         "query": {"natural_language": message, "sql": q.sql or None,

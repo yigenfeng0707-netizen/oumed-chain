@@ -1418,6 +1418,7 @@ export async function askDataChain(question: string): Promise<{
       probs: Record<string, number>;
       skip_llm: boolean;
     };
+    params?: Record<string, string>;
   };
   ontology_detail?: unknown;
 } | null> {
