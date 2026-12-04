@@ -19,7 +19,7 @@ OUT_DIR = ROOT / "docs" / "软著申请"
 LINES_PER_PAGE = 50
 MAX_PAGES = 60
 
-# 件四：瓯医医疗数据本体引擎 V1.0（C1）
+# 件四：数链医疗数据本体引擎 V1.0（C1）
 C1_FILES = [
     "app/routers/ontology.py",
     "app/services/ontology/__init__.py",
@@ -31,7 +31,7 @@ C1_FILES = [
     "app/services/ontology/ask.py",
 ]
 
-# 件五：瓯医数据产品交易质保门系统 V1.0（C2）
+# 件五：数链数据产品交易质保门系统 V1.0（C2）
 C2_FILES = [
     "app/routers/exchange.py",
     "app/services/exchange_qa.py",
