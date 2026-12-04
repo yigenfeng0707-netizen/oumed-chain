@@ -1,0 +1,1894 @@
+数链医疗数据本体引擎 V1.0
+
+第1页
+数链医疗数据本体引擎 V1.0
+"""浙江电信·医疗数链平台 · CDM 本体路由（P0-1）
+
+本体目录 / 对象详情 / 映射注册表 / 患者跨域图谱 / 邻接查询。
+目录与映射为平台级信息（登录会话即可读）；患者图谱挂 ScopeDep
+（生产模式强制 token 匹配目标用户，与 health 路由同款作用域规则）。
+"""
+
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.deps import ScopeDep, SessionDep, require_roles
+from app.models import Base, PropagationEvent
+from app.services.ontology import (
+    CDM_OBJECTS,
+    graph,
+    mapping,
+    relations,
+)
+from app.services.ontology import propagation
+from app.services.agents_writeback import levels_catalog
+from app.services import lighthouse
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/ontology", tags=["CDM 本体"])
+
+
+class PropagationRequest(BaseModel):
+    event_type: str = Field(min_length=3, max_length=50)
+    source_ref: str = Field(min_length=1, max_length=120)
+    payload: dict = Field(default_factory=dict)
+
+
+@router.get("/objects")
+async def list_objects(db: AsyncSession = Depends(get_db), _session: str = SessionDep):
+    """CDM 对象目录：20 个统一对象 + 权威源表 + 行数统计。"""
+    return {
+        "objects": await graph.object_counts(db),
+        "relation_count": len(relations.CDM_RELATIONS),
+    }
+
+
+@router.get("/objects/{object_key}")
+async def object_detail(object_key: str, _session: str = SessionDep):
+    """对象详情：统一属性定义（含权威来源）+ 出边/入边关系。"""
+
+第2页
+数链医疗数据本体引擎 V1.0
+    obj = CDM_OBJECTS.get(object_key)
+    if obj is None:
+        raise HTTPException(status_code=404, detail=f"CDM 对象 {object_key} 不存在")
+    return {
+        "key": obj.key,
+        "label": obj.label,
+        "description": obj.description,
+        "kind": obj.kind,
+        "primary_tables": list(obj.primary_tables),
+        "attributes": [
+            {"name": a.name, "label": a.label, "dtype": a.dtype,
+             "description": a.description, "source": a.source}
+            for a in obj.attributes
+        ],
+        "relations_out": [
+            {"key": r.key, "target": r.target, "label": r.label,
+             "cardinality": r.cardinality, "soft": r.soft}
+            for r in relations.relations_from(object_key)
+        ],
+        "relations_in": [
+            {"key": r.key, "source": r.source, "label": r.label,
+             "cardinality": r.cardinality, "soft": r.soft}
+            for r in relations.relations_to(object_key)
+        ],
+    }
+
+
+@router.get("/mappings")
+async def list_mappings(_session: str = SessionDep):
+    """物理表 → CDM 映射注册表（含外部源）。"""
+    existing = {t for t in Base.metadata.tables}
+    return {
+        "mappings": [
+            {"table": m.table, "object": m.object_key, "kind": m.kind, "note": m.note}
+            for m in mapping.registry().values()
+        ],
+        "external_sources": mapping.EXTERNAL_SOURCES,
+        "validation": mapping.mapping_errors(existing),
+    }
+
+
+@router.get("/relations")
+async def list_relations(_session: str = SessionDep):
+    """CDM 关系边目录（P0-3 变更传播将沿这些边走）。"""
+    return [
+        {"key": r.key, "source": r.source, "target": r.target, "label": r.label,
+         "cardinality": r.cardinality, "description": r.description, "soft": r.soft}
+        for r in relations.CDM_RELATIONS
+    ]
+
+
+第3页
+数链医疗数据本体引擎 V1.0
+
+@router.get("/patients/{user_id}/graph", dependencies=[ScopeDep])
+async def patient_graph(user_id: str, db: AsyncSession = Depends(get_db)):
+    """患者跨域关联视图（就诊/用药/脑电/影像/泛癌/档案/授权/参保统一图谱）。"""
+    g = await graph.patient_graph(db, user_id)
+    if not g:
+        raise HTTPException(status_code=404, detail=f"用户 {user_id} 不存在")
+    return g
+
+
+@router.get("/objects/{object_key}/neighbors/{ref}")
+async def object_neighbors(object_key: str, ref: str,
+                           db: AsyncSession = Depends(get_db),
+                           _actor: dict = Depends(require_roles(
+                               "doctor", "regulator", "operator", "hospital_admin"))):
+    """任意对象的邻接查询（按关系边解析）。
+
+    权限硬化（T1）：邻接结果含患者级信息（回指患者/诊断原文），生产模式
+    仅临床/治理角色可查；member 403 落越权审计。目录级端点保持会话校验。
+    """
+    if object_key not in CDM_OBJECTS:
+        raise HTTPException(status_code=404, detail=f"CDM 对象 {object_key} 不存在")
+    return await graph.neighbors(db, object_key, ref)
+
+
+# ---------------------------------------------------------------------------
+# P0-3 变更传播
+# ---------------------------------------------------------------------------
+
+@router.get("/propagation/rules")
+async def propagation_rules(_session: str = SessionDep):
+    """传播规则目录：事件类型 → 沿 CDM 关系边的传播路径说明。"""
+    return propagation.rules_catalog()
+
+
+@router.get("/writeback-levels")
+async def writeback_levels(_session: str = SessionDep):
+    """智能体回写分级（P2-1）：每个 AI 能力走到回写三深浅的哪一层——治理成熟度。"""
+    return levels_catalog()
+
+
+@router.get("/lighthouse")
+async def lighthouse_dashboard(db: AsyncSession = Depends(get_db), _session: str = SessionDep):
+    """标杆场景 KPI 看板（P2-2）：三场景四段式，全部数字实时计算、口径公开。
+
+    注意：端点函数名不得与 services.lighthouse 模块同名（会遮蔽导入）。
+    """
+    return await lighthouse.lighthouse_report(db)
+
+
+
+第4页
+数链医疗数据本体引擎 V1.0
+@router.post("/propagation/events")
+async def create_propagation_event(req: PropagationRequest,
+                                   db: AsyncSession = Depends(get_db),
+                                   _session: str = SessionDep):
+    """执行一次变更传播：解析受影响对象 → 应用 update 动作 → 事件入存证链。"""
+    result = await propagation.execute_event(db, req.event_type, req.source_ref, req.payload)
+    if result is None:
+        raise HTTPException(status_code=404,
+                            detail=f"未知事件类型或源对象不存在：{req.event_type} {req.source_ref}")
+    return result
+
+
+@router.get("/propagation/events")
+async def list_propagation_events(limit: int = 20,
+                                  db: AsyncSession = Depends(get_db),
+                                  _session: str = SessionDep):
+    """最近传播事件（含存证哈希）。"""
+    rows = (await db.execute(
+        select(PropagationEvent)
+        .order_by(PropagationEvent.created_at.desc())
+        .limit(max(1, min(limit, 100))))).scalars().all()
+    return [propagation.event_to_dict(e) for e in rows]
+
+
+@router.get("/propagation/events/{event_id}")
+async def get_propagation_event(event_id: str,
+                                db: AsyncSession = Depends(get_db),
+                                _session: str = SessionDep):
+    event = await db.get(PropagationEvent, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail=f"传播事件 {event_id} 不存在")
+    return propagation.event_to_dict(event)
+
+"""CDM 本体层（P0-1 · 对标 NHS FDP 的 Foundry Ontology + Canonical Data Model）。
+
+NHS FDP 的第一课：先统一数据模型，再谈应用繁荣——没有 CDM 式同一定义，
+跨组织复用只是把孤岛连成更大的孤岛。本包把这一课做进平台：
+
+- schema.py    CDM 对象与属性定义（全平台同一套定义的唯一事实源）
+- relations.py 对象间关系边（图谱与传播的骨架）
+- mapping.py   物理表/外部源 → CDM 映射注册表（CI 硬校验：新表未登记 → 测试红）
+- graph.py     基于真实 DB 的对象图谱查询（患者跨域视图等）
+
+设计约束：
+- 零新增运行时依赖（dataclass + SQLAlchemy 查询，不引入图数据库）；
+- 只读（本体层不写业务数据；变更传播在 P0-3 单独实现）；
+- 新增物理表必须在 mapping.py 登记映射，tests/test_ontology.py 强制校验
+  （与 data_classification.py 的分级台账双保险）。
+"""
+
+
+第5页
+数链医疗数据本体引擎 V1.0
+from app.services.ontology.mapping import (
+    TableMapping,
+    mapping_for,
+    missing_table_mappings,
+    object_for_table,
+    registry,
+)
+from app.services.ontology.relations import (
+    CDM_RELATIONS,
+    CDMRelation,
+    relations_from,
+    relations_to,
+)
+from app.services.ontology.schema import CDM_OBJECTS, CDMAttribute, CDMObject
+
+__all__ = [
+    "CDM_OBJECTS",
+    "CDMAttribute",
+    "CDMObject",
+    "CDM_RELATIONS",
+    "CDMRelation",
+    "TableMapping",
+    "mapping_for",
+    "missing_table_mappings",
+    "object_for_table",
+    "registry",
+    "relations_from",
+    "relations_to",
+]
+
+"""CDM 对象与属性定义（Canonical Data Model · 全平台同一套定义的唯一事实源）。
+
+每个 CDM 对象 = 平台内某类业务实体的**统一语义定义**：
+- attributes 声明该对象的统一字段（名称/类型/含义/权威来源），
+  权威来源指向物理表字段（table.field）或派生口径（derived:/external:）；
+- primary_tables 列出该对象的权威源表（派生/外部对象可为空）。
+
+与 NHS Foundry Ontology 的对应：对象 ≈ Ontology 中的 Object Type；
+属性 ≈ Property；关系边见 relations.py；动作/传播在 P0-3 实现。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class CDMAttribute:
+    """CDM 统一属性：全平台对该字段的唯一定义。"""
+
+
+第6页
+数链医疗数据本体引擎 V1.0
+    name: str
+    label: str
+    dtype: str  # string / int / float / bool / datetime / json
+    description: str = ""
+    source: str = ""  # 权威来源："table.field" / "derived:..." / "external:..."
+
+
+@dataclass(frozen=True)
+class CDMObject:
+    """CDM 对象：跨系统、跨医院同一套定义的业务实体。"""
+
+    key: str
+    label: str
+    description: str
+    attributes: tuple[CDMAttribute, ...] = field(default_factory=tuple)
+    primary_tables: tuple[str, ...] = ()  # 权威源表（派生/外部对象为空）
+    kind: str = "entity"  # entity / derived / external
+
+    def attribute(self, name: str) -> CDMAttribute | None:
+        for a in self.attributes:
+            if a.name == name:
+                return a
+        return None
+
+
+def _obj(key: str, label: str, description: str, attrs: list[CDMAttribute],
+         tables: tuple[str, ...] = (), kind: str = "entity") -> CDMObject:
+    return CDMObject(key=key, label=label, description=description,
+                     attributes=tuple(attrs), primary_tables=tables, kind=kind)
+
+
+# ---------------------------------------------------------------------------
+# CDM 对象目录（20 个对象，覆盖平台全部 25 张物理表 + 联邦外部源）
+# ---------------------------------------------------------------------------
+
+CDM_OBJECTS: dict[str, CDMObject] = {
+    # ---- 患者与机构 ----
+    "patient": _obj("patient", "患者", "平台内自然人主索引（MPI 口径）：一名患者全平台同一标识。",
+         [CDMAttribute("patient_id", "患者ID", "string", "平台内唯一主索引", "users.id"),
+          CDMAttribute("name", "姓名", "string", "展示名（平台侧打码）", "users.name"),
+          CDMAttribute("age", "年龄", "int", "", "users.age"),
+          CDMAttribute("gender", "性别", "string", "", "users.gender"),
+          CDMAttribute("city", "城市", "string", "", "users.city"),
+          CDMAttribute("insurance_type", "参保类型", "string", "职工/居民等", "users.insurance_type"),
+          CDMAttribute("hospital_id", "所属医院租户", "int", "NULL=平台/患者侧", "users.hospital_id")],
+         ("users",)),
+    "hospital": _obj("hospital", "医院", "医疗机构租户：接入平台的医院/社区中心。",
+         [CDMAttribute("hospital_id", "医院ID", "int", "", "hospitals.id"),
+          CDMAttribute("name", "医院名称", "string", "", "hospitals.name"),
+          CDMAttribute("code", "租户编码", "string", "唯一编码", "hospitals.code"),
+
+第7页
+数链医疗数据本体引擎 V1.0
+          CDMAttribute("status", "状态", "string", "", "hospitals.status")],
+         ("hospitals",)),
+    # ---- 就诊与临床 ----
+    "encounter": _obj("encounter", "就诊", "一次就医事件（门诊/住院/急诊），临床数据的锚点。",
+         [CDMAttribute("encounter_id", "就诊ID", "int", "", "medical_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "medical_records.user_id"),
+          CDMAttribute("date", "就诊日期", "datetime", "", "medical_records.date"),
+          CDMAttribute("hospital", "就诊机构", "string", "机构名（与 hospital 对象软关联）", "medical_records.hospital"),
+          CDMAttribute("department", "科室", "string", "", "medical_records.department"),
+          CDMAttribute("diagnosis", "诊断", "string", "本次就诊诊断（加密字段）", "medical_records.diagnosis"),
+          CDMAttribute("visit_type", "就诊类型", "string", "门诊/住院/急诊", "medical_records.visit_type"),
+          CDMAttribute("total_cost", "总费用", "float", "元", "medical_records.total_cost"),
+          CDMAttribute("reimbursed_amount", "报销金额", "float", "元", "medical_records.reimbursed_amount")],
+         ("medical_records",)),
+    "condition": _obj("condition", "诊断/健康问题", "患者被诊断或自述的健康问题（统一视图：就诊诊断 + 档案自述）。",
+         [CDMAttribute("description", "描述", "string", "诊断原文或自述转述", "derived:medical_records.diagnosis + body_records.description"),
+          CDMAttribute("organ", "部位/器官", "string", "档案管家器官分类（就诊来源为空）", "derived:body_records.organ"),
+          CDMAttribute("event_date", "发生时间", "string", "允许不完整日期", "derived:body_records.event_date"),
+          CDMAttribute("source_type", "来源", "string", "encounter（就诊）/ chat / upload", "derived:body_records.source_type")],
+         (), "derived"),
+    "medication": _obj("medication", "用药", "一次用药/购药记录。",
+         [CDMAttribute("medication_id", "用药ID", "int", "", "medication_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "medication_records.user_id"),
+          CDMAttribute("date", "用药日期", "datetime", "", "medication_records.date"),
+          CDMAttribute("medication_name", "药品名", "string", "（加密字段）", "medication_records.medication_name"),
+          CDMAttribute("category", "药品大类", "string", "", "medication_records.category"),
+          CDMAttribute("quantity", "数量", "int", "", "medication_records.quantity"),
+          CDMAttribute("unit_price", "单价", "float", "元", "medication_records.unit_price"),
+          CDMAttribute("is_chronic", "慢病用药", "bool", "", "medication_records.is_chronic")],
+         ("medication_records",)),
+    "observation": _obj("observation", "检验/测量观测", "标准化生理/检验观测（联邦 EHR 特征的统一口径）。",
+         [CDMAttribute("observation_id", "观测ID", "string", "外部源行标识", "external:federation_ehr.row_id"),
+          CDMAttribute("patient_id", "患者ID", "string", "外部源患者标识", "external:federation_ehr.patient_id"),
+          CDMAttribute("name", "观测名", "string", "统一特征名（如 ejection_fraction）", "external:federation_ehr.feature"),
+          CDMAttribute("value", "观测值", "float", "统一单位下的数值", "external:federation_ehr.value"),
+          CDMAttribute("unit", "单位", "string", "CDM 统一单位", "derived:mapper 归一"),
+          CDMAttribute("recorded_at", "记录时间", "datetime", "", "external:federation_ehr.row_date")],
+         (), "external"),
+    # ---- 检查与评估 ----
+    "eeg_session": _obj("eeg_session", "脑电评估", "一次 EEG 采集会话的评估摘要。",
+         [CDMAttribute("session_id", "会话ID", "string", "", "eeg_records.session_id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "eeg_records.user_id"),
+          CDMAttribute("recorded_at", "记录时间", "datetime", "", "eeg_records.recorded_at"),
+          CDMAttribute("duration_seconds", "时长(秒)", "int", "", "eeg_records.duration_seconds"),
+          CDMAttribute("mental_state", "脑电状态", "string", "（加密字段）", "eeg_records.mental_state"),
+          CDMAttribute("metrics", "四维健康指标", "json", "（加密字段）", "eeg_records.metrics"),
+          CDMAttribute("alert_count", "预警数", "int", "", "eeg_records.alert_count")],
+         ("eeg_records",)),
+    "imaging_study": _obj("imaging_study", "影像检查", "一次影像 AI 分析会话（合成参数可复现，不存大体积原文）。",
+         [CDMAttribute("study_id", "检查ID", "string", "", "imaging_records.study_id"),
+
+第8页
+数链医疗数据本体引擎 V1.0
+          CDMAttribute("patient_id", "患者ID", "int", "", "imaging_records.user_id"),
+          CDMAttribute("study_type", "检查类型", "string", "胸片/CT/MRI", "imaging_records.study_type"),
+          CDMAttribute("recorded_at", "检查时间", "datetime", "", "imaging_records.recorded_at"),
+          CDMAttribute("findings", "AI 检测发现", "json", "（加密字段）", "imaging_records.findings"),
+          CDMAttribute("final_findings", "医师复核标注", "json", "医师在环产物", "imaging_records.final_findings"),
+          CDMAttribute("report", "结构化报告", "json", "（加密字段）", "imaging_records.report"),
+          CDMAttribute("risk_level", "风险等级", "string", "低/中/高/待复核", "imaging_records.risk_level")],
+         ("imaging_records",)),
+    "cancer_assessment": _obj("cancer_assessment", "泛癌评估", "Oncoformer 泛癌风险预测存档。",
+         [CDMAttribute("assessment_id", "评估ID", "int", "", "cancer_prediction_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "cancer_prediction_records.user_id"),
+          CDMAttribute("recorded_at", "评估时间", "datetime", "", "cancer_prediction_records.recorded_at"),
+          CDMAttribute("engine", "引擎", "string", "oncoformer / 预计算", "cancer_prediction_records.engine"),
+          CDMAttribute("mode", "模式", "string", "ehr_only/fused/img_only", "cancer_prediction_records.mode"),
+          CDMAttribute("source", "数据源", "string", "synthetic_visits/compass_cohort", "cancer_prediction_records.source"),
+          CDMAttribute("result", "风险报告", "json", "（加密字段）", "cancer_prediction_records.result")],
+         ("cancer_prediction_records",)),
+    # ---- 档案 ----
+    "archive_document": _obj("archive_document", "档案资料", "用户上传的医疗资料文档（解析文本，不存二进制）。",
+         [CDMAttribute("document_id", "资料ID", "int", "", "body_documents.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "body_documents.user_id"),
+          CDMAttribute("filename", "文件名", "string", "", "body_documents.filename"),
+          CDMAttribute("doc_kind", "资料类型", "string", "CT报告/MRI报告/病历文本", "body_documents.doc_kind"),
+          CDMAttribute("extracted_text", "解析文本", "string", "（加密字段）", "body_documents.extracted_text"),
+          CDMAttribute("uploaded_at", "上传时间", "datetime", "", "body_documents.uploaded_at")],
+         ("body_documents",)),
+    "archive_record": _obj("archive_record", "档案条目", "从对话/资料明确归档的一条部位健康信息（只增不删）。",
+         [CDMAttribute("record_id", "条目ID", "int", "", "body_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "body_records.user_id"),
+          CDMAttribute("organ", "部位/器官", "string", "", "body_records.organ"),
+          CDMAttribute("description", "原文转述", "string", "（加密字段）", "body_records.description"),
+          CDMAttribute("raw_excerpt", "原文片段", "string", "逐字引用（加密字段）", "body_records.raw_excerpt"),
+          CDMAttribute("event_date", "发生时间", "string", "允许不完整", "body_records.event_date"),
+          CDMAttribute("source_type", "来源类型", "string", "chat/upload", "body_records.source_type"),
+          CDMAttribute("document_id", "来源资料", "int", "回指 archive_document", "body_records.document_id")],
+         ("body_records",)),
+    "archive_attachment": _obj("archive_attachment", "档案附件", "数字人体档案原始附件（图片/PDF/CSV，加密存储）。",
+         [CDMAttribute("file_id", "附件ID", "int", "", "body_archive_files.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "body_archive_files.user_id"),
+          CDMAttribute("filename", "文件名", "string", "", "body_archive_files.filename"),
+          CDMAttribute("mime_type", "MIME 类型", "string", "", "body_archive_files.mime_type"),
+          CDMAttribute("size_bytes", "大小(字节)", "int", "", "body_archive_files.size_bytes"),
+          CDMAttribute("uploaded_at", "上传时间", "datetime", "", "body_archive_files.uploaded_at")],
+         ("body_archive_files",)),
+    # ---- 参保与授权 ----
+    "coverage": _obj("coverage", "参保记录", "逐月医保缴费记录。",
+         [CDMAttribute("coverage_id", "记录ID", "int", "", "insurance_records.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "insurance_records.user_id"),
+          CDMAttribute("year", "年度", "int", "", "insurance_records.year"),
+          CDMAttribute("month", "月份", "int", "", "insurance_records.month"),
+
+第9页
+数链医疗数据本体引擎 V1.0
+          CDMAttribute("base_amount", "缴费基数", "float", "元", "insurance_records.base_amount"),
+          CDMAttribute("personal_amount", "个人缴纳", "float", "元", "insurance_records.personal_amount"),
+          CDMAttribute("company_amount", "单位缴纳", "float", "元", "insurance_records.company_amount")],
+         ("insurance_records",)),
+    "authorization": _obj("authorization", "数据授权", "患者对某数据域/智能体的授权记录。",
+         [CDMAttribute("authorization_id", "授权ID", "int", "", "data_authorizations.id"),
+          CDMAttribute("patient_id", "患者ID", "int", "", "data_authorizations.user_id"),
+          CDMAttribute("data_type", "数据域", "string", "", "data_authorizations.data_type"),
+          CDMAttribute("authorized_agent", "被授权方", "string", "", "data_authorizations.authorized_agent"),
+          CDMAttribute("authorized_at", "授权时间", "datetime", "", "data_authorizations.authorized_at"),
+          CDMAttribute("expires_at", "到期时间", "datetime", "", "data_authorizations.expires_at"),
+          CDMAttribute("is_active", "生效中", "bool", "", "data_authorizations.is_active")],
+         ("data_authorizations",)),
+    # ---- 政策 ----
+    "policy": _obj("policy", "政策文件", "医保政策知识库文档。",
+         [CDMAttribute("policy_id", "政策ID", "int", "", "policy_documents.id"),
+          CDMAttribute("title", "标题", "string", "", "policy_documents.title"),
+          CDMAttribute("source", "来源", "string", "", "policy_documents.source"),
+          CDMAttribute("publish_date", "发布日期", "datetime", "", "policy_documents.publish_date"),
+          CDMAttribute("category", "类别", "string", "", "policy_documents.category")],
+         ("policy_documents",)),
+    # ---- 数据要素流通 ----
+    "data_product": _obj("data_product", "数据产品", "数据要素市场目录中的上架商品（数据集/模型API/治理产物/应用）。",
+         [CDMAttribute("product_id", "产品ID", "string", "", "data_products.id"),
+          CDMAttribute("name", "产品名", "string", "", "data_products.name"),
+          CDMAttribute("provider", "提供方", "string", "医院/平台/三院联合", "data_products.provider"),
+          CDMAttribute("data_type", "类型", "string", "数据集/模型API/治理产物/算法服务/应用", "data_products.data_type"),
+          CDMAttribute("sample_count", "样本量", "int", "", "data_products.sample_count"),
+          CDMAttribute("price", "定价", "int", "元", "data_products.price"),
+          CDMAttribute("privacy_tech", "隐私技术", "string", "", "data_products.privacy_tech"),
+          CDMAttribute("status", "状态", "string", "在售/已下架", "data_products.status")],
+         ("data_products",)),
+    "transaction": _obj("transaction", "要素交易", "一笔数据产品交易（含分成与存证）。",
+         [CDMAttribute("transaction_id", "交易ID", "string", "", "data_transactions.id"),
+          CDMAttribute("product_id", "产品ID", "string", "", "data_transactions.product_id"),
+          CDMAttribute("buyer", "买方", "string", "", "data_transactions.buyer"),
+          CDMAttribute("amount", "金额", "int", "元", "data_transactions.amount"),
+          CDMAttribute("status", "状态", "string", "待授权/已成交/已驳回", "data_transactions.status"),
+          CDMAttribute("purpose", "用途限定", "string", "", "data_transactions.purpose"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "data_transactions.event_hash")],
+         ("data_transactions",)),
+    "payment_order": _obj("payment_order", "支付订单", "支付宝订单（市场购买/Agent 按次付费）。",
+         [CDMAttribute("order_no", "订单号", "string", "", "payment_orders.order_no"),
+          CDMAttribute("kind", "类型", "string", "marketplace/agent_service", "payment_orders.kind"),
+          CDMAttribute("ref_id", "关联对象", "string", "产品/交易/服务键", "payment_orders.ref_id"),
+          CDMAttribute("amount_cents", "金额(分)", "int", "", "payment_orders.amount_cents"),
+          CDMAttribute("status", "状态", "string", "pending/paid/closed", "payment_orders.status"),
+          CDMAttribute("gateway", "网关", "string", "sandbox/live", "payment_orders.gateway")],
+         ("payment_orders",)),
+    # ---- 联邦协作 ----
+
+第10页
+数链医疗数据本体引擎 V1.0
+    "federation_job": _obj("federation_job", "联邦任务", "一次联邦学习任务（进程内仿真与分布式双形态统一口径）。",
+         [CDMAttribute("job_id", "任务ID", "string", "", "federation_jobs.id / distributed_federation_jobs.id"),
+          CDMAttribute("task", "任务类型", "string", "如 hf_readmission", "federation_jobs.task"),
+          CDMAttribute("rounds", "轮次", "int", "", "federation_jobs.rounds"),
+          CDMAttribute("dp_sigma", "DP 噪声σ", "float", "0=关闭", "federation_jobs.dp_sigma"),
+          CDMAttribute("status", "状态", "string", "running/collecting/paused/done/failed", "federation_jobs.status"),
+          CDMAttribute("hospital_id", "发起租户", "int", "分布式任务归属医院", "distributed_federation_jobs.hospital_id"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "federation_jobs.event_hash")],
+         ("federation_jobs", "distributed_federation_jobs")),
+    "federated_node": _obj("federated_node", "联邦节点", "医院侧节点 Agent 注册项（平台只存凭证哈希）。",
+         [CDMAttribute("node_id", "节点ID", "string", "", "federated_nodes.id"),
+          CDMAttribute("name", "节点名称", "string", "", "federated_nodes.name"),
+          CDMAttribute("hospital_id", "所属医院", "int", "", "federated_nodes.hospital_id"),
+          CDMAttribute("status", "状态", "string", "active/disabled", "federated_nodes.status"),
+          CDMAttribute("last_seen_at", "最后活跃", "datetime", "", "federated_nodes.last_seen_at")],
+         ("federated_nodes",)),
+    # ---- 本体治理 ----
+    "propagation_event": _obj("propagation_event", "变更传播事件",
+         "一次业务变更沿 CDM 关系边的传播记录（含存证哈希）。",
+         [CDMAttribute("event_id", "事件ID", "string", "", "propagation_events.id"),
+          CDMAttribute("event_type", "事件类型", "string", "encounter.cancelled 等",
+                       "propagation_events.event_type"),
+          CDMAttribute("source_object", "源对象", "string", "object:ref 引用",
+                       "propagation_events.source_object"),
+          CDMAttribute("affected", "受影响对象", "json", "对象引用+动作清单",
+                       "propagation_events.affected"),
+          CDMAttribute("status", "状态", "string", "executed/failed", "propagation_events.status"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "propagation_events.event_hash")],
+         ("propagation_events",)),
+    # ---- 应用生态 ----
+    "exchange_app": _obj("exchange_app", "质保应用",
+         "经 Solution Exchange 质保门（四规则 QA）签发质保证书的应用。",
+         [CDMAttribute("app_id", "应用ID", "string", "", "exchange_applications.id"),
+          CDMAttribute("app_name", "应用名", "string", "", "exchange_applications.app_name"),
+          CDMAttribute("provider", "提供方", "string", "", "exchange_applications.provider"),
+          CDMAttribute("version", "版本", "string", "", "exchange_applications.version"),
+          CDMAttribute("self_built", "一线自建", "bool", "", "exchange_applications.self_built"),
+          CDMAttribute("manifest", "应用清单", "json", "能力/数据域/评估证据", "exchange_applications.manifest"),
+          CDMAttribute("qa_results", "质量门结果", "json", "四规则结论", "exchange_applications.qa_results"),
+          CDMAttribute("certificate_hash", "质保证书哈希", "string", "", "exchange_applications.certificate_hash"),
+          CDMAttribute("status", "状态", "string", "pending/certified/rejected/delisted",
+                       "exchange_applications.status")],
+         ("exchange_applications",)),
+    # ---- 治理资产 ----
+    "governed_record": _obj("governed_record", "治理产物",
+         "病历治理流水线（PHI 脱敏+结构化）产出的正式数据资产（原文不落库）。",
+         [CDMAttribute("record_id", "产物ID", "string", "", "governed_records.id"),
+          CDMAttribute("source_note_hash", "原文指纹", "string", "sha256，不存原文",
+                       "governed_records.source_note_hash"),
+          CDMAttribute("structured", "结构化结果", "json", "脱敏+结构化 JSON",
+
+第11页
+数链医疗数据本体引擎 V1.0
+                       "governed_records.structured"),
+          CDMAttribute("entity_count", "PHI 实体数", "int", "", "governed_records.entity_count"),
+          CDMAttribute("engine", "治理引擎", "string", "llm/rule", "governed_records.engine"),
+          CDMAttribute("status", "状态", "string", "ready/referenced/withdrawn",
+                       "governed_records.status"),
+          CDMAttribute("event_hash", "存证哈希", "string", "", "governed_records.event_hash")],
+         ("governed_records",)),
+}
+
+
+def get_object(key: str) -> CDMObject | None:
+    return CDM_OBJECTS.get(key)
+
+
+def object_keys() -> list[str]:
+    return list(CDM_OBJECTS)
+
+"""CDM 关系边定义（对象图谱的骨架，也是 P0-3 变更传播的传播路径）。
+
+每条关系 = 源对象 → 目标对象的一条有向边 + 基数 + 语义标签。
+NHS 对应物：Ontology 中 Object Type 之间的 Relation Link
+（如"手术室场次取消 → 等待名单/床位/排班联动"的传播即沿这些边走）。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class CDMRelation:
+    key: str
+    source: str  # CDM object key
+    target: str  # CDM object key
+    label: str  # 语义标签（中文）
+    cardinality: str  # 1:1 / 1:N / N:1 / N:M
+    description: str = ""
+    soft: bool = False  # 软关联（无外键，按名称/计数等业务口径关联）
+
+
+CDM_RELATIONS: list[CDMRelation] = [
+    # 患者中心（1:N 主干）
+    CDMRelation("patient_encounter", "patient", "encounter", "就诊", "1:N"),
+    CDMRelation("patient_medication", "patient", "medication", "用药", "1:N"),
+    CDMRelation("patient_coverage", "patient", "coverage", "参保", "1:N"),
+    CDMRelation("patient_authorization", "patient", "authorization", "授权", "1:N"),
+    CDMRelation("patient_eeg", "patient", "eeg_session", "脑电评估", "1:N"),
+    CDMRelation("patient_imaging", "patient", "imaging_study", "影像检查", "1:N"),
+    CDMRelation("patient_cancer", "patient", "cancer_assessment", "泛癌评估", "1:N"),
+    CDMRelation("patient_archive_document", "patient", "archive_document", "上传资料", "1:N"),
+
+第12页
+数链医疗数据本体引擎 V1.0
+    CDMRelation("patient_archive_record", "patient", "archive_record", "档案条目", "1:N"),
+    CDMRelation("patient_archive_attachment", "patient", "archive_attachment", "档案附件", "1:N"),
+    # 就诊/档案 → 诊断（派生对象）
+    CDMRelation("encounter_condition", "encounter", "condition", "给出诊断", "1:N",
+                "诊断由就诊记录 diagnosis 字段派生"),
+    CDMRelation("archive_record_condition", "archive_record", "condition", "自述归入", "N:1",
+                "档案自述与就诊诊断统一为 condition 视图"),
+    # 档案内部
+    CDMRelation("document_record", "archive_document", "archive_record", "派生条目", "1:N",
+                "资料解析出的归档条目可回指来源文档"),
+    # 就诊 → 观测（联邦 EHR 外部源）
+    CDMRelation("encounter_observation", "encounter", "observation", "包含观测", "1:N",
+                "联邦 EHR 中就诊行携带检验/体征观测", soft=True),
+    # 机构中心
+    CDMRelation("hospital_encounter", "hospital", "encounter", "承接就诊", "1:N",
+                "按机构名称软关联（medical_records.hospital 文本）", soft=True),
+    CDMRelation("hospital_node", "hospital", "federated_node", "部署节点", "1:N"),
+    CDMRelation("hospital_job", "hospital", "federation_job", "发起任务", "1:N",
+                "分布式联邦任务的发起租户"),
+    CDMRelation("node_job", "federated_node", "federation_job", "参与任务", "N:M",
+                "经 distributed_job_updates 上行参数参与"),
+    # 数据要素流通
+    CDMRelation("product_transaction", "data_product", "transaction", "成交", "1:N"),
+    CDMRelation("transaction_payment", "transaction", "payment_order", "支付", "1:1",
+                "市场单支付成功后自动创建已成交交易"),
+    # 政策联动（计数留痕）
+    CDMRelation("eeg_policy", "eeg_session", "policy", "联动政策", "N:M",
+                "policy_link_count 留痕", soft=True),
+    CDMRelation("imaging_policy", "imaging_study", "policy", "联动政策", "N:M",
+                "policy_link_count 留痕", soft=True),
+]
+
+
+def relations_from(object_key: str) -> list[CDMRelation]:
+    """某对象的所有出边。"""
+    return [r for r in CDM_RELATIONS if r.source == object_key]
+
+
+def relations_to(object_key: str) -> list[CDMRelation]:
+    """某对象的所有入边。"""
+    return [r for r in CDM_RELATIONS if r.target == object_key]
+
+
+def relation_keys() -> list[str]:
+    return [r.key for r in CDM_RELATIONS]
+
+"""物理表/外部源 → CDM 映射注册表（本体层的 CI 硬校验事实源）。
+
+验收口径（tests/test_ontology.py 强制）：
+- SQLAlchemy 元数据中的**每一张表**必须在此登记（新增表未登记 → 测试红）；
+
+第13页
+数链医疗数据本体引擎 V1.0
+- 登记条目必须真实存在（防改名后悬空）；
+- 非基础设施表必须映射到已定义的 CDM 对象。
+
+kind 语义：
+- primary        该表是目标对象的权威源（可多表共属一个对象，如 federation_job）；
+- supporting     该表向目标对象贡献属性/派生（如 distributed_job_updates → federation_job）；
+- infrastructure 系统/审计/计量表，不参与临床语义（object_key=None）。
+
+EXTERNAL_SOURCES：不在库内但进入 CDM 语义的外部数据源（联邦 EHR）。
+P0-2 真异构源映射将把三家医院的异构 schema 经 mapper 归一为 observation/encounter 等对象。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.services.ontology.schema import CDM_OBJECTS
+
+
+@dataclass(frozen=True)
+class TableMapping:
+    table: str
+    object_key: str | None  # None = infrastructure
+    kind: str  # primary / supporting / infrastructure
+    note: str = ""
+
+
+TABLE_MAPPINGS: dict[str, TableMapping] = {
+    # ---- 患者与机构 ----
+    "users": TableMapping("users", "patient", "primary", "患者主索引"),
+    "hospitals": TableMapping("hospitals", "hospital", "primary", "医院租户"),
+    # ---- 就诊与临床 ----
+    "medical_records": TableMapping("medical_records", "encounter", "primary",
+                                    "就诊事实表；diagnosis 字段同时派生 condition 对象"),
+    "medication_records": TableMapping("medication_records", "medication", "primary", "用药事实表"),
+    # ---- 检查与评估 ----
+    "eeg_records": TableMapping("eeg_records", "eeg_session", "primary", "脑电评估摘要"),
+    "imaging_records": TableMapping("imaging_records", "imaging_study", "primary", "影像检查摘要"),
+    "cancer_prediction_records": TableMapping("cancer_prediction_records", "cancer_assessment",
+                                              "primary", "泛癌评估存档"),
+    # ---- 档案 ----
+    "body_documents": TableMapping("body_documents", "archive_document", "primary", "上传资料"),
+    "body_records": TableMapping("body_records", "archive_record", "primary",
+                                 "档案条目；同时派生 condition 对象"),
+    "body_archive_files": TableMapping("body_archive_files", "archive_attachment", "primary", "原始附件"),
+    # ---- 参保与授权 ----
+    "insurance_records": TableMapping("insurance_records", "coverage", "primary", "逐月缴费"),
+    "data_authorizations": TableMapping("data_authorizations", "authorization", "primary", "授权记录"),
+    # ---- 政策 ----
+    "policy_documents": TableMapping("policy_documents", "policy", "primary", "政策知识库"),
+
+第14页
+数链医疗数据本体引擎 V1.0
+    # ---- 数据要素流通 ----
+    "data_products": TableMapping("data_products", "data_product", "primary", "产品目录"),
+    "data_transactions": TableMapping("data_transactions", "transaction", "primary", "交易事实表"),
+    "payment_orders": TableMapping("payment_orders", "payment_order", "primary", "支付订单"),
+    # ---- 联邦协作 ----
+    "federation_jobs": TableMapping("federation_jobs", "federation_job", "primary",
+                                    "进程内仿真任务（federation_job 双源之一）"),
+    "distributed_federation_jobs": TableMapping("distributed_federation_jobs", "federation_job",
+                                                "primary", "分布式任务（federation_job 双源之二）"),
+    "distributed_job_updates": TableMapping("distributed_job_updates", "federation_job",
+                                            "supporting", "节点参数上行，归属其任务"),
+    "federated_nodes": TableMapping("federated_nodes", "federated_node", "primary", "节点注册表"),
+    "propagation_events": TableMapping("propagation_events", "propagation_event", "primary",
+                                       "本体变更传播事件（含存证链）"),
+    "exchange_applications": TableMapping("exchange_applications", "exchange_app", "primary",
+                                          "Solution Exchange 质保应用申请"),
+    "exchange_adoptions": TableMapping("exchange_adoptions", "exchange_app", "supporting",
+                                       "应用跨院采用/调用/评分记录"),
+    "governed_records": TableMapping("governed_records", "governed_record", "primary",
+                                     "病历治理产物正式资产（脱敏+结构化，含存证链）"),
+    "governance_conflicts": TableMapping("governance_conflicts", None, "infrastructure",
+                                         "治理冲突台账（重复/矛盾检测+监管仲裁，含存证链）"),
+    # ---- 基础设施（不参与临床语义） ----
+    "chat_conversations": TableMapping("chat_conversations", None, "infrastructure", "对话会话"),
+    "chat_messages": TableMapping("chat_messages", None, "infrastructure", "对话消息"),
+    "chain_anchors": TableMapping("chain_anchors", None, "infrastructure", "存证链外部锚定"),
+    "access_denial_logs": TableMapping("access_denial_logs", None, "infrastructure", "越权审计"),
+    "tenant_usage_daily": TableMapping("tenant_usage_daily", None, "infrastructure", "租户计量日报"),
+}
+
+# 外部数据源（不在 SQLAlchemy 元数据中，但进入 CDM 语义）
+EXTERNAL_SOURCES: dict[str, str] = {
+    "federation_ehr": "三家医院异构 EHR 源（P0-2 经 mapper 归一为 encounter/observation）",
+}
+
+
+def registry() -> dict[str, TableMapping]:
+    """映射注册表（只读视图）。"""
+    return dict(TABLE_MAPPINGS)
+
+
+def mapping_for(table: str) -> TableMapping | None:
+    return TABLE_MAPPINGS.get(table)
+
+
+def object_for_table(table: str) -> str | None:
+    m = TABLE_MAPPINGS.get(table)
+    return m.object_key if m else None
+
+
+
+第15页
+数链医疗数据本体引擎 V1.0
+def missing_table_mappings(existing_tables: set[str]) -> list[str]:
+    """返回未登记映射的表名列表（CI 硬校验入口，测试与运维脚本共用）。"""
+    return sorted(t for t in existing_tables if t not in TABLE_MAPPINGS)
+
+
+def ghost_mappings(existing_tables: set[str]) -> list[str]:
+    """返回登记了但模型中已不存在的表名列表（防改名悬空）。"""
+    return sorted(t for t in TABLE_MAPPINGS if t not in existing_tables)
+
+
+def mapping_errors(existing_tables: set[str]) -> dict[str, list[str]]:
+    """全量校验：缺失/悬空/目标对象未定义/kind 非法。"""
+    errors: dict[str, list[str]] = {
+        "missing": missing_table_mappings(existing_tables),
+        "ghost": ghost_mappings(existing_tables),
+        "bad_object": [],
+        "bad_kind": [],
+    }
+    valid_kinds = {"primary", "supporting", "infrastructure"}
+    for table, m in TABLE_MAPPINGS.items():
+        if table not in existing_tables:
+            continue
+        if m.kind not in valid_kinds:
+            errors["bad_kind"].append(f"{table}:{m.kind}")
+        if m.object_key is not None and m.object_key not in CDM_OBJECTS:
+            errors["bad_object"].append(f"{table}:{m.object_key}")
+        if m.kind == "infrastructure" and m.object_key is not None:
+            errors["bad_kind"].append(f"{table}:infrastructure 不得指向对象")
+        if m.kind in ("primary", "supporting") and m.object_key is None:
+            errors["bad_object"].append(f"{table}:{m.kind} 必须指向对象")
+    return {k: v for k, v in errors.items() if v}
+
+"""基于真实 DB 的 CDM 对象图谱查询（只读）。
+
+提供：
+- object_counts：对象目录行数统计（目录页）；
+- patient_graph：一名患者的跨域关联视图（就诊/用药/脑电/影像/泛癌/档案/授权/参保）——
+  「急诊医生能看到患者在另一机构的完整图景」的 API 形态；
+- neighbors：任意对象的邻接查询（按关系边解析）。
+
+实现约束：邻接表 + SQLAlchemy 查询，零新增依赖、零图数据库。
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import func, select
+
+第16页
+数链医疗数据本体引擎 V1.0
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import (
+    AccessDenialLog,
+    BodyArchiveFile,
+    BodyDocument,
+    BodyRecord,
+    CancerPredictionRecord,
+    ChainAnchor,
+    ChatConversation,
+    ChatMessage,
+    DataAuthorization,
+    DataProduct,
+    DataTransaction,
+    DistributedJob,
+    DistributedUpdate,
+    EEGRecord,
+    FederatedNode,
+    FederationJob,
+    Hospital,
+    ImagingRecord,
+    InsuranceRecord,
+    MedicalRecord,
+    MedicationRecord,
+    PaymentOrder,
+    PolicyDocument,
+    TenantUsageDaily,
+    User,
+    GovernedRecord,
+    ExchangeApplication,
+    PropagationEvent,
+)
+from app.services.ontology.schema import CDM_OBJECTS
+
+logger = logging.getLogger(__name__)
+
+# 每类节点单患者最大展开数（防止图谱爆炸；演示与 API 均安全）
+MAX_NODES_PER_TYPE = 50
+
+# owner_model / owner_relation：有 user_id 归属的对象回指患者
+_OWNER_MODELS: dict[str, type] = {
+    "medication": MedicationRecord,
+    "eeg_session": EEGRecord,
+    "imaging_study": ImagingRecord,
+    "cancer_assessment": CancerPredictionRecord,
+    "archive_document": BodyDocument,
+    "archive_record": BodyRecord,
+    "archive_attachment": BodyArchiveFile,
+    "coverage": InsuranceRecord,
+    "authorization": DataAuthorization,
+
+第17页
+数链医疗数据本体引擎 V1.0
+}
+
+_OWNER_RELATION: dict[str, str] = {
+    "medication": "patient_medication",
+    "eeg_session": "patient_eeg",
+    "imaging_study": "patient_imaging",
+    "cancer_assessment": "patient_cancer",
+    "archive_document": "patient_archive_document",
+    "archive_record": "patient_archive_record",
+    "archive_attachment": "patient_archive_attachment",
+    "coverage": "patient_coverage",
+    "authorization": "patient_authorization",
+}
+
+
+def _node(object_key: str, obj_id: Any, label: str, summary: str = "",
+          date: datetime | None = None) -> dict:
+    return {
+        "id": f"{object_key}:{obj_id}",
+        "object": object_key,
+        "object_label": CDM_OBJECTS[object_key].label if object_key in CDM_OBJECTS else object_key,
+        "ref": str(obj_id),
+        "label": label,
+        "summary": (summary or "")[:160],
+        "date": date.isoformat() if isinstance(date, datetime) else (date or ""),
+    }
+
+
+def _edge(source_id: str, target_id: str, relation_key: str) -> dict:
+    return {"source": source_id, "target": target_id, "relation": relation_key}
+
+
+def _wrap(nodes: list[dict], edges: list[dict]) -> dict:
+    counts: dict[str, int] = {}
+    for n in nodes:
+        counts[n["object"]] = counts.get(n["object"], 0) + 1
+    return {"nodes": nodes, "edges": edges, "counts": counts,
+            "relations_used": sorted({e["relation"] for e in edges})}
+
+
+_COUNT_TABLES: dict[str, type] = {
+    "users": User, "hospitals": Hospital, "medical_records": MedicalRecord,
+    "medication_records": MedicationRecord, "eeg_records": EEGRecord,
+    "imaging_records": ImagingRecord, "cancer_prediction_records": CancerPredictionRecord,
+    "body_documents": BodyDocument, "body_records": BodyRecord,
+    "body_archive_files": BodyArchiveFile, "insurance_records": InsuranceRecord,
+    "data_authorizations": DataAuthorization, "policy_documents": PolicyDocument,
+    "data_products": DataProduct, "data_transactions": DataTransaction,
+    "payment_orders": PaymentOrder, "federation_jobs": FederationJob,
+    "distributed_federation_jobs": DistributedJob,
+
+第18页
+数链医疗数据本体引擎 V1.0
+    "federated_nodes": FederatedNode, "chat_conversations": ChatConversation,
+    "chat_messages": ChatMessage, "chain_anchors": ChainAnchor,
+    "access_denial_logs": AccessDenialLog, "tenant_usage_daily": TenantUsageDaily,
+    "distributed_job_updates": DistributedUpdate,
+    "governed_records": GovernedRecord,
+    "exchange_applications": ExchangeApplication,
+    "propagation_events": PropagationEvent,
+}
+
+
+async def object_counts(db: AsyncSession) -> list[dict]:
+    """对象目录：每个 CDM 对象的权威源行数（多源求和）。"""
+    table_to_object: dict[str, str] = {}
+    for key, obj in CDM_OBJECTS.items():
+        for t in obj.primary_tables:
+            table_to_object[t] = key
+
+    counts: dict[str, int] = {}
+    for table, obj_key in table_to_object.items():
+        model = _COUNT_TABLES.get(table)
+        if model is None:
+            continue
+        try:
+            total = (await db.execute(select(func.count()).select_from(model))).scalar()
+        except Exception:  # noqa: BLE001
+            logger.exception("对象计数失败 %s", table)
+            total = 0
+        counts[obj_key] = counts.get(obj_key, 0) + int(total or 0)
+
+    return [{"key": k, "label": CDM_OBJECTS[k].label, "kind": CDM_OBJECTS[k].kind,
+             "description": CDM_OBJECTS[k].description,
+             "primary_tables": list(CDM_OBJECTS[k].primary_tables),
+             "count": counts.get(k, 0)}
+            for k in CDM_OBJECTS]
+
+
+def _parse_patient_ref(user_id: str) -> int | None:
+    """患者引用解析：支持数字 id（"1"）与演示格式（"user_001"）；其余返回 None。"""
+    t = str(user_id).strip()
+    if t.isdigit():
+        return int(t)
+    if t.startswith("user_") and t[5:].isdigit():
+        return int(t[5:])
+    return None
+
+
+async def patient_graph(db: AsyncSession, user_id: str) -> dict:
+    """一名患者的跨域关联视图：节点（各域对象实例）+ 边（关系）。"""
+    uid = _parse_patient_ref(user_id)
+    user = await db.get(User, uid) if uid is not None else None
+
+第19页
+数链医疗数据本体引擎 V1.0
+    if user is None:
+        return {}
+
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    pid = f"patient:{user.id}"
+    nodes.append(_node("patient", user.id, user.name or f"患者{user.id}",
+                       f"{user.city or ''} {user.insurance_type or ''}".strip()))
+
+    encounters = (await db.execute(
+        select(MedicalRecord).where(MedicalRecord.user_id == user.id)
+        .order_by(MedicalRecord.date.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in encounters:
+        n = _node("encounter", r.id, f"{r.date:%Y-%m-%d} {r.hospital} {r.department}",
+                  f"{r.visit_type} · {r.diagnosis} · 总费用 ¥{r.total_cost:.0f}", r.date)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_encounter"))
+        if r.diagnosis:
+            cn = _node("condition", f"e{r.id}", r.diagnosis, f"来源：就诊 #{r.id} 诊断")
+            nodes.append(cn)
+            edges.append(_edge(n["id"], cn["id"], "encounter_condition"))
+
+    meds = (await db.execute(
+        select(MedicationRecord).where(MedicationRecord.user_id == user.id)
+        .order_by(MedicationRecord.date.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in meds:
+        n = _node("medication", r.id, f"{r.medication_name} ×{r.quantity}",
+                  f"{r.category} · 慢病用药" if r.is_chronic else r.category, r.date)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_medication"))
+
+    covers = (await db.execute(
+        select(InsuranceRecord).where(InsuranceRecord.user_id == user.id)
+        .order_by(InsuranceRecord.year.desc(), InsuranceRecord.month.desc())
+        .limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in covers:
+        n = _node("coverage", r.id, f"{r.year}-{r.month:02d} 缴费",
+                  f"基数 ¥{r.base_amount:.0f} · 个人 ¥{r.personal_amount:.0f}")
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_coverage"))
+
+    auths = (await db.execute(
+        select(DataAuthorization).where(DataAuthorization.user_id == user.id)
+        .order_by(DataAuthorization.authorized_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in auths:
+        n = _node("authorization", r.id, f"{r.data_type} → {r.authorized_agent}",
+                  "生效中" if r.is_active else "已失效", r.authorized_at)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_authorization"))
+
+
+第20页
+数链医疗数据本体引擎 V1.0
+    eegs = (await db.execute(
+        select(EEGRecord).where(EEGRecord.user_id == user.id)
+        .order_by(EEGRecord.recorded_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in eegs:
+        n = _node("eeg_session", r.id, f"脑电 {r.mental_state_label}",
+                  f"{r.duration_seconds}s · 预警 {r.alert_count} 条", r.recorded_at)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_eeg"))
+
+    imagings = (await db.execute(
+        select(ImagingRecord).where(ImagingRecord.user_id == user.id)
+        .order_by(ImagingRecord.recorded_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in imagings:
+        n = _node("imaging_study", r.id, f"{r.study_type} {r.risk_level}",
+                  f"检查 {r.study_id}", r.recorded_at)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_imaging"))
+
+    cancers = (await db.execute(
+        select(CancerPredictionRecord).where(CancerPredictionRecord.user_id == user.id)
+        .order_by(CancerPredictionRecord.recorded_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in cancers:
+        n = _node("cancer_assessment", r.id, f"泛癌评估 {r.mode}",
+                  f"引擎 {r.engine} · 源 {r.source}", r.recorded_at)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_cancer"))
+
+    docs = (await db.execute(
+        select(BodyDocument).where(BodyDocument.user_id == user.id)
+        .order_by(BodyDocument.uploaded_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    doc_ids = set()
+    for r in docs:
+        n = _node("archive_document", r.id, r.filename, r.doc_kind, r.uploaded_at)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_archive_document"))
+        doc_ids.add(r.id)
+
+    records = (await db.execute(
+        select(BodyRecord).where(BodyRecord.user_id == user.id)
+        .order_by(BodyRecord.created_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in records:
+        n = _node("archive_record", r.id, f"[{r.organ}] {r.description[:40]}",
+                  r.source_label + (f" · {r.event_date}" if r.event_date else ""),
+                  r.created_at)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_archive_record"))
+        if r.document_id and r.document_id in doc_ids:
+            edges.append(_edge(f"archive_document:{r.document_id}", n["id"], "document_record"))
+        cn = _node("condition", f"b{r.id}", r.description[:60],
+                   f"来源：档案自述（{r.organ}）")
+
+第21页
+数链医疗数据本体引擎 V1.0
+        nodes.append(cn)
+        edges.append(_edge(n["id"], cn["id"], "archive_record_condition"))
+
+    files = (await db.execute(
+        select(BodyArchiveFile).where(BodyArchiveFile.user_id == user.id)
+        .order_by(BodyArchiveFile.uploaded_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+    for r in files:
+        n = _node("archive_attachment", r.id, r.filename,
+                  f"{r.mime_type} · {r.size_bytes}B", r.uploaded_at)
+        nodes.append(n)
+        edges.append(_edge(pid, n["id"], "patient_archive_attachment"))
+
+    return _wrap(nodes, edges) | {
+        "patient": {"id": pid, "name": user.name, "patient_id": user.id},
+    }
+
+
+async def neighbors(db: AsyncSession, object_key: str, ref: str) -> dict:
+    """任意对象的邻接查询：返回按关系边连接的对象实例。"""
+    if object_key not in CDM_OBJECTS:
+        return {}
+
+    nodes: list[dict] = []
+    edges: list[dict] = []
+
+    async def _link(n: dict, relation_key: str, direction: str):
+        nodes.append(n)
+        if direction == "out":
+            edges.append(_edge(f"{object_key}:{ref}", n["id"], relation_key))
+        else:
+            edges.append(_edge(n["id"], f"{object_key}:{ref}", relation_key))
+
+    # 患者：直接展开跨域图
+    if object_key == "patient":
+        g = await patient_graph(db, ref)
+        return g or {"nodes": [], "edges": [], "counts": {}, "relations_used": []}
+
+    # 就诊：患者 + 诊断
+    if object_key == "encounter" and ref.isdigit():
+        r = await db.get(MedicalRecord, int(ref))
+        if r:
+            u = await db.get(User, r.user_id)
+            if u:
+                await _link(_node("patient", u.id, u.name or f"患者{u.id}"),
+                            "patient_encounter", "in")
+            if r.diagnosis:
+                await _link(_node("condition", f"e{r.id}", r.diagnosis, f"来源：就诊 #{r.id}"),
+                            "encounter_condition", "out")
+        return _wrap(nodes, edges)
+
+
+第22页
+数链医疗数据本体引擎 V1.0
+    # 有患者归属的对象：回指患者
+    owner_model = _OWNER_MODELS.get(object_key)
+    if owner_model is not None and ref.isdigit():
+        row = await db.get(owner_model, int(ref))
+        if row and getattr(row, "user_id", None):
+            u = await db.get(User, row.user_id)
+            if u:
+                await _link(_node("patient", u.id, u.name or f"患者{u.id}"),
+                            _OWNER_RELATION[object_key], "in")
+        return _wrap(nodes, edges)
+
+    # 数据产品：交易 + 支付
+    if object_key == "data_product":
+        txs = (await db.execute(
+            select(DataTransaction).where(DataTransaction.product_id == ref)
+            .order_by(DataTransaction.created_at.desc()).limit(MAX_NODES_PER_TYPE))).scalars().all()
+        for t in txs:
+            await _link(_node("transaction", t.id, f"{t.buyer} ¥{t.amount}",
+                              f"{t.status} · {t.purpose}", t.created_at),
+                        "product_transaction", "out")
+            pays = (await db.execute(
+                select(PaymentOrder).where(PaymentOrder.ref_id == t.id))).scalars().all()
+            for p in pays:
+                await _link(_node("payment_order", p.order_no,
+                                  f"{p.kind} ¥{p.amount_cents / 100:.0f}",
+                                  p.status, p.created_at), "transaction_payment", "out")
+        return _wrap(nodes, edges)
+
+    return _wrap(nodes, edges)
+
+"""本体变更传播引擎（P0-3 · 对标 NHS Foundry Ontology 的变更实时传播）。
+
+NHS 样例：手术室场次取消 → 等待名单条目、床位分配、顾问排班与利用率
+仪表盘实时联动更新。本模块把同一机制做进本平台：一次业务变更沿 CDM
+关系边传播到所有受影响对象，每个受影响对象带动作：
+
+- update      实际变更（引擎直接落库，applied=True）
+- flag_review 标记复核（记录，由人工/下游流程处理）
+- notify      通知留痕
+
+事件本身入存证链（sha256 串联），任何篡改都会导致链条断裂。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import uuid
+from dataclasses import dataclass
+
+第23页
+数链医疗数据本体引擎 V1.0
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import (
+    DataAuthorization,
+    DataProduct,
+    DataTransaction,
+    EEGRecord,
+    FederatedNode,
+    ImagingRecord,
+    MedicalRecord,
+    MedicationRecord,
+    PaymentOrder,
+    PropagationEvent,
+    User,
+)
+
+logger = logging.getLogger(__name__)
+
+ACTIONS = ("update", "flag_review", "notify")
+
+
+@dataclass(frozen=True)
+class PropagationRule:
+    event_type: str
+    source_object: str
+    label: str
+    description: str
+
+
+PROPAGATION_RULES: list[PropagationRule] = [
+    PropagationRule("encounter.cancelled", "encounter", "就诊取消",
+                    "取消就诊 → 派生诊断复核 + 同日用药/检查复核 + 相关授权重确认"),
+    PropagationRule("patient.transferred", "patient", "患者转院",
+                    "转院 → 归属医院更新 + 全部授权复核 + 目标医院节点提示"),
+    PropagationRule("authorization.revoked", "authorization", "授权撤销",
+                    "撤销授权 → 同数据域其他授权连带复核 + 患者可见性通知"),
+    PropagationRule("product.delisted", "data_product", "产品下架",
+                    "下架产品 → 状态更新 + 已成交交易复核 + 关联支付通知"),
+]
+
+
+def rules_catalog() -> list[dict]:
+    return [{"event_type": r.event_type, "source_object": r.source_object,
+             "label": r.label, "description": r.description}
+            for r in PROPAGATION_RULES]
+
+
+
+第24页
+数链医疗数据本体引擎 V1.0
+def _affected(object_key: str, ref, action: str, note: str, applied: bool = False) -> dict:
+    return {"object": object_key, "ref": str(ref), "action": action,
+            "note": note, "applied": applied}
+
+
+async def _resolve_encounter_cancelled(db: AsyncSession, encounter_id: int) -> list[dict]:
+    enc = await db.get(MedicalRecord, encounter_id)
+    if enc is None:
+        return []
+    out: list[dict] = [_affected("condition", f"e{enc.id}", "flag_review",
+                                 f"派生自就诊 #{enc.id} 的诊断「{enc.diagnosis}」需复核")]
+    # 同日同患者的用药/检查复核
+    day = enc.date.date()
+    meds = (await db.execute(
+        select(MedicationRecord).where(
+            MedicationRecord.user_id == enc.user_id))).scalars().all()
+    for m in meds:
+        if m.date.date() == day:
+            out.append(_affected("medication", m.id, "flag_review",
+                                 f"与取消就诊同日（{day}）的用药「{m.medication_name}」需复核"))
+    for model, key in ((EEGRecord, "eeg_session"), (ImagingRecord, "imaging_study")):
+        rows = (await db.execute(select(model).where(model.user_id == enc.user_id))).scalars().all()
+        for r in rows:
+            if r.recorded_at.date() == day:
+                out.append(_affected(key, r.id, "flag_review",
+                                     f"与取消就诊同日（{day}）的检查需复核"))
+    # 相关授权重确认（数据域含"就诊/就医"字样）
+    auths = (await db.execute(
+        select(DataAuthorization).where(
+            DataAuthorization.user_id == enc.user_id,
+            DataAuthorization.is_active.is_(True)))).scalars().all()
+    for a in auths:
+        if "就诊" in a.data_type or "就医" in a.data_type:
+            out.append(_affected("authorization", a.id, "notify",
+                                 f"授权「{a.data_type}」依赖的就诊已取消，建议重确认"))
+    return out
+
+
+async def _resolve_patient_transferred(db: AsyncSession, patient_id: int,
+                                       payload: dict, apply: bool) -> list[dict]:
+    user = await db.get(User, patient_id)
+    if user is None:
+        return []
+    to_hospital = payload.get("to_hospital_id")
+    out: list[dict] = []
+    if to_hospital is not None:
+        if apply:
+            user.hospital_id = int(to_hospital)
+        out.append(_affected("patient", user.id, "update",
+                             f"归属医院更新为医院 #{to_hospital}", applied=apply))
+
+第25页
+数链医疗数据本体引擎 V1.0
+    auths = (await db.execute(
+        select(DataAuthorization).where(
+            DataAuthorization.user_id == user.id,
+            DataAuthorization.is_active.is_(True)))).scalars().all()
+    for a in auths:
+        out.append(_affected("authorization", a.id, "flag_review",
+                             f"跨院后授权「{a.data_type}」需重新确认"))
+    if to_hospital is not None:
+        nodes = (await db.execute(
+            select(FederatedNode).where(
+                FederatedNode.hospital_id == int(to_hospital)))).scalars().all()
+        for n in nodes:
+            out.append(_affected("federated_node", n.id, "notify",
+                                 f"患者转入医院「{n.name}」，节点成员资格提示"))
+    return out
+
+
+async def _resolve_authorization_revoked(db: AsyncSession, auth_id: int) -> list[dict]:
+    auth = await db.get(DataAuthorization, auth_id)
+    if auth is None:
+        return []
+    out: list[dict] = [_affected("patient", auth.user_id, "notify",
+                                 f"数据域「{auth.data_type}」授权已撤销，患者图谱可见性变化")]
+    others = (await db.execute(
+        select(DataAuthorization).where(
+            DataAuthorization.user_id == auth.user_id,
+            DataAuthorization.data_type == auth.data_type,
+            DataAuthorization.is_active.is_(True),
+            DataAuthorization.id != auth.id))).scalars().all()
+    for o in others:
+        out.append(_affected("authorization", o.id, "flag_review",
+                             f"同数据域「{auth.data_type}」的其他授权需连带复核"))
+    return out
+
+
+async def _resolve_product_delisted(db: AsyncSession, product_id: str,
+                                    apply: bool) -> list[dict]:
+    product = await db.get(DataProduct, product_id)
+    if product is None:
+        return []
+    if apply:
+        product.status = "已下架"
+    out: list[dict] = [_affected("data_product", product.id, "update",
+                                 f"产品「{product.name}」状态更新为已下架", applied=apply)]
+    txs = (await db.execute(
+        select(DataTransaction).where(
+            DataTransaction.product_id == product.id,
+            DataTransaction.status == "已成交"))).scalars().all()
+    for t in txs:
+        out.append(_affected("transaction", t.id, "flag_review",
+
+第26页
+数链医疗数据本体引擎 V1.0
+                             f"已成交交易（买方 {t.buyer}）因产品下架需复核"))
+        pays = (await db.execute(
+            select(PaymentOrder).where(PaymentOrder.ref_id == t.id))).scalars().all()
+        for p in pays:
+            out.append(_affected("payment_order", p.order_no, "notify",
+                                 f"交易 {t.id} 的支付订单需通知买方"))
+    return out
+
+
+_RESOLVERS = {
+    "encounter.cancelled": lambda db, ref, payload, apply: _resolve_encounter_cancelled(db, int(ref)),
+    "patient.transferred": lambda db, ref, payload, apply:
+        _resolve_patient_transferred(db, int(ref), payload, apply),
+    "authorization.revoked": lambda db, ref, payload, apply: _resolve_authorization_revoked(db, int(ref)),
+    "product.delisted": lambda db, ref, payload, apply:
+        _resolve_product_delisted(db, str(ref), apply),
+}
+
+
+async def resolve(db: AsyncSession, event_type: str, source_ref: str,
+                  payload: dict | None = None) -> list[dict]:
+    """解析事件 → 受影响对象清单（纯 dry-run：不落库、不应用任何变更）。"""
+    return await _run_resolver(db, event_type, source_ref, payload, apply=False)
+
+
+async def _run_resolver(db: AsyncSession, event_type: str, source_ref: str,
+                        payload: dict | None, apply: bool) -> list[dict]:
+    resolver = _RESOLVERS.get(event_type)
+    if resolver is None:
+        return []
+    try:
+        return await resolver(db, source_ref, payload or {}, apply)
+    except (ValueError, TypeError):
+        return []
+
+
+async def execute_event(db: AsyncSession, event_type: str, source_ref: str,
+                        payload: dict | None = None) -> dict | None:
+    """执行传播：解析（dry-run 先行）→ 应用 update 动作 → 事件入存证链落库。
+
+    事件类型未知或源对象不存在（空闭包）返回 None，不产生事件。
+    """
+    affected = await _run_resolver(db, event_type, source_ref, payload, apply=False)
+    if not affected:
+        return None
+    affected = await _run_resolver(db, event_type, source_ref, payload, apply=True)
+
+    event = PropagationEvent(
+        id=str(uuid.uuid4()), event_type=event_type,
+        source_object=f"{event_type.split('.')[0]}:{source_ref}",
+
+第27页
+数链医疗数据本体引擎 V1.0
+        payload=json.dumps(payload or {}, ensure_ascii=False),
+        affected=json.dumps(affected, ensure_ascii=False, default=str),
+        affected_count=len(affected), status="executed",
+    )
+    # 存证链：sha256(prev_hash + 本事件摘要)
+    last = (await db.execute(
+        select(PropagationEvent)
+        .where(PropagationEvent.event_hash.isnot(None))
+        .order_by(PropagationEvent.created_at.desc())
+        .limit(1))).scalar_one_or_none()
+    event.prev_hash = last.event_hash if last else "0" * 64
+    digest = json.dumps({
+        "id": event.id, "event_type": event.event_type,
+        "source_object": event.source_object, "payload": event.payload,
+        "affected": event.affected, "affected_count": event.affected_count,
+        "created_at": event.created_at.isoformat() if event.created_at else
+        datetime.now(UTC).isoformat(),
+    }, ensure_ascii=False, sort_keys=True)
+    event.event_hash = hashlib.sha256(
+        (event.prev_hash + hashlib.sha256(digest.encode()).hexdigest()).encode()
+    ).hexdigest()
+
+    db.add(event)
+    await db.commit()
+    return _event_dict(event)
+
+
+def _event_dict(e: PropagationEvent) -> dict:
+    return {
+        "id": e.id, "event_type": e.event_type, "source_object": e.source_object,
+        "payload": json.loads(e.payload or "{}"),
+        "affected": json.loads(e.affected or "[]"),
+        "affected_count": e.affected_count, "status": e.status,
+        "prev_hash": e.prev_hash, "event_hash": e.event_hash,
+        "created_at": e.created_at.isoformat() if e.created_at else None,
+    }
+
+
+def event_to_dict(e: PropagationEvent) -> dict:
+    return _event_dict(e)
+
+
+def verify_chain(events: list[PropagationEvent]) -> bool:
+    """存证链连续性校验（测试与审计用）。"""
+    prev = "0" * 64
+    for e in sorted(events, key=lambda x: x.created_at):
+        if e.prev_hash != prev:
+            return False
+        if not e.event_hash:
+            return False
+
+第28页
+数链医疗数据本体引擎 V1.0
+        prev = e.event_hash
+    return True
+
+"""Ask-数链（P0-4 · 对标 NHS Ask FDP：LLM 经本体问答）。
+
+与旧版 NL2SQL 的区别：查询目标从「物理表」升级为「本体对象路径」。
+问题先匹配本体语义查询目录（确定性关键词 / LLM 意图选择），再经映射层
+翻译为只读 SQL 或联邦元数据计算；回答附带 ontology_trace——
+查询 traversed 了哪些 CDM 对象与关系边，可解释、可审计。
+
+安全边界：SQL 全部预置并经 data_lake.engine.validate_sql 校验
+（表白名单 + 强制 LIMIT + 只读）；LLM 只做意图选择，不生成 SQL。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from app.services.data_lake import engine as dl_engine
+from app.services.ontology.relations import relations_from
+from app.services.ontology.schema import CDM_OBJECTS
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class OntologyQuery:
+    key: str
+    label: str
+    keywords: tuple[str, ...]
+    objects: tuple[str, ...]          # traversed 的 CDM 对象
+    relations: tuple[str, ...]        # traversed 的关系边
+    explain: str                      # 语义路径说明（可解释面板）
+    backend: str = "sql"              # sql | federation
+    sql: str = ""
+    federation_fn: Callable[[], dict[str, Any]] | None = None
+    summary_template: str = ""
+    # 权限硬化（T1）：患者级查询在非提权角色下强制自 scope（仅本人数据）
+    user_scoped: bool = False
+    self_sql: str = ""
+
+
+def _fed_overview() -> dict:
+    from app.services.federated import get_overview
+    return get_overview()
+
+
+第29页
+数链医疗数据本体引擎 V1.0
+
+def _source_schema_report() -> dict:
+    """三家医院源 schema 方言 → CDM 映射对照（Ask-数链的招牌问题）。"""
+    from app.services.federated import get_overview
+    from app.services.federated.mappers import HOSPITAL_MAPPERS
+    overview = get_overview()
+    rows = []
+    for h in overview["hospitals"]:
+        mapper = HOSPITAL_MAPPERS[h["site"]]
+        conversions = {
+            "B_县人民医院": "血压 kPa×7.501；HbA1c IFCC→NGSP：% = 0.09148×IFCC+2.152；肌酐 μmol/L÷88.4；血红蛋白 g/L÷10",
+            "A_三甲医院": "血红蛋白 g/L÷10；性别 M/F、随访 Y/N 重编码",
+            "C_社区卫生中心": "FS×(1/0.55)→EF；性别 1/2 重编码",
+        }[h["site"]]
+        rows.append({
+            "site": h["site"],
+            "dialect": h["source_dialect"],
+            "source_columns": len(h["source_columns"]),
+            "units": h["source_units"],
+            "encodings": h["source_encodings"],
+            "mapper": mapper.__class__.__name__,
+            "conversions": conversions,
+        })
+    return {
+        "columns": ["site", "dialect", "source_columns", "conversions"],
+        "rows": [[r["site"], r["dialect"], r["source_columns"], r["conversions"]] for r in rows],
+        "row_count": len(rows),
+        "detail": rows,
+    }
+
+
+def _cohort_inclusion_report() -> dict:
+    """三家医院心衰队列人群与纳入口径差异（联邦统计口径）。"""
+    overview = _fed_overview()
+    rows = []
+    for h in overview["hospitals"]:
+        rows.append([h["site"], h["total"], f"{h['prevalence']:.1%}",
+                     h["mean_age"], f"{h['missing_ef']:.0%}"])
+    return {
+        "columns": ["site", "n", "prevalence", "mean_age", "missing_ef"],
+        "rows": rows,
+        "row_count": len(rows),
+        "note": "纳入口径：三院共享人群真值按院抽取偏置切片；缺失经 CDM 映射层本院中位数填补",
+    }
+
+
+ONTOLOGY_QUERIES: list[OntologyQuery] = [
+    OntologyQuery(
+        key="source_schema_mapping", label="三院源 schema 方言与 CDM 映射",
+        keywords=("纳入标准", "方言", "字段差异", "数据格式", "异构", "映射", "源 schema",
+
+第30页
+数链医疗数据本体引擎 V1.0
+                  "数据格式差异", "标准差异", "字段命名"),
+        objects=("hospital", "encounter", "observation"),
+        relations=("hospital_encounter", "encounter_observation"),
+        explain="hospital →(承接就诊)→ encounter →(包含观测)→ observation；"
+                "三家源 schema 经 mapper 归一为 CDM 统一口径后联邦建模",
+        backend="federation", federation_fn=_source_schema_report,
+        summary_template="三家医院源 schema 互异（列名/单位/编码），经 CDM 映射层归一后联合建模——没有映射层无法联邦。",
+    ),
+    OntologyQuery(
+        key="cohort_inclusion", label="心衰队列人群与纳入口径",
+        keywords=("队列", "心衰", "再入院", "建模人群", "人群差异", "阳性率", "样本"),
+        objects=("encounter", "condition", "observation"),
+        relations=("patient_encounter", "encounter_condition", "encounter_observation"),
+        explain="patient →(就诊)→ encounter →(给出诊断/包含观测)→ condition/observation；"
+                "三院队列按联邦统计口径对比（无个体记录）",
+        backend="federation", federation_fn=_cohort_inclusion_report,
+        summary_template="三院心衰 30 天再入院队列：县医院/社区中心数据质量更弱（缺失更多），联邦后获益最大。",
+    ),
+    OntologyQuery(
+        key="patient_journey", label="患者跨域就医轨迹",
+        keywords=("就诊轨迹", "完整图景", "跨域", "就医轨迹", "患者视图", "健康图景"),
+        objects=("patient", "encounter", "medication", "eeg_session", "imaging_study"),
+        relations=("patient_encounter", "patient_medication", "patient_eeg", "patient_imaging"),
+        explain="patient →(就诊/用药/脑电/影像)→ 四域对象；按患者汇总各域记录数",
+        sql=("SELECT u.name AS patient, COUNT(DISTINCT m.id) AS visits, "
+             "COUNT(DISTINCT med.id) AS meds, COUNT(DISTINCT e.id) AS eeg, "
+             "COUNT(DISTINCT i.id) AS imaging "
+             "FROM users u LEFT JOIN medical_records m ON m.user_id = u.id "
+             "LEFT JOIN medication_records med ON med.user_id = u.id "
+             "LEFT JOIN eeg_records e ON e.user_id = u.id "
+             "LEFT JOIN imaging_records i ON i.user_id = u.id "
+             "GROUP BY u.name ORDER BY visits DESC LIMIT 20"),
+        self_sql=("SELECT u.name AS patient, COUNT(DISTINCT m.id) AS visits, "
+                  "COUNT(DISTINCT med.id) AS meds, COUNT(DISTINCT e.id) AS eeg, "
+                  "COUNT(DISTINCT i.id) AS imaging "
+                  "FROM users u LEFT JOIN medical_records m ON m.user_id = u.id "
+                  "LEFT JOIN medication_records med ON med.user_id = u.id "
+                  "LEFT JOIN eeg_records e ON e.user_id = u.id "
+                  "LEFT JOIN imaging_records i ON i.user_id = u.id "
+                  "WHERE u.id = {uid} GROUP BY u.name LIMIT 20"),
+        user_scoped=True,
+        summary_template="患者跨域视图：就诊/用药/脑电/影像统一到患者主索引（CDM patient 对象）。",
+    ),
+    OntologyQuery(
+        key="condition_sources", label="诊断/健康问题来源构成",
+        keywords=("诊断", "健康问题", "来源", "自述", "档案"),
+        objects=("encounter", "condition", "archive_record"),
+        relations=("encounter_condition", "archive_record_condition"),
+        explain="condition 为派生对象：就诊诊断（encounter_condition）与档案自述"
+                "（archive_record_condition）统一为同一视图",
+
+第31页
+数链医疗数据本体引擎 V1.0
+        sql=("SELECT '就诊诊断' AS source, COUNT(*) AS n FROM medical_records "
+             "UNION ALL SELECT '档案自述', COUNT(*) FROM body_records"),
+        summary_template="CDM condition 对象统一两个来源：就诊诊断与档案自述。",
+    ),
+    OntologyQuery(
+        key="market_flow", label="数据产品交易流转",
+        keywords=("交易", "流转", "市场", "产品", "成交", "分成", "下架"),
+        objects=("data_product", "transaction", "payment_order"),
+        relations=("product_transaction", "transaction_payment"),
+        explain="data_product →(成交)→ transaction →(支付)→ payment_order",
+        sql=("SELECT p.name AS product, p.data_type, t.status, COUNT(t.id) AS n, "
+             "COALESCE(SUM(t.amount), 0) AS amount "
+             "FROM data_products p LEFT JOIN data_transactions t ON t.product_id = p.id "
+             "GROUP BY p.name, p.data_type, t.status ORDER BY amount DESC"),
+        summary_template="数据要素流转：产品 → 交易（70/20/10 分成）→ 支付，全链存证。",
+    ),
+    OntologyQuery(
+        key="auth_coverage", label="数据授权覆盖",
+        keywords=("授权", "同意", "数据授权", "隐私授权"),
+        objects=("patient", "authorization"),
+        relations=("patient_authorization",),
+        explain="patient →(授权)→ authorization；按数据域与被授权方汇总",
+        sql=("SELECT data_type, authorized_agent, COUNT(*) AS n, "
+             "SUM(CASE WHEN is_active THEN 1 ELSE 0 END) AS active "
+             "FROM data_authorizations GROUP BY data_type, authorized_agent "
+             "ORDER BY n DESC"),
+        summary_template="授权按 CDM authorization 对象统计：数据域 × 被授权方。",
+    ),
+    OntologyQuery(
+        key="federation_history", label="联邦任务历史",
+        keywords=("联邦任务", "建模任务", "训练历史", "联邦", "auc"),
+        objects=("federation_job", "federated_node", "hospital"),
+        relations=("hospital_job", "node_job", "hospital_node"),
+        explain="hospital →(发起任务)→ federation_job；federated_node →(参与任务)→ federation_job",
+        sql=("SELECT task, status, COUNT(*) AS n FROM federation_jobs "
+             "GROUP BY task, status"),
+        summary_template="联邦任务按 CDM federation_job 对象统计（含平均最终 AUC）。",
+    ),
+]
+
+
+def match_ontology_query(message: str) -> tuple[OntologyQuery | None, int]:
+    """按关键词命中数为问题匹配本体语义查询（确定性）。"""
+    best, best_score = None, 0
+    for q in ONTOLOGY_QUERIES:
+        score = sum(1 for kw in q.keywords if kw in message)
+        if score > best_score:
+            best, best_score = q, score
+    return best, best_score
+
+
+第32页
+数链医疗数据本体引擎 V1.0
+
+# ---------------------------------------------------------------------------
+# 混合检索（T2）：目录向量召回——语义匹配补充关键词命中
+# ---------------------------------------------------------------------------
+
+SEMANTIC_THRESHOLD = 0.6  # 默认本地 ONNX 嵌入对中文区分度不足（实测正确/误配分数
+                          # 混叠在 0.35-0.48，见 data/ask_eval_set.json 评估）；
+                          # 配置向量 API（LLM_EMBEDDING_* 环境变量）后可下调启用
+
+_SEMANTIC_INDEX: dict | None = None
+_SEMANTIC_LOCK = threading.Lock()
+
+
+def _semantic_texts() -> list[str]:
+    return [f"{q.label}。{q.explain}。关键词：{'/'.join(q.keywords)}"
+            for q in ONTOLOGY_QUERIES]
+
+
+def _default_embed_fn(texts: list[str]) -> list[list[float]]:
+    from app.services.knowledge_base import KnowledgeBase
+    return KnowledgeBase().embed_texts(texts)
+
+
+def _build_semantic_index(embed_fn) -> dict:
+    texts = _semantic_texts()
+    vectors = embed_fn(texts)
+    return {"keys": [q.key for q in ONTOLOGY_QUERIES],
+            "vectors": [[float(x) for x in v] for v in vectors]}
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na = sum(x * x for x in a) ** 0.5
+    nb = sum(y * y for y in b) ** 0.5
+    if na == 0 or nb == 0:
+        return 0.0
+    return dot / (na * nb)
+
+
+def match_ontology_query_semantic(message: str, embed_fn=None) -> tuple[OntologyQuery | None, float]:
+    """目录向量召回：问题嵌入 → 与本体目录逐项余弦相似度 → 最优项。
+
+    embed_fn 可注入（测试确定性）；默认复用知识库嵌入（API 优先/本地 ONNX 回退）。
+    嵌入失败返回 (None, 0.0)——语义层是增强，不阻塞关键词/LLM/兜底路径。
+    """
+    global _SEMANTIC_INDEX
+    if embed_fn is None:
+        embed_fn = _default_embed_fn
+    try:
+        with _SEMANTIC_LOCK:
+
+第33页
+数链医疗数据本体引擎 V1.0
+            if _SEMANTIC_INDEX is None:
+                _SEMANTIC_INDEX = _build_semantic_index(embed_fn)
+            q_vec = embed_fn([message])[0]
+    except Exception as e:  # noqa: BLE001
+        logger.warning("目录向量召回嵌入失败: %s，跳过语义层", e)
+        return None, 0.0
+
+    best_key, best_score = None, 0.0
+    for key, vec in zip(_SEMANTIC_INDEX["keys"], _SEMANTIC_INDEX["vectors"]):
+        score = _cosine(q_vec, vec)
+        if score > best_score:
+            best_key, best_score = key, score
+    if best_score < SEMANTIC_THRESHOLD:
+        return None, best_score
+    q = next((x for x in ONTOLOGY_QUERIES if x.key == best_key), None)
+    return q, best_score
+
+
+def build_intent_prompt(message: str) -> str:
+    """构造 LLM 意图选择提示词：给定本体查询目录，只允许选择 query_id。"""
+    catalog = "\n".join(
+        f"- {q.key}: {q.label}（关键词：{'/'.join(q.keywords[:6])}）"
+        for q in ONTOLOGY_QUERIES)
+    return (
+        "你是医疗数据平台的意图路由器。根据用户问题，从以下本体语义查询目录中选择"
+        "最匹配的一项，只返回 JSON：{\"query_id\": \"...\"}。没有匹配项时返回"
+        " {\"query_id\": null}。\n\n"
+        f"目录：\n{catalog}\n\n用户问题：{message}"
+    )
+
+
+def extract_query_id(response: str) -> str | None:
+    """从 LLM 回复中提取 query_id（容错解析）。"""
+    try:
+        start = response.find("{")
+        end = response.rfind("}")
+        if start == -1 or end == -1:
+            return None
+        data = json.loads(response[start:end + 1])
+        qid = data.get("query_id")
+        if qid and any(q.key == qid for q in ONTOLOGY_QUERIES):
+            return qid
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+async def _run_sql_query(session, q: OntologyQuery, elevated: bool = False,
+                         user_id: str | None = None) -> dict[str, Any]:
+    sql = q.sql
+
+第34页
+数链医疗数据本体引擎 V1.0
+    self_scoped = False
+    # 权限硬化（T1）：患者级查询，非提权角色强制自 scope（仅本人数据）
+    if q.user_scoped and not elevated and user_id:
+        uid = _normalize_uid(user_id)
+        if uid is not None:
+            sql = q.self_sql.replace("{uid}", str(uid))
+            self_scoped = True
+    ok, safe_sql, reason = dl_engine.validate_sql(sql)
+    if not ok:
+        return {"error": f"预置 SQL 校验失败：{reason}"}
+    table = await dl_engine.execute_query(session, safe_sql)
+    return {"table": table, "self_scoped": self_scoped}
+
+
+def _normalize_uid(user_id: str) -> int | None:
+    """患者引用解析：支持数字 id（"1"）与演示格式（"user_001"）；其余返回 None。"""
+    t = str(user_id).strip()
+    if t.isdigit():
+        return int(t)
+    if t.startswith("user_") and t[5:].isdigit():
+        return int(t[5:])
+    return None
+
+
+def _run_federation_query(q: OntologyQuery) -> dict[str, Any]:
+    report = q.federation_fn() if q.federation_fn else {}
+    return {"table": {k: report[k] for k in ("columns", "rows", "row_count") if k in report},
+            "note": report.get("note", ""), "detail": report.get("detail")}
+
+
+def _trace(q: OntologyQuery | None, mode: str) -> dict:
+    if q is None:
+        return {"matched": None, "mode": mode, "objects": [], "relations": [], "backend": None,
+                "explain": ""}
+    return {
+        "matched": q.key, "label": q.label, "mode": mode,
+        "objects": list(q.objects),
+        "object_labels": [CDM_OBJECTS[o].label for o in q.objects if o in CDM_OBJECTS],
+        "relations": list(q.relations),
+        "backend": q.backend, "explain": q.explain,
+        "relations_out_detail": [
+            {"key": r.key, "label": r.label, "target": r.target}
+            for obj in q.objects for r in relations_from(obj)
+            if r.key in q.relations
+        ],
+    }
+
+
+async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
+                    fallback=None, elevated: bool = False) -> dict[str, Any]:
+
+第35页
+数链医疗数据本体引擎 V1.0
+    """Ask-数链入口：本体语义查询（关键词/LLM 意图）→ 执行 → 带 trace 的回答。
+
+    未命中本体查询时回退 fallback（物理表级 NL2SQL，由调用方注入避免递归）。
+    elevated=False（生产模式普通用户）时患者级查询强制自 scope（仅本人数据）。
+    """
+    message = (message or "").strip()
+    q, mode = None, "fallback"
+
+    # 1. 确定性关键词匹配
+    q, score = match_ontology_query(message)
+    if q is not None and score > 0:
+        mode = "keyword"
+    # 2. 目录向量召回（混合检索：语义匹配补充关键词未命中的表达变体）
+    if q is None:
+        try:
+            sq, sem_score = match_ontology_query_semantic(message)
+            if sq is not None:
+                q, mode = sq, "semantic"
+        except Exception as e:  # noqa: BLE001
+            logger.warning("语义召回层异常: %s，跳过", e)
+    # 3. LLM 意图选择（在本体查询目录上推理，不生成 SQL）
+    if q is None and llm is not None:
+        try:
+            response = await llm.chat(
+                messages=[{"role": "user", "content": build_intent_prompt(message)}],
+                temperature=0.0,
+            )
+            qid = extract_query_id(response or "")
+            if qid:
+                q = next(x for x in ONTOLOGY_QUERIES if x.key == qid)
+                mode = "llm"
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Ask-数链 LLM 意图选择失败: %s，降级关键词", e)
+
+    # 3. 兜底：交回旧版 NL2SQL 流程（物理表级）
+    if q is None:
+        if fallback is not None:
+            result = await fallback(session, message, llm=llm, user_id=user_id)
+        else:
+            result = await dl_engine.smart_query(session, message, llm=llm, user_id=user_id)
+        result["ontology_trace"] = _trace(None, "fallback_to_nl2sql")
+        return result
+
+    # 执行
+    try:
+        if q.backend == "sql":
+            out = await _run_sql_query(session, q, elevated=elevated, user_id=user_id)
+        else:
+            out = _run_federation_query(q)
+    except Exception as e:  # noqa: BLE001
+
+第36页
+数链医疗数据本体引擎 V1.0
+        logger.error("Ask-数链查询执行失败: %s | query=%s", e, q.key)
+        out = {"error": str(e)}
+
+    if "error" in out:
+        return {
+            "answer_summary": f"本体查询执行失败（{out['error']}）。",
+            "query": {"natural_language": message, "sql": q.sql or None, "row_count": 0,
+                      "time_range": "", "filters": [], "source": f"ontology:{q.key}"},
+            "result_table": {"columns": [], "rows": []},
+            "data_source": {"layer": q.backend, "datasets": list(q.objects)},
+            "quality_notes": [],
+            "ontology_trace": _trace(q, mode),
+        }
+
+    table = out["table"]
+    summary = q.summary_template
+    if table.get("row_count"):
+        summary += f" 共 {table['row_count']} 条结果。"
+    if out.get("self_scoped"):
+        summary += "（权限自 scope：仅本人数据）"
+    return {
+        "answer_summary": summary,
+        "query": {"natural_language": message, "sql": q.sql or None,
+                  "row_count": table.get("row_count", 0),
+                  "time_range": "", "filters": [],
+                  "source": f"ontology:{q.key}"},
+        "result_table": {"columns": table.get("columns", []),
+                         "rows": table.get("rows", []),
+                         "row_count": table.get("row_count", 0)},
+        "data_source": {"layer": q.backend, "datasets": list(q.objects)},
+        "quality_notes": [out["note"]] if out.get("note") else [],
+        "ontology_trace": _trace(q, mode) | {"self_scoped": bool(out.get("self_scoped"))},
+        "ontology_detail": out.get("detail"),
+    }
+

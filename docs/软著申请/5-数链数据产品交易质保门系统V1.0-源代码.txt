@@ -1,0 +1,499 @@
+数链数据产品交易质保门系统 V1.0
+
+第1页
+数链数据产品交易质保门系统 V1.0
+"""浙江电信·医疗数链平台 · Solution Exchange 路由（P1-1/P1-2/P1-3）
+
+应用上架（manifest + 自动质量门四规则）→ 质保证书（入存证链）→ 自动上架市场；
+一线自建通道走同一质保门（治理而非禁止）；跨院采用/调用/评分统计
+（按 NHS「按临床有用性竞争的市场」口径）。
+"""
+
+import json
+import logging
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.deps import SessionDep, require_roles
+from app.models import ExchangeAdoption, ExchangeApplication
+from app.services import exchange_qa
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/exchange", tags=["Solution Exchange"])
+
+
+class ApplyRequest(BaseModel):
+    app_name: str = Field(min_length=2, max_length=120)
+    provider: str = Field(min_length=2, max_length=60)
+    version: str = Field(default="1.0", max_length=20)
+    self_built: bool = False
+    manifest: dict = Field(default_factory=dict)
+
+
+class ReviewRequest(BaseModel):
+    action: str = Field(pattern="^(certify|delist)$")
+    note: str = Field(default="", max_length=500)
+
+
+class AdoptRequest(BaseModel):
+    hospital: str = Field(min_length=2, max_length=60)
+
+
+class RateRequest(BaseModel):
+    hospital: str = Field(min_length=2, max_length=60)
+    score: int = Field(ge=1, le=5)
+
+
+@router.post("/apply")
+async def apply(req: ApplyRequest, db: AsyncSession = Depends(get_db),
+                _session: str = SessionDep):
+
+第2页
+数链数据产品交易质保门系统 V1.0
+    """提交上架申请：自动质量门四规则 → 全过签发质保证书并自动上架市场。"""
+    app_row = await exchange_qa.submit_application(
+        db, app_name=req.app_name, provider=req.provider, manifest=req.manifest,
+        version=req.version, self_built=req.self_built)
+    return exchange_qa.application_to_dict(app_row)
+
+
+@router.get("/applications")
+async def list_applications(status: str | None = None,
+                            db: AsyncSession = Depends(get_db),
+                            _session: str = SessionDep):
+    """应用申请列表（可按状态过滤：certified/rejected/pending/delisted）。"""
+    stmt = select(ExchangeApplication).order_by(ExchangeApplication.created_at.desc())
+    if status:
+        stmt = stmt.where(ExchangeApplication.status == status)
+    rows = (await db.execute(stmt.limit(50))).scalars().all()
+    return [exchange_qa.application_to_dict(r) for r in rows]
+
+
+@router.get("/applications/{app_id}")
+async def get_application(app_id: str, db: AsyncSession = Depends(get_db),
+                          _session: str = SessionDep):
+    row = await db.get(ExchangeApplication, app_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"应用申请 {app_id} 不存在")
+    return exchange_qa.application_to_dict(row)
+
+
+@router.post("/applications/{app_id}/review")
+async def review(app_id: str, req: ReviewRequest, db: AsyncSession = Depends(get_db),
+                 actor: dict = Depends(require_roles("operator", "regulator"))):
+    """人工治理：运营/监管角色可上架（certify）或下架（delist），意见留痕。"""
+    row = await db.get(ExchangeApplication, app_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"应用申请 {app_id} 不存在")
+    if req.action == "delist":
+        row.status = "delisted"
+        row.reviewer_note = req.note or "运营下架"
+    else:  # certify
+        qa = exchange_qa.run_qa(row.manifest_json)
+        if not all(r["passed"] for r in qa):
+            raise HTTPException(status_code=422, detail="质量门未全部通过，不能签发质保证书")
+        row.status = "certified"
+        row.certificate_hash = exchange_qa.certificate_hash_for(row)
+        row.reviewer_note = req.note or "人工复核签发"
+    row.reviewed_at = datetime.now(UTC)
+    await exchange_qa._append_chain(db, row)
+    await db.commit()
+    return exchange_qa.application_to_dict(row)
+
+
+第3页
+数链数据产品交易质保门系统 V1.0
+
+@router.get("/applications/{app_id}/stats")
+async def app_stats(app_id: str, db: AsyncSession = Depends(get_db),
+                    _session: str = SessionDep):
+    """跨院采用统计（P1-3）：采用医院/调用次数/平均评分——按临床有用性竞争。"""
+    row = await db.get(ExchangeApplication, app_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"应用申请 {app_id} 不存在")
+    return await exchange_qa.adoption_stats(db, app_id)
+
+
+@router.post("/applications/{app_id}/adopt")
+async def adopt(app_id: str, req: AdoptRequest, db: AsyncSession = Depends(get_db),
+                _session: str = SessionDep):
+    """记录医院采用（跨院分发）。"""
+    await _require_app(db, app_id)
+    db.add(ExchangeAdoption(app_id=app_id, hospital=req.hospital, event="adopt"))
+    await db.commit()
+    return {"ok": True, "app_id": app_id, "hospital": req.hospital, "event": "adopt"}
+
+
+@router.post("/applications/{app_id}/call")
+async def record_call(app_id: str, req: AdoptRequest, db: AsyncSession = Depends(get_db),
+                      _session: str = SessionDep):
+    """记录一次调用（按临床有用性统计）。"""
+    await _require_app(db, app_id)
+    db.add(ExchangeAdoption(app_id=app_id, hospital=req.hospital, event="call"))
+    await db.commit()
+    return {"ok": True, "app_id": app_id, "event": "call"}
+
+
+@router.post("/applications/{app_id}/rate")
+async def rate(app_id: str, req: RateRequest, db: AsyncSession = Depends(get_db),
+               _session: str = SessionDep):
+    """临床有用性评分（1-5）。"""
+    await _require_app(db, app_id)
+    db.add(ExchangeAdoption(app_id=app_id, hospital=req.hospital,
+                            event="rate", score=req.score))
+    await db.commit()
+    return {"ok": True, "app_id": app_id, "score": req.score}
+
+
+async def _require_app(db: AsyncSession, app_id: str) -> None:
+    row = await db.get(ExchangeApplication, app_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"应用申请 {app_id} 不存在")
+
+"""Solution Exchange 应用质量门（P1-1 · 对标 NHS 应用打包+质保跨院分发）。
+
+NHS 口径：应用须打包并做质量保证才可跨医院分发，形成按临床有用性竞争的市场；
+
+第4页
+数链数据产品交易质保门系统 V1.0
+对一线自建「治理的动作是立标准、设质量门，而非禁止」（Tom Bartlett）。
+
+四条自动质量门规则：
+1. phi_zero_residual  PHI 零残留：manifest 文本字段经治理引擎扫描无敏感实体
+2. eval_score         评估分数达标：manifest.eval_evidence.value ≥ 阈值（默认 0.70）
+3. data_classification 数据分级合规：声明的数据域必须是 CDM 对象；触及 4 级
+   （敏感健康医疗数据）域时必须声明隐私技术与同意依据
+4. security_scan      安全扫描：已扫描且无高危项
+
+全部通过 → 签发质保证书（sha256 哈希）并入存证链，自动上架「应用」类数据产品。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.data_classification import get_field_level
+from app.models import DataProduct, ExchangeAdoption, ExchangeApplication
+from app.services.governance import deidentify
+from app.services.ontology.schema import CDM_OBJECTS
+
+logger = logging.getLogger(__name__)
+
+QA_RULES = ("phi_zero_residual", "eval_score", "data_classification", "security_scan")
+
+# 评估分数默认阈值（manifest.eval_evidence.threshold 可覆盖，下限 0.60）
+DEFAULT_EVAL_THRESHOLD = 0.70
+MIN_EVAL_THRESHOLD = 0.60
+
+# 4 级（敏感健康医疗数据）CDM 对象：触及即要求隐私技术+同意依据
+LEVEL4_OBJECTS = {
+    "encounter", "condition", "medication", "eeg_session", "imaging_study",
+    "cancer_assessment", "archive_document", "archive_record", "archive_attachment",
+}
+
+MANIFEST_TEXT_FIELDS = ("capability", "description", "eval_notes", "security_notes")
+
+
+def _manifest_text(manifest: dict) -> str:
+    return " ".join(str(manifest.get(f) or "") for f in MANIFEST_TEXT_FIELDS)
+
+
+def _rule_phi(manifest: dict) -> dict:
+
+第5页
+数链数据产品交易质保门系统 V1.0
+    text = _manifest_text(manifest)
+    if not text.strip():
+        return {"rule": "phi_zero_residual", "passed": True,
+                "detail": "manifest 无自由文本字段，PHI 零残留成立"}
+    result = deidentify(text)
+    passed = len(result.entities) == 0
+    return {"rule": "phi_zero_residual", "passed": passed,
+            "detail": (f"扫描到 {len(result.entities)} 个 PHI 实体："
+                       f"{[e['masked'] for e in result.entities][:5]}")
+            if not passed else "自由文本 PHI 扫描零残留"}
+
+
+def _rule_eval(manifest: dict) -> dict:
+    evidence = manifest.get("eval_evidence") or {}
+    try:
+        value = float(evidence.get("value"))
+    except (TypeError, ValueError):
+        return {"rule": "eval_score", "passed": False,
+                "detail": "缺评估证据 eval_evidence.value（数值）"}
+    try:
+        threshold = float(evidence.get("threshold", DEFAULT_EVAL_THRESHOLD))
+    except (TypeError, ValueError):
+        threshold = DEFAULT_EVAL_THRESHOLD
+    threshold = max(threshold, MIN_EVAL_THRESHOLD)
+    metric = str(evidence.get("metric", "accuracy"))
+    passed = value >= threshold
+    return {"rule": "eval_score", "passed": passed,
+            "detail": f"{metric}={value:.4f}，阈值 {threshold:.2f}——"
+                      f"{'达标' if passed else '未达标'}"}
+
+
+def _object_max_level(object_key: str) -> int | None:
+    obj = CDM_OBJECTS.get(object_key)
+    if obj is None:
+        return None
+    levels = [get_field_level(t, f) for t in obj.primary_tables
+              for f in _table_fields(t)]
+    levels = [x for x in levels if x]
+    return max(levels) if levels else None
+
+
+def _table_fields(table: str) -> list[str]:
+    from app.data_classification import registry
+    return list(registry().get(table, {}))
+
+
+def _rule_classification(manifest: dict) -> dict:
+    domains = manifest.get("data_domains") or []
+    if not domains:
+        return {"rule": "data_classification", "passed": False,
+
+第6页
+数链数据产品交易质保门系统 V1.0
+                "detail": "未声明数据域 data_domains（应用触碰的 CDM 对象清单）"}
+    unknown = [d for d in domains if d not in CDM_OBJECTS]
+    if unknown:
+        return {"rule": "data_classification", "passed": False,
+                "detail": f"未知数据域（非 CDM 对象）：{unknown}"}
+    level4 = [d for d in domains if d in LEVEL4_OBJECTS]
+    if level4:
+        has_privacy = bool(str(manifest.get("privacy_tech") or "").strip())
+        has_consent = bool(str(manifest.get("consent_basis") or "").strip())
+        if not (has_privacy and has_consent):
+            return {"rule": "data_classification", "passed": False,
+                    "detail": (f"触及 4 级敏感健康数据域 {level4}，"
+                               "须声明 privacy_tech 与 consent_basis")}
+        return {"rule": "data_classification", "passed": True,
+                "detail": f"数据域 {domains} 分级合规（4 级域已声明隐私技术与同意依据）"}
+    return {"rule": "data_classification", "passed": True,
+            "detail": f"数据域 {domains} 分级合规"}
+
+
+def _rule_security(manifest: dict) -> dict:
+    scan = manifest.get("security_scan") or {}
+    if not scan.get("scanned"):
+        return {"rule": "security_scan", "passed": False,
+                "detail": "未声明安全扫描（security_scan.scanned）"}
+    try:
+        high = int(scan.get("high_severity", -1))
+    except (TypeError, ValueError):
+        high = -1
+    if high < 0:
+        return {"rule": "security_scan", "passed": False,
+                "detail": "安全扫描缺 high_severity 计数"}
+    if high > 0:
+        return {"rule": "security_scan", "passed": False,
+                "detail": f"存在 {high} 个高危项，须修复后重新提交"}
+    return {"rule": "security_scan", "passed": True,
+            "detail": f"安全扫描通过（扫描器 {scan.get('scanner', '未注明')}，高危 0）"}
+
+
+def run_qa(manifest: dict) -> list[dict]:
+    """执行四规则质量门，返回逐规则结论。"""
+    return [_rule_phi(manifest), _rule_eval(manifest),
+            _rule_classification(manifest), _rule_security(manifest)]
+
+
+def certificate_hash_for(app: ExchangeApplication) -> str:
+    """质保证书哈希：sha256(申请内容 + QA 结论 + 签发时间)。"""
+    payload = json.dumps({
+        "id": app.id, "app_name": app.app_name, "provider": app.provider,
+        "version": app.version, "manifest": app.manifest,
+        "qa_results": app.qa_results,
+
+第7页
+数链数据产品交易质保门系统 V1.0
+        "issued_at": (app.reviewed_at or app.created_at).isoformat()
+        if (app.reviewed_at or app.created_at) else "",
+    }, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+async def _append_chain(db: AsyncSession, app: ExchangeApplication):
+    """申请记录入存证链：event_hash = sha256(prev_hash + 本申请摘要)。"""
+    last = (await db.execute(
+        select(ExchangeApplication)
+        .where(ExchangeApplication.event_hash.isnot(None))
+        .order_by(ExchangeApplication.created_at.desc())
+        .limit(1))).scalar_one_or_none()
+    app.prev_hash = last.event_hash if last else "0" * 64
+    payload = json.dumps({
+        "id": app.id, "app_name": app.app_name, "provider": app.provider,
+        "status": app.status, "certificate_hash": app.certificate_hash,
+        "created_at": app.created_at.isoformat() if app.created_at else "",
+    }, ensure_ascii=False, sort_keys=True)
+    app.event_hash = hashlib.sha256(
+        (app.prev_hash + hashlib.sha256(payload.encode()).hexdigest()).encode()
+    ).hexdigest()
+
+
+async def submit_application(db: AsyncSession, *, app_name: str, provider: str,
+                             manifest: dict, version: str = "1.0",
+                             self_built: bool = False) -> ExchangeApplication:
+    """提交上架申请：自动质量门 → 全过签发证书并自动上架数据产品。"""
+    qa = run_qa(manifest)
+    all_passed = all(r["passed"] for r in qa)
+    app = ExchangeApplication(
+        id=str(uuid.uuid4()),
+        app_name=app_name, provider=provider, version=version,
+        self_built=self_built, manifest=json.dumps(manifest, ensure_ascii=False),
+        qa_results=json.dumps(qa, ensure_ascii=False),
+        status="certified" if all_passed else "rejected",
+        reviewed_at=datetime.now(UTC),
+        reviewer_note="自动质量门全部通过，质保证书已签发" if all_passed
+        else "自动质量门未通过：" + "；".join(r["detail"] for r in qa if not r["passed"])[:480],
+    )
+    if all_passed:
+        app.certificate_hash = certificate_hash_for(app)
+        # 自动上架为「应用」类数据产品（进入既有市场流通）
+        product = DataProduct(
+            id=str(uuid.uuid4()), name=app_name, provider=provider,
+            data_type="应用",
+            description=f"[质保应用 {app.id}] {manifest.get('capability', '')} "
+                        f"质保证书 {app.certificate_hash[:16]}…",
+            sample_count=0, price=int(manifest.get("price", 0)), price_unit="年",
+            privacy_tech=str(manifest.get("privacy_tech", "")),
+
+第8页
+数链数据产品交易质保门系统 V1.0
+        )
+        db.add(product)
+        app.product_id = product.id
+    await _append_chain(db, app)
+    db.add(app)
+    await db.commit()
+    return app
+
+
+def application_to_dict(app: ExchangeApplication) -> dict:
+    return {
+        "id": app.id, "app_name": app.app_name, "provider": app.provider,
+        "version": app.version, "self_built": app.self_built,
+        "manifest": json.loads(app.manifest or "{}"),
+        "qa_results": json.loads(app.qa_results or "[]"),
+        "certificate_hash": app.certificate_hash,
+        "status": app.status, "reviewer_note": app.reviewer_note,
+        "product_id": app.product_id,
+        "prev_hash": app.prev_hash, "event_hash": app.event_hash,
+        "created_at": app.created_at.isoformat() if app.created_at else None,
+        "reviewed_at": app.reviewed_at.isoformat() if app.reviewed_at else None,
+    }
+
+
+async def adoption_stats(db: AsyncSession, app_id: str) -> dict:
+    """跨院采用统计（P1-3）：采用/调用/评分——数字与写入点精确一致。"""
+    rows = (await db.execute(
+        select(ExchangeAdoption).where(ExchangeAdoption.app_id == app_id)
+        .order_by(ExchangeAdoption.created_at))).scalars().all()
+    adopts = [r for r in rows if r.event == "adopt"]
+    calls = [r for r in rows if r.event == "call"]
+    rates = [r for r in rows if r.event == "rate" and r.score is not None]
+    return {
+        "app_id": app_id,
+        "adoption_count": len(adopts),
+        "adopting_hospitals": sorted({r.hospital for r in adopts}),
+        "total_calls": len(calls),
+        "rating_count": len(rates),
+        "avg_rating": round(sum(r.score for r in rates) / len(rates), 2) if rates else None,
+        "recent": [{"hospital": r.hospital, "event": r.event, "score": r.score,
+                    "created_at": r.created_at.isoformat() if r.created_at else None}
+                   for r in rows[-10:]],
+    }
+
+class ExchangeApplication(Base):
+    """应用上架申请（P1-1 Solution Exchange 质保门 · 对标 NHS 应用打包+质保跨院分发）。
+
+    提交 manifest → 自动质量门四规则（PHI 零残留/评估分数/数据分级合规/安全扫描）
+    → 全部通过签发质保证书（certificate_hash 入存证链）并自动上架为「应用」类数据产品；
+    任一失败驳回并列明原因。一线自建应用走同一质保门（P1-2「治理而非禁止」的产品化）。
+
+第9页
+数链数据产品交易质保门系统 V1.0
+    """
+
+    __tablename__ = "exchange_applications"
+
+    id = Column(String(36), primary_key=True)
+    app_name = Column(String(120), nullable=False)
+    provider = Column(String(60), nullable=False)  # 医院/开发者/厂商
+    version = Column(String(20), default="1.0")
+    self_built = Column(Boolean, default=False)  # 一线自建通道（P1-2）
+    manifest = Column(Text, default="{}")  # JSON：能力/数据域/隐私技术/评估证据/安全扫描
+    qa_results = Column(Text, default="[]")  # JSON：[{rule, passed, detail}]
+    certificate_hash = Column(String(64), default="")  # 质保证书哈希（QA 全过时签发）
+    status = Column(String(20), nullable=False, default="pending")  # pending/certified/rejected/delisted
+    reviewer_note = Column(String(500), default="")
+    product_id = Column(String(36), default="")  # 自动上架的数据产品 id
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    reviewed_at = Column(DateTime, nullable=True)
+
+    @property
+    def manifest_json(self) -> dict:
+        return json.loads(self.manifest or "{}")
+
+    @property
+    def qa_results_json(self) -> list:
+        return json.loads(self.qa_results or "[]")
+
+
+class ExchangeAdoption(Base):
+    """应用跨院采用/调用/评分（P1-3 · 按 NHS「按临床有用性竞争的市场」口径）。"""
+
+    __tablename__ = "exchange_adoptions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    app_id = Column(String(36), nullable=False, index=True)
+    hospital = Column(String(60), nullable=False)  # 采用医院/机构
+    event = Column(String(20), nullable=False)  # adopt / call / rate
+    score = Column(Integer, nullable=True)  # 评分 1-5（rate 事件）
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class GovernedRecord(Base):
+    """病历治理产物正式资产（P2-1 回写分层 L2：采集直入正式资产）。
+
+    治理流水线（PHI 脱敏 + 结构化）的产物登记为湖仓正式资产：
+    - 只存脱敏后的结构化结果与原文 sha256 指纹（原文与 PHI 不落库）；
+    - 进入湖仓目录（data_lake.WAREHOUSE_TABLES），可被数据产品/联邦引用；
+    - event_hash 存证链：治理产物可审计、防篡改。
+    """
+
+第10页
+数链数据产品交易质保门系统 V1.0
+
+    __tablename__ = "governed_records"
+
+    id = Column(String(36), primary_key=True)
+    user_id = Column(String(50), default="")  # 治理发起用户（可空：院内批量治理）
+    source_note_hash = Column(String(64), nullable=False)  # 原文 sha256 指纹（不存原文）
+    structured = Column(Text, default="{}")  # JSON：脱敏+结构化结果
+    entity_count = Column(Integer, default=0)  # PHI 脱敏实体数
+    engine = Column(String(20), default="rule")  # llm / rule（兜底）
+    status = Column(String(20), default="ready")  # ready / referenced / withdrawn
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+    @property
+    def structured_json(self) -> dict:
+        return json.loads(self.structured or "{}")
+
