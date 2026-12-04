@@ -469,7 +469,7 @@ export default function OntologyPage() {
             )}
             <div className="rounded-xl border border-cyan-100 bg-cyan-50/50 p-3">
               <div className="mb-1.5 text-[11px] font-semibold text-cyan-800">
-                可解释面板 · 本体路径（{askResult.ontology_trace.mode === "llm" ? "LLM 意图选择" : askResult.ontology_trace.mode === "keyword" ? "关键词命中" : "回退物理表查询"}）
+                可解释面板 · 本体路径（{askResult.ontology_trace.mode === "llm" ? "LLM 意图选择" : askResult.ontology_trace.mode === "router" ? "判别路由（System 1）" : askResult.ontology_trace.mode === "keyword" ? "关键词命中" : askResult.ontology_trace.mode === "semantic" ? "语义召回" : "回退物理表查询"}）
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 {(askResult.ontology_trace.object_labels || askResult.ontology_trace.objects).map((o, i) => (
@@ -479,6 +479,15 @@ export default function OntologyPage() {
               {askResult.ontology_trace.explain && (
                 <div className="mt-1.5 text-[11px] leading-5 text-slate-600">
                   路径：{askResult.ontology_trace.explain}
+                </div>
+              )}
+              {askResult.ontology_trace.router && (
+                <div className="mt-1.5 text-[11px] leading-5 text-slate-600">
+                  判别路由：{askResult.ontology_trace.router.label ?? "兜底"}
+                  （P={askResult.ontology_trace.router.prob?.toFixed(2)}，margin={askResult.ontology_trace.router.margin?.toFixed(2)}）
+                  {Object.entries(askResult.ontology_trace.router.probs || {}).slice(0, 3).map(([k, v]) => (
+                    <span key={k} className="ml-1 rounded bg-white px-1 py-0.5 text-[10px] text-cyan-700">{k} {v.toFixed(2)}</span>
+                  ))}
                 </div>
               )}
             </div>

@@ -1411,6 +1411,13 @@ export async function askDataChain(question: string): Promise<{
     relations: string[];
     backend: string | null;
     explain: string;
+    router?: {
+      label: string | null;
+      prob: number | null;
+      margin: number | null;
+      probs: Record<string, number>;
+      skip_llm: boolean;
+    };
   };
   ontology_detail?: unknown;
 } | null> {

@@ -1,0 +1,1219 @@
+{
+ "version": "1.0",
+ "seed": 2026,
+ "note": "Ask-数链判别路由语料：改写条目刻意避开目录关键词（关键词命中走 keyword 快路径，路由器只负责关键词未命中的表达变体）；holdout 每类 3 条供验收测量。",
+ "classes": [
+  "__fallback__",
+  "auth_coverage",
+  "cohort_inclusion",
+  "condition_sources",
+  "federation_history",
+  "market_flow",
+  "patient_journey",
+  "source_schema_mapping"
+ ],
+ "train": [
+  {
+   "text": "三家医院的表结构一样吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "各院的列名统一直接联合建模行不行",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家的数据能直接拼到一起吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "为什么三院数据要先归一化才能联合训练",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "各家医院的数据口径差别在哪",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院同个指标叫法一样吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "单位不统一怎么处理",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家的编码方式一致吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "医院数据接入前要做哪些对齐",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "各院数据模型为什么不通用",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院数据长什么样",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "为什么不能直接把三家的表连起来",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "各医院建表风格差异大吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "统一模型前各家数据是什么样",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "医院之间数据结构差别大吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院的同名字段含义相同吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "数据入库前各家格式怎么处理的",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "为什么需要统一数据模型",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三院数据联合前做了什么处理",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院数据能混在一起用吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "联合建模前各家数据如何标准化",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家的数据库表能通用吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "医院数据结构不一致怎么办",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "各院数据为什么不能直接合并",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院的变量定义有区别吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "数据对齐是按什么标准做的",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院同一检验指标单位一样吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "接入三家医院时数据要转换吗",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "建模用了多少病人",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院各贡献了多少病例",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "预测模型的患者有多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "各院参与建模的病例数",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "训练数据里患者有多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院病人结构有什么不同",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "各院数据里患者构成差别大吗",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "建模数据的病例分布",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "30 天内重新住院的病人有多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "预测目标的发病比例是多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院患者数量分布",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "每家医院有多少训练病例",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "建模数据的患者规模",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "各院的病例占多少比例",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "患者群体在三院之间差别大吗",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "训练集里阳性病例占比",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "数据里有多少心力衰竭病人",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "再次住院的比例是多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院病例数差多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "建模人群的基线特征",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "各院入选的病人范围",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "病例纳入排除后剩多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "模型训练用了多少条记录",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院的病种构成",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "患者数量够训练模型吗",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "各院的结局事件有多少",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院收治的病人有何不同",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "建模数据中事件发生率",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "病人群体规模统计",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "一个人的全部就诊记录在哪看",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者所有健康数据汇总",
+   "label": "patient_journey"
+  },
+  {
+   "text": "看看病人历次看病情况",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人的用药检查病史一屏展示",
+   "label": "patient_journey"
+  },
+  {
+   "text": "某患者在各机构的记录汇总",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者全方位的健康资料",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病历和检查记录能一起看吗",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人在不同医院的看病经历",
+   "label": "patient_journey"
+  },
+  {
+   "text": "一个患者的全部医疗记录",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者的历次诊疗信息",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人脑电影像用药都有记录吗",
+   "label": "patient_journey"
+  },
+  {
+   "text": "查一下病人的所有健康档案",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者各类数据能联合查询吗",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人的诊疗历史全景",
+   "label": "patient_journey"
+  },
+  {
+   "text": "在哪里能看患者的所有记录",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者信息能一页看完吗",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人跨医院的资料整合",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者的医疗历史怎么查",
+   "label": "patient_journey"
+  },
+  {
+   "text": "一次看完病人的所有就诊",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人的健康档案汇总视图",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者过往记录全部调出来",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人历次住院门诊记录",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者的检查用药病史总览",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人在系统里的全部痕迹",
+   "label": "patient_journey"
+  },
+  {
+   "text": "怎么调阅病人的完整资料",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者所有域的数据一起查",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者医疗信息全景查询",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人的病症信息存在哪几处",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病情记录是从哪里来的",
+   "label": "condition_sources"
+  },
+  {
+   "text": "疾病信息有几个录入渠道",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人自己填的病史存在哪里",
+   "label": "condition_sources"
+  },
+  {
+   "text": "医生写的病情和病人填的怎么合并",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病症数据分几种渠道",
+   "label": "condition_sources"
+  },
+  {
+   "text": "患者的疾病记录怎么归一的",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病情信息的数据从哪来",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人主诉和医生结论怎么统一",
+   "label": "condition_sources"
+  },
+  {
+   "text": "疾病条目的出处有几种",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人的病症怎么入库的",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病情数据的几个出处",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人填报的病史和医院记录什么关系",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病症信息的渠道构成",
+   "label": "condition_sources"
+  },
+  {
+   "text": "疾病数据从哪些渠道汇总",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人健康的描述存在哪",
+   "label": "condition_sources"
+  },
+  {
+   "text": "医院记录的病情和个人填报怎么关联",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病症来源有哪几种类型",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病情条目的渠道统计",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人自己描述的不适算数吗",
+   "label": "condition_sources"
+  },
+  {
+   "text": "疾病记录的入库渠道",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病情信息的几条来路",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人病史的数据出处",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病症归一前有几种写法",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病情记录渠道分布",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人疾病信息怎么采上来的",
+   "label": "condition_sources"
+  },
+  {
+   "text": "医嘱结论和病人自填病史的关系",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病症数据有几个口子进来",
+   "label": "condition_sources"
+  },
+  {
+   "text": "疾病信息来源构成",
+   "label": "condition_sources"
+  },
+  {
+   "text": "病人病情记录存在哪个表",
+   "label": "condition_sources"
+  },
+  {
+   "text": "数据买卖的情况怎么样",
+   "label": "market_flow"
+  },
+  {
+   "text": "最近数据卖了多少",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据要素买卖的统计",
+   "label": "market_flow"
+  },
+  {
+   "text": "卖数据的收益怎么分",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据变现的情况",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品的售卖记录",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品的价格和销量",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据变现链路是怎样的",
+   "label": "market_flow"
+  },
+  {
+   "text": "买家怎么买到数据",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品卖了多少钱",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据售卖的收益分配",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据买卖的凭证怎么留",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品的销售统计",
+   "label": "market_flow"
+  },
+  {
+   "text": "卖数据的钱医院拿多少",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品上下架影响什么",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据变现的整个流程",
+   "label": "market_flow"
+  },
+  {
+   "text": "买数据的订单",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品的购买流程",
+   "label": "market_flow"
+  },
+  {
+   "text": "卖方能拿多少比例",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据变现的账本",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据买卖双方怎么结算",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品的销售明细",
+   "label": "market_flow"
+  },
+  {
+   "text": "卖数据的收入统计",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据商品购买后怎么交付",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据变现各环节的凭证",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据销售的分成机制",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据集卖出去多少份",
+   "label": "market_flow"
+  },
+  {
+   "text": "患者的许可记录怎么统计",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用的批准情况",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "病人允许医院用到哪些数据",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用的许可覆盖了多少",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者允许使用的范围统计",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "各类数据的患者许可比例",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用许可有几种",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者批准的数据范围",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "许可到期的数据还能用吗",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用许可的统计口径",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者许可按机构怎么汇总",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "病人的许可状态查询",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用批准记录",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者许可的类型有哪些",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "许可记录的到期时间",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "病人不同意的数据怎么办",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用许可覆盖率",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者许可的批准方统计",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "病人许可了哪些机构",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "许可数据的到期情况",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者同意书的存档位置",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用许可的分类",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者许可比例统计",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "病人给过的许可有哪些",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "许可覆盖的数据域",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者许可的存续状态",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据使用的患者许可统计",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "病人许可记录的口径",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "各医院一起训练的记录",
+   "label": "federation_history"
+  },
+  {
+   "text": "之前协同训练的效果怎么样",
+   "label": "federation_history"
+  },
+  {
+   "text": "跨院建模跑了多少次",
+   "label": "federation_history"
+  },
+  {
+   "text": "协同训练的任务列表",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合学习的运行记录",
+   "label": "federation_history"
+  },
+  {
+   "text": "一起训练模型的过往",
+   "label": "federation_history"
+  },
+  {
+   "text": "跨医院协同训练的成败",
+   "label": "federation_history"
+  },
+  {
+   "text": "最近的联合建模状态",
+   "label": "federation_history"
+  },
+  {
+   "text": "协同训练按状态统计",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合建模平均跑几轮",
+   "label": "federation_history"
+  },
+  {
+   "text": "之前跨院训练的类型",
+   "label": "federation_history"
+  },
+  {
+   "text": "多院协同建模的历史",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合训练的完成情况",
+   "label": "federation_history"
+  },
+  {
+   "text": "协同建模的运行统计",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合建模的效果指标",
+   "label": "federation_history"
+  },
+  {
+   "text": "各次协同训练的轮数",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合学习任务的状态分布",
+   "label": "federation_history"
+  },
+  {
+   "text": "跨院建模跑过几次成功",
+   "label": "federation_history"
+  },
+  {
+   "text": "协同训练的历史清单",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合建模最近一次结果",
+   "label": "federation_history"
+  },
+  {
+   "text": "多院训练的过往表现",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合训练的任务类型有哪几种",
+   "label": "federation_history"
+  },
+  {
+   "text": "跨院协同建模统计",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合建模的耗时情况",
+   "label": "federation_history"
+  },
+  {
+   "text": "协同训练的任务成败比例",
+   "label": "federation_history"
+  },
+  {
+   "text": "跨院建模的轮次设置",
+   "label": "federation_history"
+  },
+  {
+   "text": "多院建模运行情况",
+   "label": "federation_history"
+  },
+  {
+   "text": "今天天气怎么样",
+   "label": "__fallback__"
+  },
+  {
+   "text": "你会唱歌吗",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我叫一份外卖",
+   "label": "__fallback__"
+  },
+  {
+   "text": "温州今天多少度",
+   "label": "__fallback__"
+  },
+  {
+   "text": "讲个笑话听听",
+   "label": "__fallback__"
+  },
+  {
+   "text": "明天股票行情如何",
+   "label": "__fallback__"
+  },
+  {
+   "text": "附近有什么好吃的餐厅",
+   "label": "__fallback__"
+  },
+  {
+   "text": "最近有什么电影推荐",
+   "label": "__fallback__"
+  },
+  {
+   "text": "北京到上海的高铁票还有吗",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我查一下快递单号",
+   "label": "__fallback__"
+  },
+  {
+   "text": "今天限行尾号是多少",
+   "label": "__fallback__"
+  },
+  {
+   "text": "明天会下雨吗",
+   "label": "__fallback__"
+  },
+  {
+   "text": "推荐几本好书",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我写一首诗",
+   "label": "__fallback__"
+  },
+  {
+   "text": "现在几点了",
+   "label": "__fallback__"
+  },
+  {
+   "text": "附近哪里有加油站",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我订个酒店",
+   "label": "__fallback__"
+  },
+  {
+   "text": "股市今天开盘吗",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我翻译一段英文",
+   "label": "__fallback__"
+  },
+  {
+   "text": "手机没电了怎么办",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我算一下房贷",
+   "label": "__fallback__"
+  },
+  {
+   "text": "周末去哪里玩好",
+   "label": "__fallback__"
+  },
+  {
+   "text": "最近油价多少",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我查航班",
+   "label": "__fallback__"
+  },
+  {
+   "text": "今晚吃什么好",
+   "label": "__fallback__"
+  },
+  {
+   "text": "天气预报一周",
+   "label": "__fallback__"
+  },
+  {
+   "text": "帮我听歌",
+   "label": "__fallback__"
+  },
+  {
+   "text": "导航去最近的超市",
+   "label": "__fallback__"
+  },
+  {
+   "text": "三家医院的纳入标准有什么差异？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "各医院的字段命名有什么不一样？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院的源 schema 方言分别是什么？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "不同医院的数据结构是异构的吗？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "医院数据是怎么映射到统一模型的？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "三家医院的字段差异具体指什么？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "联邦建模前各院数据格式怎么对齐？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "心衰队列的建模人群规模是多少？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院心衰再入院队列各有多少样本？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "各院队列的阳性率分别是多少？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "联邦建模的人群差异体现在哪里？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "心衰 30 天再入院队列的建模人群？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "建模样本的阳性率贴近真实流行病学吗？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "患者的跨域就医轨迹怎么看？",
+   "label": "patient_journey"
+  },
+  {
+   "text": "帮我看看患者的完整健康图景",
+   "label": "patient_journey"
+  },
+  {
+   "text": "某位患者的就诊轨迹汇总",
+   "label": "patient_journey"
+  },
+  {
+   "text": "跨域的患者视图包含哪些内容？",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者的就医轨迹包括哪些域？",
+   "label": "patient_journey"
+  },
+  {
+   "text": "如何查看一个患者的完整图景？",
+   "label": "patient_journey"
+  },
+  {
+   "text": "患者视图里脑电和影像都有吗？",
+   "label": "patient_journey"
+  },
+  {
+   "text": "跨域就医轨迹按什么汇总？",
+   "label": "patient_journey"
+  },
+  {
+   "text": "诊断和健康问题分别来自哪些来源？",
+   "label": "condition_sources"
+  },
+  {
+   "text": "健康问题的来源构成是什么？",
+   "label": "condition_sources"
+  },
+  {
+   "text": "患者自述的健康问题存在哪里？",
+   "label": "condition_sources"
+  },
+  {
+   "text": "就诊诊断和档案自述如何关联？",
+   "label": "condition_sources"
+  },
+  {
+   "text": "档案里的健康自述算诊断吗？",
+   "label": "condition_sources"
+  },
+  {
+   "text": "数据产品的成交情况怎么样？",
+   "label": "market_flow"
+  },
+  {
+   "text": "市场最近的交易有哪些？",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据要素的流转链路是什么？",
+   "label": "market_flow"
+  },
+  {
+   "text": "产品下架会影响已成交的交易吗？",
+   "label": "market_flow"
+  },
+  {
+   "text": "交易的分成比例是多少？",
+   "label": "market_flow"
+  },
+  {
+   "text": "在售的数据产品有哪些？",
+   "label": "market_flow"
+  },
+  {
+   "text": "市场成交金额统计一下",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据产品的交易怎么存证？",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据授权的覆盖情况怎么样？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "患者的授权记录怎么统计？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "隐私授权有哪些类型？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "用户的同意记录存在哪里？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "授权按被授权方怎么汇总？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "数据授权的到期情况如何？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "授权统计的口径是什么？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "联邦任务的历史记录有哪些？",
+   "label": "federation_history"
+  },
+  {
+   "text": "建模任务的运行情况统计一下",
+   "label": "federation_history"
+  },
+  {
+   "text": "联邦训练历史怎么查？",
+   "label": "federation_history"
+  },
+  {
+   "text": "联邦任务的成败情况如何？",
+   "label": "federation_history"
+  },
+  {
+   "text": "最近的联邦建模任务状态？",
+   "label": "federation_history"
+  },
+  {
+   "text": "联邦任务按状态怎么分布？",
+   "label": "federation_history"
+  },
+  {
+   "text": "训练历史里的任务类型有哪些？",
+   "label": "federation_history"
+  },
+  {
+   "text": "联邦任务的平均轮次是多少？",
+   "label": "federation_history"
+  },
+  {
+   "text": "今天天气怎么样？",
+   "label": "__fallback__"
+  },
+  {
+   "text": "你会唱歌吗？",
+   "label": "__fallback__"
+  },
+  {
+   "text": "明天股票行情如何？",
+   "label": "__fallback__"
+  }
+ ],
+ "holdout": [
+  {
+   "text": "三家的原始数据怎么对上的",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "各家的指标口径怎么拉齐的",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "训练数据的病例量",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "病人在各家医院的历史记录怎么看",
+   "label": "patient_journey"
+  },
+  {
+   "text": "怎么查病人的历史就诊",
+   "label": "patient_journey"
+  },
+  {
+   "text": "病人看病全程记录",
+   "label": "patient_journey"
+  },
+  {
+   "text": "买家买数据的过程",
+   "label": "market_flow"
+  },
+  {
+   "text": "卖数据钱的分配比例",
+   "label": "market_flow"
+  },
+  {
+   "text": "数据集售卖情况",
+   "label": "market_flow"
+  },
+  {
+   "text": "病人点头同意的记录在哪",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "各数据域的患者许可情况",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "联合建模跑过哪些",
+   "label": "federation_history"
+  },
+  {
+   "text": "跨院模型训练记录",
+   "label": "federation_history"
+  },
+  {
+   "text": "联合训练历史清单",
+   "label": "federation_history"
+  },
+  {
+   "text": "帮我设置明天早上七点的闹钟",
+   "label": "__fallback__"
+  },
+  {
+   "text": "今晚有什么球赛",
+   "label": "__fallback__"
+  },
+  {
+   "text": "三家医院的数据格式差异体现在哪里？",
+   "label": "source_schema_mapping"
+  },
+  {
+   "text": "再入院预测任务覆盖多少患者？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "三家医院的心衰队列人群结构差异？",
+   "label": "cohort_inclusion"
+  },
+  {
+   "text": "档案自述和就诊诊断是怎么统一的？",
+   "label": "condition_sources"
+  },
+  {
+   "text": "诊断来源统计一下",
+   "label": "condition_sources"
+  },
+  {
+   "text": "健康问题的来源有哪几类？",
+   "label": "condition_sources"
+  },
+  {
+   "text": "各数据域的授权覆盖情况？",
+   "label": "auth_coverage"
+  },
+  {
+   "text": "温州今天多少度？",
+   "label": "__fallback__"
+  }
+ ]
+}

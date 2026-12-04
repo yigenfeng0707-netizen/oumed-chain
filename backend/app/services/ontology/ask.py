@@ -325,6 +325,13 @@ def _run_federation_query(q: OntologyQuery) -> dict[str, Any]:
             "note": report.get("note", ""), "detail": report.get("detail")}
 
 
+def _router_trace(info: dict) -> dict:
+    """判别路由层 trace（可解释面板：判别概率/margin/Top3 候选）。"""
+    return {"mode": "router", "label": info.get("label"),
+            "prob": info.get("prob"), "margin": info.get("margin"),
+            "probs": info.get("probs") or {}, "skip_llm": bool(info.get("skip_llm"))}
+
+
 def _trace(q: OntologyQuery | None, mode: str) -> dict:
     if q is None:
         return {"matched": None, "mode": mode, "objects": [], "relations": [], "backend": None,
@@ -352,11 +359,26 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
     """
     message = (message or "").strip()
     q, mode = None, "fallback"
+    router_info: dict | None = None
 
     # 1. 确定性关键词匹配
     q, score = match_ontology_query(message)
     if q is not None and score > 0:
         mode = "keyword"
+    # 1.5 判别路由（System 1 · P0-1）：关键词未命中时，高置信直路由跳过语义与 LLM；
+    #     高置信兜底类只跳过 LLM（语义层仍保留机会——配置 API 嵌入时可能救回）。
+    #     任何异常降级回原链路。
+    if q is None:
+        try:
+            from app.services.ontology.router import router_match
+            rq, router_info = router_match(message)
+            if rq is not None:
+                q, mode = rq, "router"
+            elif not (router_info and router_info.get("skip_llm")):
+                router_info = None
+        except Exception as e:  # noqa: BLE001
+            logger.warning("判别路由层异常: %s，跳过", e)
+            router_info = None
     # 2. 目录向量召回（混合检索：语义匹配补充关键词未命中的表达变体）
     if q is None:
         try:
@@ -365,8 +387,8 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
                 q, mode = sq, "semantic"
         except Exception as e:  # noqa: BLE001
             logger.warning("语义召回层异常: %s，跳过", e)
-    # 3. LLM 意图选择（在本体查询目录上推理，不生成 SQL）
-    if q is None and llm is not None:
+    # 3. LLM 意图选择（在本体查询目录上推理，不生成 SQL）；判别层高置信兜底时跳过
+    if q is None and llm is not None and not (router_info and router_info.get("skip_llm")):
         try:
             response = await llm.chat(
                 messages=[{"role": "user", "content": build_intent_prompt(message)}],
@@ -385,7 +407,10 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
             result = await fallback(session, message, llm=llm, user_id=user_id)
         else:
             result = await dl_engine.smart_query(session, message, llm=llm, user_id=user_id)
-        result["ontology_trace"] = _trace(None, "fallback_to_nl2sql")
+        trace = _trace(None, "fallback_to_nl2sql")
+        if router_info:
+            trace["router"] = _router_trace(router_info)
+        result["ontology_trace"] = trace
         return result
 
     # 执行
@@ -399,6 +424,9 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
         out = {"error": str(e)}
 
     if "error" in out:
+        trace = _trace(q, mode)
+        if router_info:
+            trace["router"] = _router_trace(router_info)
         return {
             "answer_summary": f"本体查询执行失败（{out['error']}）。",
             "query": {"natural_language": message, "sql": q.sql or None, "row_count": 0,
@@ -406,7 +434,7 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
             "result_table": {"columns": [], "rows": []},
             "data_source": {"layer": q.backend, "datasets": list(q.objects)},
             "quality_notes": [],
-            "ontology_trace": _trace(q, mode),
+            "ontology_trace": trace,
         }
 
     table = out["table"]
@@ -415,6 +443,9 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
         summary += f" 共 {table['row_count']} 条结果。"
     if out.get("self_scoped"):
         summary += "（权限自 scope：仅本人数据）"
+    trace = _trace(q, mode) | {"self_scoped": bool(out.get("self_scoped"))}
+    if router_info:
+        trace["router"] = _router_trace(router_info)
     return {
         "answer_summary": summary,
         "query": {"natural_language": message, "sql": q.sql or None,
@@ -426,6 +457,6 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
                          "row_count": table.get("row_count", 0)},
         "data_source": {"layer": q.backend, "datasets": list(q.objects)},
         "quality_notes": [out["note"]] if out.get("note") else [],
-        "ontology_trace": _trace(q, mode) | {"self_scoped": bool(out.get("self_scoped"))},
+        "ontology_trace": trace,
         "ontology_detail": out.get("detail"),
     }
