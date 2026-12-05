@@ -369,6 +369,22 @@ def _scan_alerts(profile, meds_raw, chronic, visit_6m, visit_total, age, drug_wa
     return alerts
 
 
+def _parse_event_dt(date_str) -> datetime | None:
+    """购药日期串 → 带 UTC 时区的时间；缺失或无法解析返回 None。
+
+    crud 给出的日期是不带时区的 ISO 串（如 "2026-11-20T00:00:00"：SQLite 读回的 DateTime
+    无时区），直接与 `datetime.now(UTC)` 相减会抛 TypeError。不带时区的值按 UTC 解释，最多比
+    本地日历日少算 1 天，对 45 天量级的阈值无影响。
+    """
+    if not isinstance(date_str, str) or not date_str:
+        return None
+    try:
+        d = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d.replace(tzinfo=UTC) if d.tzinfo is None else d
+
+
 def _check_medication_pattern(meds_raw: list, name: str) -> dict | None:
     """检测购药间隔缩短模式（连续购药 + 间隔变短 = 病情可能恶化）。"""
     rules = load_drug_rules().get("chronic_medication_patterns", {})
@@ -380,14 +396,11 @@ def _check_medication_pattern(meds_raw: list, name: str) -> dict | None:
     by_drug: dict[str, list[datetime]] = {}
     for m in meds_raw:
         drug_name = m.get("name", "")
-        date_str = m.get("date", "")
-        if not drug_name or not date_str:
+        if not drug_name:
             continue
-        try:
-            d = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+        d = _parse_event_dt(m.get("date", ""))
+        if d is not None:
             by_drug.setdefault(drug_name, []).append(d)
-        except Exception:
-            continue
 
     for drug, dates in by_drug.items():
         if len(dates) < 2:
@@ -424,24 +437,20 @@ def _check_medication_gap(meds_raw: list, name: str) -> dict | None:
     for m in meds_raw:
         if not m.get("is_chronic"):
             continue
-        date_str = m.get("date", "")
-        if not date_str:
+        d = _parse_event_dt(m.get("date", ""))
+        if d is None:
             continue
-        try:
-            d = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
-            days_ago = (now - d).days
-            if days_ago > threshold:
-                return _calibrate({
-                    "level": "medium", "severity": "medium", "icon": "🟡",
-                    "title": f"{m.get('name')}可能用药中断",
-                    "description": f"{name}的慢病药{m.get('name')}已 {days_ago} 天未购买，超过推荐间隔 {threshold} 天，可能存在用药中断。",
-                    "suggestion": "建议尽快补购并规律服药，用药中断可能导致病情波动",
-                    "action": "建议尽快补购并规律服药",
-                    "evidence": [{"type": "medication", "name": m.get("name"), "days_since_last": days_ago}],
-                }, f"med_gap:{m.get('name')}", "absence",
-                    f"依据「已 {days_ago} 天未购买（阈值 {threshold} 天）」——外购药或他院开药即可改写")
-        except Exception:
-            continue
+        days_ago = (now - d).days
+        if days_ago > threshold:
+            return _calibrate({
+                "level": "medium", "severity": "medium", "icon": "🟡",
+                "title": f"{m.get('name')}可能用药中断",
+                "description": f"{name}的慢病药{m.get('name')}已 {days_ago} 天未购买，超过推荐间隔 {threshold} 天，可能存在用药中断。",
+                "suggestion": "建议尽快补购并规律服药，用药中断可能导致病情波动",
+                "action": "建议尽快补购并规律服药",
+                "evidence": [{"type": "medication", "name": m.get("name"), "days_since_last": days_ago}],
+            }, f"med_gap:{m.get('name')}", "absence",
+                f"依据「已 {days_ago} 天未购买（阈值 {threshold} 天）」——外购药或他院开药即可改写")
     return None
 
 
@@ -458,15 +467,9 @@ def _count_medication_gaps(meds_raw: list) -> int:
         if name in seen:
             continue
         seen.add(name)
-        date_str = m.get("date", "")
-        if not date_str:
-            continue
-        try:
-            d = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
-            if (now - d).days > threshold:
-                count += 1
-        except Exception:
-            continue
+        d = _parse_event_dt(m.get("date", ""))
+        if d is not None and (now - d).days > threshold:
+            count += 1
     return count
 
 
@@ -487,15 +490,10 @@ def _aggregate_medications(meds_raw: list) -> list[dict]:
         status = "正常"
         status_class = "text-green-600 bg-green-50"
         date_str = m.get("date", "")
-        try:
-            if date_str:
-                d = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
-                days_ago = (datetime.now(UTC) - d).days
-                if days_ago > 60 and m.get("is_chronic"):
-                    status = "注意"
-                    status_class = "text-yellow-600 bg-yellow-50"
-        except Exception:
-            pass
+        d = _parse_event_dt(date_str)
+        if d is not None and m.get("is_chronic") and (datetime.now(UTC) - d).days > 60:
+            status = "注意"
+            status_class = "text-yellow-600 bg-yellow-50"
 
         result.append({
             "name": name,
