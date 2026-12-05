@@ -45,7 +45,9 @@ C4_FILES = [
     "app/services/conflict.py",
 ]
 
-C4_MODELS_SLICE = ("class GovernanceConflict", None)  # 至文件尾
+# 模型切片止于 TriageItem：其后是置信度分流台账 / 可演化规则表（Agent 分层决策 M3），
+# 不属于件六；边界类改名时须同步，否则会静默混入其他件的模型
+C4_MODELS_SLICE = ("class GovernanceConflict", "class TriageItem")
 
 
 def read_source(rel: str) -> str:

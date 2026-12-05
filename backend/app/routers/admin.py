@@ -697,6 +697,7 @@ async def commissioner_overview(
         DataTransaction,
         ExchangeApplication,
         PropagationEvent,
+        TriageItem,
     )
 
     pending_apps = (await db.execute(
@@ -730,6 +731,19 @@ async def commissioner_overview(
                 "reviewer_note": a.reviewer_note,
                 "created_at": a.created_at.isoformat() if a.created_at else None}
 
+    # Agent 分层决策 P1/P2：低置信结论复核队列 + 可演化治理规则
+    from app.services import rule_evolution, triage as triage_svc
+
+    pending_triage = (await db.execute(
+        select(TriageItem)
+        .where(TriageItem.status == "pending")
+        .order_by(TriageItem.created_at.desc())
+        .limit(10))).scalars().all()
+    triage_counts = (await db.execute(
+        select(TriageItem.status, func.count())
+        .group_by(TriageItem.status))).all()
+    rules_catalog = await rule_evolution.catalog(db)
+
     return {
         "role": actor["role"],
         "approvals": {
@@ -749,6 +763,18 @@ async def commissioner_overview(
         "reports": {
             "hospital_tenants": int(tenant_count or 0),
             "market_total_amount": int(tx_total or 0),
+        },
+        "triage": {
+            "by_status": {s: int(n) for s, n in triage_counts},
+            "threshold": rule_evolution.params(
+                await rule_evolution.active_params(db),
+                "triage.confidence_threshold")["threshold"],
+            "queue": [triage_svc.item_to_dict(t) for t in pending_triage],
+        },
+        "rules": {
+            "overrides_active": sum(1 for r in rules_catalog["rules"] if r["source"] == "rule"),
+            "items": [{k: r[k] for k in ("key", "label", "default", "effective", "source",
+                                         "version", "rule_id")} for r in rules_catalog["rules"]],
         },
         "note": "委托方（卫健委/平台运营）视角：审批/审计/报表一屏整合；操作端点复用既有 RBAC 接口",
     }

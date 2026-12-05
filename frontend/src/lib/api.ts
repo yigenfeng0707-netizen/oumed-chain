@@ -1587,3 +1587,124 @@ export async function getEvidenceReport(): Promise<{
 } | null> {
   return apiFetch("/api/evidence");
 }
+
+// ==================== Agent 分层决策：置信度分流 + 可演化治理规则（P1/P2） ====================
+
+export type TriageStatus = "auto" | "pending" | "approved" | "rejected";
+
+/** 分流台账条目：一条智能体结论（只含内部用户标识，不含姓名/原文） */
+export interface TriageItem {
+  id: string;
+  source: string; // cancer / health_alert
+  subject_ref: string; // 内部用户标识；人群级结论为空
+  hospital_id: number | null;
+  conclusion_key: string;
+  conclusion: string;
+  confidence: number;
+  threshold: number;
+  basis: string; // presence / pattern / absence / model / population_baseline
+  basis_label: string;
+  reason: string;
+  status: TriageStatus;
+  occurrences: number;
+  created_at: string | null;
+  last_seen_at: string | null;
+  reviewer_id: string;
+  review_note: string;
+  reviewed_at: string | null;
+  review_prev_hash: string | null;
+  review_hash: string | null;
+}
+
+export interface TriageQueueResponse {
+  total: number;
+  status: string;
+  scope_hospital_id: number | null;
+  items: TriageItem[];
+}
+
+export interface TriageStats {
+  total: number;
+  by_status: Record<string, number>;
+  by_source: Record<string, number>;
+  by_basis: Record<string, number>;
+  auto_rate: number | null;
+  threshold: number;
+  review_events: number;
+  chain_valid: boolean;
+  caliber: string;
+}
+
+interface GoldenScore {
+  cases: number;
+  correct: number;
+  accuracy: number;
+  false_accept: number;
+  false_accept_cases: string[];
+  missed_cases: string[];
+}
+
+/** 规则回放报告：golden（金标指标，放行门）+ history（存量数据翻转预览） */
+export interface RuleReplayReport {
+  rule_key: string;
+  replayed_at: string;
+  baseline_params: Record<string, unknown>;
+  proposed_params: Record<string, unknown>;
+  golden?: { version?: number; baseline?: GoldenScore; proposed?: GoldenScore; error?: string; detail?: string };
+  history: Record<string, unknown>;
+  checks: Array<{ name: string; ok: boolean; baseline?: number; proposed?: number }>;
+  degraded: boolean;
+}
+
+export type RuleStatus = "proposed" | "active" | "retired" | "rejected";
+
+export interface GovernanceRuleItem {
+  id: string;
+  rule_key: string;
+  label: string;
+  module: string;
+  stage: string;
+  action: string;
+  params: Record<string, unknown>;
+  version: number;
+  status: RuleStatus;
+  note: string;
+  source: string;
+  replay_report: RuleReplayReport;
+  proposed_by: string;
+  prev_hash: string | null;
+  event_hash: string | null;
+  created_at: string | null;
+  activated_at: string | null;
+  retired_at: string | null;
+}
+
+export interface RuleCatalogItem {
+  key: string;
+  label: string;
+  module: string;
+  stage: string;
+  action: string;
+  description: string;
+  default: Record<string, unknown>;
+  effective: Record<string, unknown>;
+  source: "default" | "rule"; // default = 规则表无 active 版本，回落代码默认值
+  version: number | null;
+  rule_id: string | null;
+  active_since: string | null;
+}
+
+export interface RuleCatalog {
+  rules: RuleCatalogItem[];
+  golden_version: number | null;
+  note: string;
+}
+
+/** 治理面板注入的请求结果：带状态码与解析后的响应体（4xx 的 detail 需要展示） */
+export interface GovernanceCallResult {
+  ok: boolean;
+  status: number;
+  body: unknown;
+}
+
+export type GovernanceCall = (path: string, init?: RequestInit) => Promise<GovernanceCallResult>;

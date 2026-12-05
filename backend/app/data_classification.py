@@ -9,7 +9,7 @@
 
 本台账是"字段级分级标签覆盖 100% 数据表"验收的唯一事实源：
 tests/test_data_classification.py 遍历 SQLAlchemy 元数据强制校验
-（新增表/列而未登记 → 测试红），覆盖 25 张表全字段。
+（新增表/列而未登记 → 测试红），覆盖全部数据表全字段（表数以模型元数据为准）。
 
 配套策略（按级别，详见管理办法）：
 - 4 级：存储加密 + 单独同意 + 禁出域交易 + 导出脱敏（encrypted=True 标记已落地加密）；
@@ -416,6 +416,56 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "reason": {"category": "其他", "level": 1},
         "client_ip": {"category": "个人属性", "level": 3, "note": "IP 属个人信息（安全审计法定留存）"},
         "token_present": {"category": "其他", "level": 1},
+    },
+    "triage_items": {
+        "id": {"category": "其他", "level": 1},
+        "source": {"category": "其他", "level": 1, "note": "结论来源模块（cancer/health_alert）"},
+        "subject_ref": {"category": "其他", "level": 1,
+                        "note": "结论所属用户的内部标识（不落 PHI）；人群级结论为空"},
+        "hospital_id": {"category": "其他", "level": 1,
+                        "note": "结论所属患者的医院租户（P2.3 多租户；NULL=平台/患者侧）"},
+        "conclusion_key": {"category": "健康状况", "level": 4, "encrypted": True,
+                           "note": "结论键（规则名/癌种+时相）与用户标识组合=推断性健康评估"
+                                   "（管理办法判级规则 2）；确定性加密（幂等去重需等值查找，"
+                                   "小枚举集合，与 body_records.organ 同款权衡）"},
+        "conclusion": {"category": "健康状况", "level": 4, "encrypted": True,
+                       "note": "结论摘要（风险等级等推断性评估，不含姓名/原文）"},
+        "confidence": {"category": "其他", "level": 1, "note": "置信度估计（0-1）"},
+        "threshold": {"category": "其他", "level": 1, "note": "分流时生效阈值（口径留痕）"},
+        "basis": {"category": "其他", "level": 1, "note": "置信度依据类别代码"},
+        "reason": {"category": "健康状况", "level": 4, "encrypted": True,
+                   "note": "置信度构成说明（含档案年龄等评估依据）"},
+        "status": {"category": "其他", "level": 1, "note": "auto/pending/approved/rejected"},
+        "occurrences": {"category": "其他", "level": 1, "note": "同一结论出现次数"},
+        "last_seen_at": {"category": "其他", "level": 1},
+        "reviewer_id": {"category": "其他", "level": 1, "note": "复核人内部标识"},
+        "review_note": {"category": "健康状况", "level": 4, "encrypted": True,
+                        "note": "复核意见（可能含临床判断）"},
+        "reviewed_at": {"category": "其他", "level": 1},
+        "review_prev_hash": {"category": "其他", "level": 1, "note": "复核存证链前一哈希"},
+        "review_hash": {"category": "其他", "level": 1, "note": "复核存证哈希"},
+        "created_at": {"category": "其他", "level": 1},
+    },
+    "governance_rules": {
+        "id": {"category": "其他", "level": 1},
+        "rule_key": {"category": "其他", "level": 1, "note": "规则键"},
+        "module": {"category": "其他", "level": 1, "note": "适用模块"},
+        "stage": {"category": "其他", "level": 1, "note": "适用阶段"},
+        "action": {"category": "其他", "level": 1, "note": "行动方向"},
+        "params": {"category": "其他", "level": 2,
+                   "note": "规则参数 JSON（阈值/数据域清单/属性名，无个人数据）"},
+        "version": {"category": "其他", "level": 1, "note": "版本号"},
+        "status": {"category": "其他", "level": 1, "note": "proposed/active/retired/rejected"},
+        "note": {"category": "其他", "level": 2, "note": "变更理由（可能含机构信息）"},
+        "source": {"category": "其他", "level": 1, "note": "manual/reflection（规则演化来源）"},
+        "replay_report": {"category": "公共卫生", "level": 2,
+                          "note": "回放报告 JSON（金标集指标 + 历史回放翻转计数，聚合量，无行级个人数据）"},
+        "proposed_by": {"category": "其他", "level": 1, "note": "提案人内部标识"},
+        "prev_hash": {"category": "其他", "level": 1, "note": "存证链前一哈希"},
+        "event_hash": {"category": "其他", "level": 1, "note": "版本行存证哈希"},
+        "created_at": {"category": "其他", "level": 1},
+        "activated_at": {"category": "其他", "level": 1},
+        "retired_at": {"category": "其他", "level": 1},
     },
 }
 

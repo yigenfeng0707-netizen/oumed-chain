@@ -87,3 +87,36 @@ def test_evidence_includes_conflict_ledger(client):
     assert item["reproducible"] is True
     assert "确定性规则检测" in item["caliber"]
     assert "双链" in item["caliber"]
+
+
+def test_evidence_includes_agent_decision_stack(client):
+    """Agent 分层决策四项证据在场：判别路由 / 参数抽取 / 置信度分流 / 规则演化。"""
+    resp = client.get("/api/evidence")
+    assert resp.status_code == 200
+    items = {i["key"]: i for i in resp.json()["items"]}
+    assert {"ask_router", "ask_params", "triage", "rule_evolution"} <= set(items)
+
+    # 判别路由：数字来自固定 seed 重训的留出集实测，并公开门控阈值
+    router = items["ask_router"]
+    assert router["reproducible"] is True
+    assert "Top-1" in router["value"] and "留出集" in router["sample"]
+    assert "非本页实时测量" in router["caliber"]  # 延迟只给验收线，不冒充实测
+
+    params = items["ask_params"]
+    assert "参数准确率" in params["value"] and "参数化查询 3 个" in params["caliber"]
+
+    # 置信度分流：如实声明「启发式、非临床验证、只标注不拦截」
+    triage = items["triage"]
+    assert "待复核" in triage["value"]
+    assert "非临床验证" in triage["caliber"] and "只标注不拦截" in triage["limitations"]
+
+    # 规则演化：金标回放口径 + 小样本局限
+    rules = items["rule_evolution"]
+    assert "准确率不降" in rules["caliber"] and "不作放行门" in rules["limitations"]
+
+
+def test_evidence_ask_eval_sample_tracks_eval_set(client):
+    """Ask-数链基线的样本数取自结果文件（不再写死旧的 62 条）。"""
+    resp = client.get("/api/evidence")
+    ask = next(i for i in resp.json()["items"] if i["key"] == "ask_eval")
+    assert ask["sample"].startswith("168 条") and "四项评分" in ask["caliber"]

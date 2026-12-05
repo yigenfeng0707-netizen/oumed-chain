@@ -74,6 +74,10 @@ TABLE_MAPPINGS: dict[str, TableMapping] = {
                                      "病历治理产物正式资产（脱敏+结构化，含存证链）"),
     "governance_conflicts": TableMapping("governance_conflicts", None, "infrastructure",
                                          "治理冲突台账（重复/矛盾检测+监管仲裁，含存证链）"),
+    "triage_items": TableMapping("triage_items", None, "infrastructure",
+                                 "置信度分流台账（智能体结论人工复核队列，含复核存证链）"),
+    "governance_rules": TableMapping("governance_rules", None, "infrastructure",
+                                     "可演化治理规则表（版本行存证链）"),
     # ---- 基础设施（不参与临床语义） ----
     "chat_conversations": TableMapping("chat_conversations", None, "infrastructure", "对话会话"),
     "chat_messages": TableMapping("chat_messages", None, "infrastructure", "对话消息"),

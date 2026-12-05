@@ -9,6 +9,7 @@
 
 - **底座（真实现）**：CDM 本体层（对标 NHS Foundry Ontology）→ 三家异构医院源 schema 映射归一 → 联邦学习（数据不出院）→ 差分隐私 → 审计存证链 → Solution Exchange 质保分发 → 数据产品流通 → 监管合规
 - **应用生态**：泛癌卫士（Oncoformer 泛癌预测，温附医 Cell 2026 模型）、影像卫士（医师在环）、脑电卫士、档案管家、政策参谋、权益管家等 9 个医疗智能体，作为数据产品的消费方与民生价值出口
+- **分层决策栈**：智能体的决策不由一个大模型包办，而按频率与风险分层——**判别路由**（高频意图走毫秒级判别头，不进 LLM）× **Schema 参数**（意图与参数联合抽取）× **置信度分流**（低置信结论进人工复核队列）× **规则演化**（治理规则提案→金标回放→上线/淘汰），与 L1/L2/L3 回写分级同构。见 [docs/Agent分层决策升级计划.md](docs/Agent分层决策升级计划.md)
 
 > 对标案例：NHS England × Palantir Foundry 联邦数据平台（FDP）——FDP 解决了「连接」，
 > 本平台同时解决「连接」与「数据主权」（原始数据不出院）。见
@@ -22,12 +23,15 @@ backend/
 │   ├── schema.py              #   23 个统一对象 + 属性权威来源（CI 硬校验）
 │   ├── mapping.py             #   物理表→CDM 映射注册表（新表未登记→测试红）
 │   ├── propagation.py         #   变更传播引擎（对标"场次取消→联动更新"，事件入存证链）
-│   └── ask.py                 #   Ask-数链（LLM 经本体问答，对标 Ask FDP）
+│   ├── router.py              #   判别式路由（System 1：TF-IDF 字符判别头 + 双阈值门控）
+│   └── ask.py                 #   Ask-数链（LLM 经本体问答 + Schema 参数抽取，对标 Ask FDP）
 ├── app/services/federated/    # ⭐ 联邦学习引擎（自研，纯CPU）
 │   ├── data_generator.py      #   3家真异构源 schema（列名/单位/编码互异）
 │   ├── mappers.py             #   源 schema→CDM 映射器（无映射层无法联邦——负向测试背书）
 │   └── engine.py              #   FedAvg + 差分隐私(DP-FedAvg) + 联邦统计
 ├── app/services/exchange_qa.py # ⭐ Solution Exchange 质保门（四规则+质保证书入存证链）
+├── app/services/triage.py     # ⭐ 置信度分流（结论带 confidence，低置信进人工复核队列）
+├── app/services/rule_evolution.py # ⭐ 治理规则演化（提案→金标回放→上线/淘汰，事件入存证链）
 ├── app/services/lighthouse.py #   标杆场景 KPI 看板（三场景四段式，口径公开）
 ├── app/services/evidence.py   #   证据透明（全部对外 KPI 口径/样本/局限/版本）
 ├── app/routers/federation.py  #   联邦任务API + 审计存证链(sha256串联)
@@ -99,18 +103,20 @@ pnpm install && pnpm dev   # .env.local 已指向 http://localhost:8100
 
 ### 落地阶段（进行中，见 `docs/生产化改造计划.md`）
 
-- [ ] **Agent 分层决策升级（进行中，见 [docs/Agent分层决策升级计划.md](docs/Agent分层决策升级计划.md)）**
+- [x] **Agent 分层决策升级（2026-12-05 全部交付，见 [docs/Agent分层决策升级计划.md](docs/Agent分层决策升级计划.md)）**
   - 立论：判别模型管频率、Schema 生成管理解、冻结 LLM+记忆管风险、规则引擎管底线——与 L1/L2/L3 回写分级同构
   - [x] P0-1 判别式路由（2026-12-04 交付）：TF-IDF 字符判别头（8 类概率分布 + 双阈值门控），关键词未命中的改写问题直路由跳过 LLM——held-out Top-1 98.3% / 门控覆盖 90% / 单次预测 <10ms，12 项测试（语料 300 条固定 seed 可复现，高置信兜底类跳过 LLM 直达 NL2SQL）
   - [x] P0-2 Schema 参数抽取（2026-12-04 交付）：对标 Xing4.0「category+args」——三个查询参数化（患者姓名/交易状态/任务状态），规则层（枚举+中文别名+姓名匹配）→ LLM Schema 层增强；SQL 模板 {filters} 绑定 + 字符白名单防注入 + validate_sql 终审；评估集扩到 168 条四项加权（意图/参数/对象/回答）全 100%，15 项测试
-  - [ ] P1 置信度分流（低置信结论进医师在环队列）；P2 治理规则演化（提案→回放验证→上线/淘汰）
+  - [x] P1 置信度分流（2026-12-05 交付）：健康卫士规则预警 + 泛癌卫士结论逐条带 confidence（在场证据 0.90 / 时序模式 0.80 / 数据缺失 0.35 / 真模型按就诊序列支撑度与年龄推断偏差折算 / 队列基线 0.20——规则校准的启发式，**非临床验证的校准概率**），低于阈值（默认 0.60，可经规则表演化）进人工复核队列；结论类字段按 4 级加密存储（确定性加密结论键做幂等去重），医师/院管仅见本院患者；复核存证链 + `triage.reviewed` 传播事件链，复核为终态；分流只标注不拦截，结论照常下发；管理后台治理台可见队列并复核，26 项测试
+  - [x] P2 治理规则演化（2026-12-05 交付）：质保门评估分线 / 4 级域清单 / 矛盾检测属性 / 分流阈值登记为可演化规则表——提案即自动跑金标集回放（准确率不降且误放行不增才准上线；金标不可用 fail-closed；上线前复验），劣化提案留痕为 rejected；上线 / 淘汰走传播事件链并处理存量影响（阈值上调后已自动通过的低置信结论回到队列、不再达标的在架应用标记复核）；无 active 版本回落代码默认值，存量质保门行为逐字不变；提案与上线分离（operator 提案、regulator 上线），34 项测试
+  - [x] P3 材料联动（2026-12-05）：① README 项目定位段与核心模块树补「分层决策栈」表述并挂计划链接；② 证据透明页补 `ask_router` / `ask_params` / `triage` / `rule_evolution` 四项（口径/样本/局限公开）；③ 答辩 QA 未增补（赛事已结束，仓库内无答辩 QA 文档）；④ 软著联动只出评估不出材料（[候选评估](docs/软著申请/软著候选评估-Agent分层决策新增.md)，新件待定名）；全量回归 855 passed / 1 skipped（M3 新增 62 项）
   - 对标：AgentJev（判别范式）/ 中国电信星辰 Xing4.0（Schema 统一协议，集团协同叙事）/ MICCAI SAGEAgent（成本感知+双重记忆）——证据强度声明见计划附言
 - [x] **FDP 对标升级（2026-12-04 交付，见 [docs/FDP对标升级改造计划.md](docs/FDP对标升级改造计划.md)）**
   - P0 语义底座：CDM 本体层（22 对象/26 关系边/29 表映射 CI 硬校验）、真异构源映射（含负向测试）、变更传播引擎（事件入存证链）、Ask-数链（LLM 经本体问答 + 可解释面板）
   - P1 质保分发：Solution Exchange 四规则质量门（PHI 零残留/评估分数/数据分级/安全扫描）→ 质保证书入存证链 → 自动上架市场；一线自建通道 + [质保指南](docs/一线自建应用质保指南.md)；跨院采用/调用/评分统计
   - P2 回写分层与标杆场景：12 智能体 L1/L2/L3 分级登记（治理产物 L2 闭环：persist 直入正式资产）；三场景四段式 KPI 看板 + 测量脚本
   - P3 治理与证据：委托方治理台（审批/审计/报表一屏）；证据透明页（口径/样本/局限/版本 + NHS 案例引用声明）；「整合而非取代」接入清单（部署文档第 8 章）
-- [ ] P0 安全合规：~~生产鉴权（JWT+RBAC）~~ ✅（双模鉴权 + 五角色 RBAC）；~~等保三级整改（代码侧）~~ ✅（审计留存 180 天归档 + 敏感字段 AES-256-GCM 存储加密 + 登录失败指数退避锁定 + SQLite 在线备份脚本 + 安全响应头/TLS 1.3 反代模板）；~~数据分类分级制度~~ ✅（[管理办法](docs/数据分类分级管理办法.md)：GB/T 39725×GB/T 43697 双框架 + 字段级台账 `app/data_classification.py` 25 表 100% 覆盖 CI 硬校验）；PIA 评估双审签署（外部）、等保测评初测（外部）；625 测试全绿
+- [ ] P0 安全合规：~~生产鉴权（JWT+RBAC）~~ ✅（双模鉴权 + 五角色 RBAC）；~~等保三级整改（代码侧）~~ ✅（审计留存 180 天归档 + 敏感字段 AES-256-GCM 存储加密 + 登录失败指数退避锁定 + SQLite 在线备份脚本 + 安全响应头/TLS 1.3 反代模板）；~~数据分类分级制度~~ ✅（[管理办法](docs/数据分类分级管理办法.md)：GB/T 39725×GB/T 43697 双框架 + 字段级台账 `app/data_classification.py` 32 表 100% 覆盖 CI 硬校验）；PIA 评估双审签署（外部）、等保测评初测（外部）；625 测试全绿
 - [ ] P1 联邦真实部署：~~医院侧节点程序~~ ✅（[Node Agent 独立包](backend/node_agent/)：Docker 单容器 + 本地训练 + AES-GCM 参数加密上行 + 平台 Coordinator（FedAvg 聚合/节点鉴权/存证链），16 项测试全绿，[部署与抓包演练方案](docs/联邦节点部署与演练方案.md)）；~~节点认证与传输安全（mTLS/密钥轮换）~~ ✅（enc2 信封多版本密钥环 + [轮换脚本](backend/scripts/rotate_federation_key.py)（泄露后历史密文永久不可解）+ nginx mTLS 模板与证书一键签发，18 项安全测试含 socketpair 真实握手中间人拒绝验证）；~~断点续训与容错~~ ✅（恶意参数余弦检测 422 拒绝不落库 + 任务 pause/resume 断点续训（final_auc 与不间断一致）+ last_seen 存活可见性/任务 progress，6 项容错测试，[拔节点演练步骤](docs/联邦节点部署与演练方案.md)）；~~正式隐私预算核算~~ ✅（零依赖 RDP 矩会计 + 任务 result.privacy 形式化 (ε, δ) 报告，8 项测试含已知值对照与集成互验）；双机实操演练、内部安全评审待办
 - [ ] P2 平台生产化：~~PostgreSQL 迁移~~ ✅（[Alembic 迁移体系](backend/migrations/)：baseline 全量表 + 连接串统一读 DATABASE_URL，SQLite 开发/PG 生产同一套脚本，迁移幂等与 metadata 一致性测试，docker PG16 实测 + 应用读写冒烟通过，`cd backend && python -m alembic upgrade head`）；监控告警（[deploy/monitoring](deploy/monitoring/)：Prometheus 抓取 + 告警规则 + Grafana 看板，compose `--profile monitoring`）；~~多租户~~ ✅（医院级租户隔离：hospitals 租户表 + users/nodes/jobs.hospital_id 归属（增量迁移 b7d2e8f4a1c9）+ token 签名 payload 绑定租户（向后兼容旧格式）+ 管理面租户守卫——hospital_admin 列表 scope 过滤/跨租户写 403/非本院任务 404 隐藏 + 医院租户 CRUD（超管）+ 计费计量日报 `tenant_usage_daily`（federated_jobs/node_updates 同事务 upsert）+ `/api/admin/tenants/usage` 报表，10 项测试覆盖"租户 A 无法访问租户 B 任何资源"与计量精确一致）；~~存证链外部锚定~~ ✅（[chain_anchor.py](backend/app/services/chain_anchor.py)：联邦+交易双链尖合并 → RFC 3161 可信时间戳（零依赖 DER 编码，freetsa.org 默认）+ [定时锚定调度器](backend/app/services/anchor_scheduler.py)（每日，TSA 不可达降级 offline 留痕可补锚）+ 管理端锚定/令牌查询与公开视图（不泄露令牌），12 项测试全绿；司法鉴定效力意见属外部待办）；~~LLM 服务生产化~~ ✅（[压测+生产化报告](docs/LLM并发压测报告.md)：全局并发限流 8 路覆盖主备/视觉通道（`LLM_MAX_CONCURRENCY`）+ Chroma ONNX 启动预热 + 病历结构化准确率评估集 200 条标注对照——实测 99.94%（验收 ≥95%），评估集生成器/评分模块/评测脚本可复现）；双机演练、等保测评、内部评审待办
 - [ ] P3 商业化：计费对账、数据交易所挂牌、软著受理 + 专利

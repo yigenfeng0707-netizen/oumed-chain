@@ -177,3 +177,46 @@ def reset_router() -> None:
     global _ROUTER
     with _ROUTER_LOCK:
         _ROUTER = None
+
+
+# 证据透明页测量缓存：None=未测，{}=测量失败（返回 None），dict=结果
+_METRICS: dict | None = None
+
+
+def holdout_metrics() -> dict | None:
+    """固定 seed 重训并在 holdout 上测量（证据透明页口径）；数据缺失/异常返回 None。
+
+    与 tests/test_ask_router.py 的验收测量同一算法：Top-1、门控覆盖率、门控精度。
+    只读语料、不动线上单例；进程内只算一次。
+    """
+    global _METRICS
+    if _METRICS is not None:
+        return _METRICS or None
+    try:
+        data = json.loads(_DATA_PATH.read_text(encoding="utf-8"))
+        holdout = data.get("holdout") or []
+        if not holdout:
+            raise ValueError("语料缺 holdout")
+        router = AskRouter()
+        router.train(data)
+        correct = gated = gated_correct = 0
+        for it in holdout:
+            info = router.predict(it["text"])
+            if info is None:
+                continue
+            hit = info["label"] == it["label"]
+            correct += hit
+            if info["gated"]:
+                gated += 1
+                gated_correct += hit
+        _METRICS = {
+            "train": len(data.get("train") or []), "holdout": len(holdout),
+            "top1": round(correct / len(holdout), 4),
+            "gate_coverage": round(gated / len(holdout), 4),
+            "gate_precision": round(gated_correct / gated, 4) if gated else None,
+            "seed": _SEED, "prob_threshold": PROB_THRESHOLD, "margin_threshold": MARGIN_THRESHOLD,
+        }
+    except Exception as e:  # noqa: BLE001
+        logger.warning("判别路由验收测量失败: %s", e)
+        _METRICS = {}
+    return _METRICS or None

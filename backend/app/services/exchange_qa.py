@@ -11,6 +11,10 @@ NHS 口径：应用须打包并做质量保证才可跨医院分发，形成按�
 4. security_scan      安全扫描：已扫描且无高危项
 
 全部通过 → 签发质保证书（sha256 哈希）并入存证链，自动上架「应用」类数据产品。
+
+规则参数可演化（P2）：评估分线与 4 级域清单的代码默认值由规则目录
+（rule_evolution.RULE_CATALOG）持有；规则表有 active 版本时，调用方把
+`active_params(db)` 的结果经 `rules` 传入即生效（热生效，无全局缓存）。
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data_classification import get_field_level
 from app.models import DataProduct, ExchangeAdoption, ExchangeApplication
+from app.services import rule_evolution
 from app.services.governance import deidentify
 from app.services.ontology.schema import CDM_OBJECTS
 
@@ -33,15 +38,9 @@ logger = logging.getLogger(__name__)
 
 QA_RULES = ("phi_zero_residual", "eval_score", "data_classification", "security_scan")
 
-# 评估分数默认阈值（manifest.eval_evidence.threshold 可覆盖，下限 0.60）
-DEFAULT_EVAL_THRESHOLD = 0.70
-MIN_EVAL_THRESHOLD = 0.60
-
-# 4 级（敏感健康医疗数据）CDM 对象：触及即要求隐私技术+同意依据
-LEVEL4_OBJECTS = {
-    "encounter", "condition", "medication", "eeg_session", "imaging_study",
-    "cancer_assessment", "archive_document", "archive_record", "archive_attachment",
-}
+# 可演化规则的键（默认值见 rule_evolution.RULE_CATALOG）
+_EVAL_RULE = "exchange.eval_threshold"
+_CLASSIFICATION_RULE = "exchange.level4_domains"
 
 MANIFEST_TEXT_FIELDS = ("capability", "description", "eval_notes", "security_notes")
 
@@ -63,7 +62,8 @@ def _rule_phi(manifest: dict) -> dict:
             if not passed else "自由文本 PHI 扫描零残留"}
 
 
-def _rule_eval(manifest: dict) -> dict:
+def _rule_eval(manifest: dict, rules: dict | None = None) -> dict:
+    p = rule_evolution.params(rules, _EVAL_RULE)
     evidence = manifest.get("eval_evidence") or {}
     try:
         value = float(evidence.get("value"))
@@ -71,10 +71,10 @@ def _rule_eval(manifest: dict) -> dict:
         return {"rule": "eval_score", "passed": False,
                 "detail": "缺评估证据 eval_evidence.value（数值）"}
     try:
-        threshold = float(evidence.get("threshold", DEFAULT_EVAL_THRESHOLD))
+        threshold = float(evidence.get("threshold", p["threshold"]))
     except (TypeError, ValueError):
-        threshold = DEFAULT_EVAL_THRESHOLD
-    threshold = max(threshold, MIN_EVAL_THRESHOLD)
+        threshold = p["threshold"]
+    threshold = max(threshold, p["min_threshold"])
     metric = str(evidence.get("metric", "accuracy"))
     passed = value >= threshold
     return {"rule": "eval_score", "passed": passed,
@@ -97,7 +97,8 @@ def _table_fields(table: str) -> list[str]:
     return list(registry().get(table, {}))
 
 
-def _rule_classification(manifest: dict) -> dict:
+def _rule_classification(manifest: dict, rules: dict | None = None) -> dict:
+    level4_objects = set(rule_evolution.params(rules, _CLASSIFICATION_RULE)["objects"])
     domains = manifest.get("data_domains") or []
     if not domains:
         return {"rule": "data_classification", "passed": False,
@@ -106,7 +107,7 @@ def _rule_classification(manifest: dict) -> dict:
     if unknown:
         return {"rule": "data_classification", "passed": False,
                 "detail": f"未知数据域（非 CDM 对象）：{unknown}"}
-    level4 = [d for d in domains if d in LEVEL4_OBJECTS]
+    level4 = [d for d in domains if d in level4_objects]
     if level4:
         has_privacy = bool(str(manifest.get("privacy_tech") or "").strip())
         has_consent = bool(str(manifest.get("consent_basis") or "").strip())
@@ -139,10 +140,10 @@ def _rule_security(manifest: dict) -> dict:
             "detail": f"安全扫描通过（扫描器 {scan.get('scanner', '未注明')}，高危 0）"}
 
 
-def run_qa(manifest: dict) -> list[dict]:
-    """执行四规则质量门，返回逐规则结论。"""
-    return [_rule_phi(manifest), _rule_eval(manifest),
-            _rule_classification(manifest), _rule_security(manifest)]
+def run_qa(manifest: dict, rules: dict | None = None) -> list[dict]:
+    """执行四规则质量门，返回逐规则结论。rules=规则表 active 参数（缺省回落代码默认值）。"""
+    return [_rule_phi(manifest), _rule_eval(manifest, rules),
+            _rule_classification(manifest, rules), _rule_security(manifest)]
 
 
 def certificate_hash_for(app: ExchangeApplication) -> str:
@@ -179,7 +180,7 @@ async def submit_application(db: AsyncSession, *, app_name: str, provider: str,
                              manifest: dict, version: str = "1.0",
                              self_built: bool = False) -> ExchangeApplication:
     """提交上架申请：自动质量门 → 全过签发证书并自动上架数据产品。"""
-    qa = run_qa(manifest)
+    qa = run_qa(manifest, await rule_evolution.active_params(db))
     all_passed = all(r["passed"] for r in qa)
     app = ExchangeApplication(
         id=str(uuid.uuid4()),

@@ -709,3 +709,94 @@ class GovernanceConflict(Base):
     @property
     def payload_b_json(self) -> dict:
         return json.loads(self.payload_b or "{}")
+
+
+class TriageItem(Base):
+    """置信度分流台账（P1 · 对标 SAGEAgent 不确定性驱动的决策与人工在环）。
+
+    智能体结论按置信度分流并留痕（不落姓名/原文/PHI，仅内部用户标识）：
+    - auto     高置信自动通过（同一结论重复出现只累计 occurrences）；
+    - pending  低置信进入医师/监管复核队列（同一结论仅一条在队，幂等）；
+    - approved / rejected  人工复核结论（终态：同一结论再次出现只累计次数，
+              不重新入队——复核决定对后续同名结论持续生效）。
+
+    幂等键 = (source, subject_ref, conclusion_key)；人群级结论（如队列基线）
+    subject_ref 为空，全平台共用一条。状态只会自动向「更需要人工关注」的方向
+    迁移（auto → pending，分流阈值上调时），离开 pending 必须经过人工复核。
+
+    confidence 为「补齐信息后结论不被改写」的估计（模型自报 + 规则校准）：
+    基于在场证据的规则置信高；基于数据缺失的规则置信低（他院就诊/外购药即可改写）。
+
+    分级：结论键/结论/依据说明/复核意见与用户标识组合即构成推断性健康评估
+    （管理办法判级规则 2），按 4 级存储加密；conclusion_key 需等值去重，用确定性
+    加密（小枚举集合，与 body_records.organ 同款权衡）。复核动作另经传播事件链
+    留痕（propagation_events，事件类型 triage.reviewed），两链可分别验证。
+    """
+
+    __tablename__ = "triage_items"
+
+    id = Column(String(36), primary_key=True)
+    source = Column(String(30), nullable=False)  # cancer / health_alert
+    subject_ref = Column(String(50), default="", index=True)  # 内部用户标识（不落 PHI）；人群级结论为空
+    # P2.3 多租户：结论所属患者的医院租户（NULL=平台/患者侧用户）；医师/院管按本院 scope 复核
+    hospital_id = Column(Integer, index=True, nullable=True)
+    # 等保三级·存储加密：结论键（规则名/癌种+时相）与用户组合即推断性健康评估（4 级）；
+    # 确定性加密——分流幂等去重按等值查找（小枚举集合）
+    conclusion_key = Column(DeterministicString, nullable=False, index=True)
+    conclusion = Column(EncryptedString, default="")  # 结论摘要（不含姓名/原文；4 级加密）
+    confidence = Column(Float, nullable=False)
+    threshold = Column(Float, nullable=False)  # 分流时生效阈值（口径留痕）
+    basis = Column(String(30), default="")  # 置信度依据：presence/pattern/absence/model/population_baseline
+    reason = Column(EncryptedText, default="")  # 置信度构成说明（含档案年龄等评估依据，4 级加密）
+    status = Column(String(20), nullable=False, default="pending", index=True)  # auto/pending/approved/rejected
+    occurrences = Column(Integer, default=1)  # 同一结论出现次数（留痕累计）
+    last_seen_at = Column(DateTime, nullable=True)
+    reviewer_id = Column(String(50), default="")
+    review_note = Column(EncryptedText, default="")  # 复核意见（可能含临床判断，4 级加密）
+    reviewed_at = Column(DateTime, nullable=True)
+    review_prev_hash = Column(String(64), nullable=True)
+    review_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class GovernanceRule(Base):
+    """可演化治理规则表（P2 · 对标 SAGEAgent 语义记忆：规则「提出-检查-淘汰」）。
+
+    治理规则（质保门评估分线 / 4 级数据域清单 / 冲突检测属性 / 分流阈值）登记为
+    带版本的状态行：提案 → 金标集回放验证（指标不劣化才准上线）→ 上线/淘汰。
+    - proposed  已提案且回放通过，待 regulator 上线；
+    - rejected  回放劣化（提案即拒，或上线复验时劣化）——保留为「想改但被拒」的留痕；
+    - active    生效中；每条规则键同一时刻至多一个 active 版本；
+    - retired   被新版本替换或人工淘汰。
+    无 active 版本时回落代码默认值（与规则表引入前行为逐字一致）。上线/淘汰动作
+    另经传播事件链留痕（rule.activated / rule.retired，含存量对象受影响闭包）。
+    全部版本行 sha256 链留痕：谁/何时/为什么改。
+    """
+
+    __tablename__ = "governance_rules"
+
+    id = Column(String(36), primary_key=True)
+    rule_key = Column(String(60), nullable=False, index=True)  # exchange.eval_threshold 等
+    module = Column(String(30), nullable=False)  # 适用模块：exchange_qa / conflict / triage
+    stage = Column(String(30), nullable=False)  # 适用阶段：apply / detect / triage
+    action = Column(String(30), nullable=False)  # 行动方向：reject / detect / review
+    params = Column(Text, default="{}")  # JSON 规则内容
+    version = Column(Integer, nullable=False, default=1)
+    status = Column(String(20), nullable=False, default="proposed", index=True)  # proposed/active/retired/rejected
+    note = Column(String(500), default="")  # 为什么改
+    source = Column(String(30), default="manual")  # manual / reflection（规则演化来源）
+    replay_report = Column(Text, default="{}")  # JSON 回放报告（自动生成，随版本留痕）
+    proposed_by = Column(String(50), default="")
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    activated_at = Column(DateTime, nullable=True)
+    retired_at = Column(DateTime, nullable=True)
+
+    @property
+    def params_json(self) -> dict:
+        return json.loads(self.params or "{}")
+
+    @property
+    def replay_report_json(self) -> dict:
+        return json.loads(self.replay_report or "{}")

@@ -61,7 +61,7 @@ def test_new_table_would_fail_ci():
 
 
 def test_every_table_mapped_to_object_or_infrastructure():
-    """25 张表：非基础设施表必须指向对象；基础设施表不得指向对象。"""
+    """32 张表：非基础设施表必须指向对象；基础设施表不得指向对象。"""
     for table, m in mapping.registry().items():
         if m.kind == "infrastructure":
             assert m.object_key is None, f"{table} 基础设施表不应指向对象"
@@ -311,7 +311,7 @@ def test_router_mappings(client):
     resp = client.get("/api/ontology/mappings")
     assert resp.status_code == 200
     body = resp.json()
-    assert len(body["mappings"]) == 30
+    assert len(body["mappings"]) == 32
     assert body["validation"] == {}
     assert "federation_ehr" in body["external_sources"]
 

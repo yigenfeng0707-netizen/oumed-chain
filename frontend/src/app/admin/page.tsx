@@ -40,7 +40,8 @@ import {
   Gavel,
 } from "lucide-react";
 import { motion } from "framer-motion";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, type GovernanceCall } from "@/lib/api";
+import { AgentGovernancePanels } from "@/components/agent-governance-panels";
 
 const TOKEN_KEY = "oumed_admin_token";
 
@@ -128,6 +129,16 @@ interface CommissionerOverview {
     last_anchor: { created_at: string | null; status: string; tip_hash: string | null };
   };
   reports: { hospital_tenants: number; market_total_amount: number };
+  // Agent 分层决策（P1/P2）：低置信结论复核队列 + 可演化治理规则（详情见下方治理面板）
+  triage: {
+    by_status: Record<string, number>;
+    threshold: number;
+    queue: Array<{ id: string; conclusion: string; confidence: number; basis_label: string }>;
+  };
+  rules: {
+    overrides_active: number;
+    items: Array<{ key: string; label: string; source: string; version: number | null }>;
+  };
   note: string;
 }
 
@@ -193,18 +204,35 @@ export default function AdminPage() {
   }, []);
 
   const authFetch = useCallback(
-    async (path: string): Promise<Response | null> => {
+    async (path: string, init?: RequestInit): Promise<Response | null> => {
       if (!token) return null;
       try {
         return await fetch(`${API_BASE}${path}`, {
-          headers: { "X-Admin-Token": token },
-          signal: AbortSignal.timeout(30000),
+          ...init,
+          headers: { "X-Admin-Token": token, ...(init?.headers as Record<string, string> | undefined) },
+          signal: init?.signal ?? AbortSignal.timeout(30000),
         });
       } catch {
         return null;
       }
     },
     [token]
+  );
+
+  // 治理面板用：带状态码与响应体的请求（4xx 的 detail 需要原样展示）
+  const govCall = useCallback<GovernanceCall>(
+    async (path, init) => {
+      const res = await authFetch(path, init);
+      if (!res) return { ok: false, status: 0, body: null };
+      let body: unknown = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      return { ok: res.ok, status: res.status, body };
+    },
+    [authFetch]
   );
 
   const loadPayments = useCallback(async () => {
@@ -595,7 +623,7 @@ export default function AdminPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
                     <div className="rounded-lg bg-slate-50 p-3 text-center">
                       <div className="text-xl font-bold text-slate-800">{commissioner.approvals.certified_apps}</div>
                       <div className="text-[11px] text-muted-foreground">质保应用在架</div>
@@ -611,6 +639,16 @@ export default function AdminPage() {
                     <div className="rounded-lg bg-slate-50 p-3 text-center">
                       <div className="text-xl font-bold text-slate-800">¥{commissioner.reports.market_total_amount.toLocaleString()}</div>
                       <div className="text-[11px] text-muted-foreground">市场成交总额</div>
+                    </div>
+                    <div className="rounded-lg bg-amber-50 p-3 text-center">
+                      <div className="text-xl font-bold text-amber-700">{commissioner.triage.by_status.pending || 0}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        待复核低置信结论（阈值 {(commissioner.triage.threshold * 100).toFixed(0)}%）
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-3 text-center">
+                      <div className="text-xl font-bold text-slate-800">{commissioner.rules.overrides_active}</div>
+                      <div className="text-[11px] text-muted-foreground">规则演化生效覆盖</div>
                     </div>
                   </div>
                   <div className="grid gap-3 md:grid-cols-2">
@@ -638,6 +676,13 @@ export default function AdminPage() {
                   </div>
                 </CardContent>
               </Card>
+            </motion.div>
+          )}
+
+          {/* Agent 分层决策（P1 置信度分流 / P2 规则演化）：复核队列 + 规则提案-回放-上线 */}
+          {commissioner && (
+            <motion.div {...fadeIn} transition={{ duration: 0.4, delay: 0.5 }}>
+              <AgentGovernancePanels call={govCall} />
             </motion.div>
           )}
 

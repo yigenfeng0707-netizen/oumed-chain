@@ -43,6 +43,25 @@ def load_drug_rules() -> dict:
     return _DRUG_RULES_CACHE
 
 
+# ============================================================
+# 结论置信度校准（P1 置信度分流：confidence / basis / confidence_reason）
+# ============================================================
+
+# 依据类别 → 基准置信度。口径为「补齐信息后结论不被改写」的估计——规则校准的
+# 启发式，非校准概率：在场证据不因补数据被推翻；数据缺失类结论在他院就诊/
+# 外购药补齐后即改写；时序模式介于两者之间。分流见 services/triage.py。
+_BASIS_BASE = {"presence": 0.90, "pattern": 0.80, "absence": 0.35}
+
+
+def _calibrate(alert: dict, key: str, basis: str, reason: str, delta: float = 0.0) -> dict:
+    """给预警结论标注置信度；triage_key 同时是分流台账的幂等结论键。"""
+    alert["triage_key"] = key
+    alert["basis"] = basis
+    alert["confidence"] = round(min(0.99, max(0.01, _BASIS_BASE[basis] + delta)), 2)
+    alert["confidence_reason"] = reason
+    return alert
+
+
 @dataclass
 class HealthReport:
     """健康评估报告"""
@@ -226,7 +245,8 @@ def _check_drug_interactions(meds_raw: list, user_name: str) -> list[dict]:
         a_match = [n for n in med_names if any(a in n for a in rule.get("drug_a_match", []))]
         b_match = [n for n in med_names if any(b in n for b in rule.get("drug_b_match", []))]
         if a_match and b_match:
-            warnings.append({
+            # 两药均在购药记录即成立，但规则未校验是否同期服用——置信度据此下调
+            warnings.append(_calibrate({
                 "level": rule.get("severity", "medium"),
                 "severity": rule.get("severity", "medium"),
                 "icon": {"high": "🔴", "medium": "🟡", "low": "🟢"}.get(rule.get("severity"), "🟡"),
@@ -240,7 +260,9 @@ def _check_drug_interactions(meds_raw: list, user_name: str) -> list[dict]:
                 ] + [
                     {"type": "medication", "name": n, "category": rule.get("drug_b")} for n in b_match
                 ],
-            })
+            }, f"drug_interaction:{'+'.join(sorted(a_match + b_match))}", "presence",
+                "两药均在购药记录，但未校验是否同期服用——补齐用药时段后可能不再适用",
+                delta=-0.15))
     return warnings
 
 
@@ -256,7 +278,7 @@ def _scan_alerts(profile, meds_raw, chronic, visit_6m, visit_total, age, drug_wa
     # 规则 1：多种慢病综合管理（high）
     if len(chronic) >= 2:
         chronic_meds = list({m.get("name") for m in meds_raw if m.get("is_chronic")})
-        alerts.append({
+        alerts.append(_calibrate({
             "level": "high", "severity": "high", "icon": "🔴",
             "title": "多种慢病综合管理",
             "description": f"检测到{name}患有{'、'.join(chronic)}（共{len(chronic)}种慢病），正在服用 {len(chronic_meds)} 种慢病药物。多种慢病并存增加并发症风险。",
@@ -265,9 +287,9 @@ def _scan_alerts(profile, meds_raw, chronic, visit_6m, visit_total, age, drug_wa
             "timestamp": now_iso,
             "evidence": [{"type": "medication", "name": n} for n in chronic_meds[:3]] +
                         [{"type": "diagnosis", "disease": c} for c in chronic],
-        })
+        }, "multi_chronic", "presence", "依据在场慢病诊断与慢病用药记录，补齐数据不会推翻"))
 
-    # 规则 2：用药相互作用（来自 drug_warnings，high/medium）
+    # 规则 2：用药相互作用（来自 drug_warnings，high/medium；置信度已在检测时标注）
     for w in drug_warnings:
         if w.get("severity") in ("high", "medium"):
             alerts.append({**w, "timestamp": now_iso,
@@ -287,7 +309,7 @@ def _scan_alerts(profile, meds_raw, chronic, visit_6m, visit_total, age, drug_wa
 
     # 规则 5：就医频率异常
     if visit_6m == 0 and chronic:
-        alerts.append({
+        alerts.append(_calibrate({
             "level": "medium", "severity": "medium", "icon": "🟡",
             "title": "慢病随访缺失",
             "description": f"{name}近 6 个月无就诊记录，但有慢病史（{'、'.join(chronic)}），建议定期随访。",
@@ -295,9 +317,10 @@ def _scan_alerts(profile, meds_raw, chronic, visit_6m, visit_total, age, drug_wa
             "action": "建议每月至少 1 次慢病门诊随访",
             "timestamp": now_iso,
             "evidence": [{"type": "visit_count", "count": visit_6m, "period": "6个月"}],
-        })
+        }, "followup_missing", "absence",
+            "依据「近 6 个月无就诊记录」——他院随访补齐后即改写"))
     elif visit_6m >= 8:
-        alerts.append({
+        alerts.append(_calibrate({
             "level": "medium", "severity": "medium", "icon": "🟡",
             "title": "就医频繁提示",
             "description": f"近 6 个月就诊 {visit_6m} 次，频次较高，建议关注是否存在慢病加重。",
@@ -305,11 +328,12 @@ def _scan_alerts(profile, meds_raw, chronic, visit_6m, visit_total, age, drug_wa
             "action": "建议与主治医生沟通，制定长期治疗方案",
             "timestamp": now_iso,
             "evidence": [{"type": "visit_count", "count": visit_6m, "period": "6个月"}],
-        })
+        }, "frequent_visits", "presence",
+            f"依据在场就诊次数（近 6 个月 {visit_6m} 次），补齐数据只会巩固"))
 
     # 规则 6：高龄健康关注
     if age >= 70:
-        alerts.append({
+        alerts.append(_calibrate({
             "level": "medium", "severity": "medium", "icon": "🟡",
             "title": "高龄健康关注",
             "description": f"{age}岁属于医疗重点关注人群，心脑血管和跌倒风险升高。",
@@ -317,27 +341,27 @@ def _scan_alerts(profile, meds_raw, chronic, visit_6m, visit_total, age, drug_wa
             "action": "建议每半年进行心脑血管专项检查",
             "timestamp": now_iso,
             "evidence": [{"type": "age", "value": age}],
-        })
+        }, "senior_attention", "presence", "依据档案年龄（在场事实），补齐数据不会推翻"))
     elif age >= 65:
-        alerts.append({
+        alerts.append(_calibrate({
             "level": "low", "severity": "low", "icon": "🟢",
             "title": "高龄健康关注",
             "description": f"{age}岁以上建议加强心脑血管健康监测。",
             "suggestion": "建议每年体检，关注心脑血管健康",
             "action": "建议每年体检，关注心脑血管健康",
             "timestamp": now_iso,
-        })
+        }, "senior_attention", "presence", "依据档案年龄（在场事实），补齐数据不会推翻"))
 
     # 规则 7：年度体检提醒（无就诊且无慢病）
     if visit_6m == 0 and not chronic:
-        alerts.append({
+        alerts.append(_calibrate({
             "level": "low", "severity": "low", "icon": "🟢",
             "title": "年度体检提醒",
             "description": f"{name}近 6 个月无就诊记录，建议安排年度体检。",
             "suggestion": "建议进行包含血糖、血脂、肝肾功能在内的全面体检",
             "action": "建议进行包含血糖、血脂、肝肾功能在内的全面体检",
             "timestamp": now_iso,
-        })
+        }, "annual_checkup", "absence", "依据「近 6 个月无就诊记录」——院外体检补齐后即改写"))
 
     # 按等级排序
     order = {"high": 0, "medium": 1, "low": 2}
@@ -377,7 +401,7 @@ def _check_medication_pattern(meds_raw: list, name: str) -> dict | None:
             from_days = cfg.get("from_days", 30)
             to_days = cfg.get("to_days", 20)
             if prev_gap >= from_days and recent_gap <= to_days:
-                return {
+                return _calibrate({
                     "level": "high", "severity": "high", "icon": "🔴",
                     "title": f"{drug}购药间隔缩短",
                     "description": f"检测到{name}的{drug}购药间隔从 {prev_gap} 天缩短至 {recent_gap} 天，提示用药量增加或病情可能变化。",
@@ -386,7 +410,8 @@ def _check_medication_pattern(meds_raw: list, name: str) -> dict | None:
                     "evidence": [
                         {"type": "medication", "name": drug, "prev_gap_days": prev_gap, "recent_gap_days": recent_gap},
                     ],
-                }
+                }, f"med_pattern:{drug}", "pattern",
+                    f"依据本院购药间隔的时序模式（前次 {prev_gap} 天 → 最近 {recent_gap} 天），他院购药记录可能弱化")
     return None
 
 
@@ -406,14 +431,15 @@ def _check_medication_gap(meds_raw: list, name: str) -> dict | None:
             d = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
             days_ago = (now - d).days
             if days_ago > threshold:
-                return {
+                return _calibrate({
                     "level": "medium", "severity": "medium", "icon": "🟡",
                     "title": f"{m.get('name')}可能用药中断",
                     "description": f"{name}的慢病药{m.get('name')}已 {days_ago} 天未购买，超过推荐间隔 {threshold} 天，可能存在用药中断。",
                     "suggestion": "建议尽快补购并规律服药，用药中断可能导致病情波动",
                     "action": "建议尽快补购并规律服药",
                     "evidence": [{"type": "medication", "name": m.get("name"), "days_since_last": days_ago}],
-                }
+                }, f"med_gap:{m.get('name')}", "absence",
+                    f"依据「已 {days_ago} 天未购买（阈值 {threshold} 天）」——外购药或他院开药即可改写")
         except Exception:
             continue
     return None

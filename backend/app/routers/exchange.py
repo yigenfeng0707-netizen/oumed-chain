@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.deps import SessionDep, require_roles
 from app.models import ExchangeAdoption, ExchangeApplication
-from app.services import exchange_qa
+from app.services import exchange_qa, rule_evolution
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/exchange", tags=["Solution Exchange"])
@@ -87,7 +87,8 @@ async def review(app_id: str, req: ReviewRequest, db: AsyncSession = Depends(get
         row.status = "delisted"
         row.reviewer_note = req.note or "运营下架"
     else:  # certify
-        qa = exchange_qa.run_qa(row.manifest_json)
+        qa = exchange_qa.run_qa(row.manifest_json,
+                                await rule_evolution.active_params(db))
         if not all(r["passed"] for r in qa):
             raise HTTPException(status_code=422, detail="质量门未全部通过，不能签发质保证书")
         row.status = "certified"

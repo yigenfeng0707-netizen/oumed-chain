@@ -36,7 +36,9 @@ from app.routers import (
     ontology,
     payments,
     policy,
+    rules,
     security,
+    triage,
     users,
 )
 from app.services import orchestrator
@@ -159,6 +161,8 @@ app.include_router(federation.router)
 app.include_router(federation_nodes.router)
 app.include_router(governance.router)
 app.include_router(conflicts.router)
+app.include_router(triage.router)
+app.include_router(rules.router)
 app.include_router(marketplace.router)
 app.include_router(ontology.router)
 app.include_router(exchange.router)

@@ -27,12 +27,46 @@ DISCLAIMER = "基于 Oncoformer 研究模型的演示输出（温附医团队，
 # 患者级 max 概率 → 风险分层（演示口径）
 _LEVELS = ((0.6, "高"), (0.3, "中"), (0.0, "低"))
 
+# 结论置信度校准（P1 置信度分流：风险行带 confidence / basis / confidence_reason）
+_MODEL_BASE_CONFIDENCE = 0.80   # 真模型个体预测的基准
+_BASELINE_CONFIDENCE = 0.20     # 队列回退：人群占比基线不是个体结论
+_MIN_VISITS = 3                 # 就诊序列低于此次数视为证据支撑不足
+
 
 def _level(p: float) -> str:
     for th, name in _LEVELS:
         if p >= th:
             return name
     return "低"
+
+
+def _model_confidence(raw: dict[str, Any], profile: dict[str, Any]) -> tuple[float, str]:
+    """真模型结论的置信度——「补齐信息后结论不被改写」的启发式估计，非校准概率。
+
+    用两个模型自报信号折算：就诊序列次数（证据支撑度）、模型推断年龄与档案
+    年龄的偏差（报告正文已把该偏差列为可信度参考信号）。
+    """
+    confidence = _MODEL_BASE_CONFIDENCE
+    notes = []
+    n_visits = raw.get("n_visits")
+    if not n_visits or n_visits < _MIN_VISITS:
+        confidence -= 0.15
+        notes.append(f"就诊序列仅 {n_visits or 0} 次，证据支撑不足")
+    else:
+        notes.append(f"就诊序列 {n_visits} 次")
+    pred_age, profile_age = raw.get("pred_age"), profile.get("age")
+    if pred_age is None or profile_age is None:
+        confidence -= 0.10
+        notes.append("缺少年龄推断信号，无法交叉校验")
+    else:
+        deviation = abs(float(pred_age) - float(profile_age))
+        if deviation > 10:
+            confidence -= 0.30
+        elif deviation > 5:
+            confidence -= 0.15
+        notes.append(f"模型推断年龄 {float(pred_age):.0f} 岁与档案年龄 {profile_age} 岁"
+                     f"偏差 {deviation:.0f} 岁")
+    return round(max(0.05, min(0.95, confidence)), 2), "；".join(notes)
 
 
 def status() -> dict[str, Any]:
@@ -128,6 +162,9 @@ def _build_report(
     scores = raw["scores"]
     concurrent = _risk_rows(scores["concurrent"])
     future = _risk_rows(scores["future"])
+    confidence, reason = _model_confidence(raw, profile)
+    for row in concurrent + future:
+        row.update(confidence=confidence, basis="model", confidence_reason=reason)
     return {
         "engine": engine,
         "mode": mode,
@@ -156,6 +193,11 @@ def _cohort_fallback_report(profile: dict[str, Any]) -> dict[str, Any]:
         }
         for name, cnt in sorted(prevalence.items(), key=lambda kv: -kv[1])
     ]
+    reason = (f"未加载真模型权重：数值为 {total} 例真实脱敏队列的人群占比基线，"
+              "不是个体化风险")
+    for row in rows:
+        row.update(confidence=_BASELINE_CONFIDENCE, basis="population_baseline",
+                   confidence_reason=reason)
     return {
         "engine": "cohort_fallback",
         "mode": "cohort_fallback",

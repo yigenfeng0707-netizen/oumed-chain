@@ -6,6 +6,10 @@ P1-2 升级：接入 health_engine 完整引擎
 - 用药相互作用检测（基于 drug_interaction_rules.json）
 - 主动预警扫描（购药模式、用药中断、就医异常）
 - 每条预警带 evidence（数据证据，支撑可解释性）
+
+Agent 分层决策 P1：规则预警结论带 confidence（在场证据高 / 数据缺失低），
+按阈值分流——低置信进人工复核队列（services/triage.py），各条预警回注
+triage_status；分流只标注不拦截，预警照常下发。
 """
 
 import logging
@@ -16,12 +20,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import crud
 from app.database import get_db
 from app.deps import ScopeDep
-from app.services import health_engine
+from app.services import health_engine, triage
 from app.services.eeg import engine as eeg_engine
 
 logger = logging.getLogger(__name__)
 # P0 作用域鉴权：本路由全部为 {user_id} 端点，路由级统一挂 ScopeDep（生产模式强制 token 匹配）
 router = APIRouter(prefix="/api/health", tags=["健康画像"], dependencies=[ScopeDep])
+
+
+async def _triage_alerts(db: AsyncSession, user_id: str, alerts: list[dict]) -> None:
+    """规则预警结论入分流台账（幂等留痕），分流状态回注到各条预警。
+
+    分流是治理增强层——留痕失败只告警，不影响预警下发。
+    """
+    try:
+        user = await crud.get_user(db, user_id)
+        subject_ref = f"user_{user.id:03d}" if user else str(user_id)
+        states = await triage.record(db, triage.drafts_from_health_alerts(
+            alerts, subject_ref=subject_ref,
+            hospital_id=user.hospital_id if user else None))
+        for a in alerts:
+            if a.get("triage_key") in states:
+                a["triage_status"] = states[a["triage_key"]]
+    except Exception as e:  # noqa: BLE001
+        logger.warning("健康预警置信度分流留痕失败: %s", e)
 
 
 @router.get("/{user_id}/profile")
@@ -34,6 +56,7 @@ async def get_health_profile(user_id: str, db: AsyncSession = Depends(get_db)):
     medical_records = await crud.get_medical_records(db, user_id, limit=100)
     report = health_engine.assess(profile, medical_records=medical_records)
     d = report.to_dict()
+    await _triage_alerts(db, user_id, d["alerts"])
 
     return {
         **d,
@@ -56,11 +79,13 @@ async def get_health_alerts(user_id: str, db: AsyncSession = Depends(get_db)):
     medical_records = await crud.get_medical_records(db, user_id, limit=100)
     report = health_engine.assess(profile, medical_records=medical_records)
     # 合并 alerts + drug_warnings
-    return report.alerts + [
+    alerts = report.alerts + [
         {**w, "level": w.get("severity", "medium"), "icon": w.get("icon", "🟡"),
          "desc": w.get("description", ""), "description": w.get("description", "")}
         for w in report.drug_warnings
     ]
+    await _triage_alerts(db, user_id, alerts)
+    return alerts
 
 
 @router.get("/{user_id}/proactive-alerts")
@@ -104,6 +129,9 @@ async def get_proactive_alerts(user_id: str, db: AsyncSession = Depends(get_db))
             })
     except Exception as e:
         logger.warning("合并档案管家提醒失败: %s", e)
+
+    # 只有 health_engine 规则预警带置信度标注，EEG / 档案提醒不入分流台账
+    await _triage_alerts(db, user_id, alerts)
 
     return {
         "user_id": user_id,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,8 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.crud import create_cancer_prediction, get_cancer_predictions, get_user
 from app.database import get_db
 from app.deps import ScopeDep
+from app.services import triage
 from app.services.cancer import engine
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/cancer", tags=["泛癌卫士"])
 
 
@@ -57,6 +61,13 @@ async def predict_for_user(
         # 非 ehr_only 需要 picture 级输入，用户档案预测固定走 ehr_only，
         # 这里仅透传给报告标注（防止误标 fused）
         report["requested_mode"] = req.mode
+    # P1 置信度分流：结论入台账（幂等留痕），分流状态回注报告后随存档一并落库。
+    # 分流是治理增强层——留痕失败只告警，不阻断结论产出。
+    try:
+        report["triage"] = await triage.record(db, triage.drafts_from_cancer(
+            report, subject_ref=f"user_{user.id:03d}", hospital_id=user.hospital_id))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("泛癌结论置信度分流留痕失败: %s", e)
     record = await create_cancer_prediction(
         db,
         user_id=user_id,
