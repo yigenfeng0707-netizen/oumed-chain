@@ -38,8 +38,8 @@ MARGIN_THRESHOLD = float(os.environ.get("ASK_ROUTER_MARGIN", "0.30"))
 FALLBACK_SKIP_PROB = float(os.environ.get("ASK_ROUTER_FALLBACK_SKIP_PROB", "0.95"))
 ENABLED = os.environ.get("ASK_ROUTER_ENABLED", "1") not in ("0", "false", "False")
 
-# 训练超参（实验选定：char unigram TF-IDF + LR C=100——held-out Top-1 98.3%，
-# 门控覆盖 90%、门控精度 98%+；见 tests/test_ask_router.py 的验收测量）
+# 训练超参（实验选定：char unigram TF-IDF + LR C=100）——现行语料留出集 24 条实测
+# held-out Top-1 100%、门控覆盖 91.7%、门控精度 100%；验收线见 tests/test_ask_router.py
 _TFIDF_NGRAM = (1, 1)
 _LR_C = 100.0
 _SEED = 2026

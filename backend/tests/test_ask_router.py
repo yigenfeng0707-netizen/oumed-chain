@@ -2,7 +2,7 @@
 
 验收标准（Agent分层决策升级计划 P0-1）：
 - 语料完整性：≥300 条、8 类、train/holdout 不相交、holdout 每类 3 条；
-- held-out Top-1 ≥ 90%（验收线；实验实测 98.3%）；
+- held-out Top-1 ≥ 90%（验收线；现行语料留出集实测 100%）；
 - 门控精度 ≥ 95%（双阈值 max_prob/margin 内的预测正确率）；
 - router_match：改写问题命中正确查询（mode=router）；无关问题 skip_llm；
 - 降级：语料缺失/未就绪返回 (None, None)，原链路继续；
@@ -79,7 +79,7 @@ def test_router_data_integrity():
 # ---------------------------------------------------------------------------
 
 def test_holdout_top1_above_acceptance():
-    """验收：held-out Top-1 ≥ 90%（实验实测 ~98%）。"""
+    """验收：held-out Top-1 ≥ 90%（现行语料留出集 24 条实测 100%）。"""
     router = _train_router()
     data = _load_data()
     holdout = data["holdout"]
