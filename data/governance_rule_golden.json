@@ -1,62 +1,316 @@
 {
-  "version": 1,
-  "note": "治理规则演化回放金标集（手工标注，非临床验证）。只标注「任何可容许规则下结论都应一致」的样本：评估分线只标明显达标（>0.90）、明显不达标（<0.50）与结构性缺失；分流阈值只标必须复核（≤0.45）与必须放行（≥0.90）；矛盾检测只标稳定属性（性别）与随时间变化的属性（年龄）。可容许区间内的边界样本不标注——避免用现行规则给自己判卷。4 级数据域规则的金标不在本文件：由分类台账（规范性来源）在回放时推导。labels：pass/reject（质保门）、detect/none（冲突检测）、auto/pending（分流）。",
-  "rules": {
-    "exchange.eval_threshold": {
-      "cases": [
-        {"id": "auc_clearly_good", "label": "pass",
-         "eval_evidence": {"metric": "auc", "value": 0.93}},
-        {"id": "accuracy_clearly_good", "label": "pass",
-         "eval_evidence": {"metric": "accuracy", "value": 0.91}},
-        {"id": "sensitivity_clearly_good", "label": "pass",
-         "eval_evidence": {"metric": "sensitivity", "value": 0.96}},
-        {"id": "auc_very_good", "label": "pass",
-         "eval_evidence": {"metric": "auc", "value": 0.98}},
-        {"id": "auc_clearly_bad", "label": "reject",
-         "eval_evidence": {"metric": "auc", "value": 0.42}},
-        {"id": "accuracy_clearly_bad", "label": "reject",
-         "eval_evidence": {"metric": "accuracy", "value": 0.35}},
-        {"id": "f1_clearly_bad", "label": "reject",
-         "eval_evidence": {"metric": "f1", "value": 0.46}},
-        {"id": "auc_very_bad", "label": "reject",
-         "eval_evidence": {"metric": "auc", "value": 0.31}},
-        {"id": "evidence_missing", "label": "reject"},
-        {"id": "evidence_non_numeric", "label": "reject",
-         "eval_evidence": {"metric": "auc", "value": "良好"}}
-      ]
+ "version": 2,
+ "note": "治理规则演化回放金标集（手工标注，非临床验证）。只标注「任何可容许规则下结论都应一致」的样本：评估分线只标明显达标（>0.90）、明显不达标（<0.50）与结构性缺失；分流阈值只标必须复核（≤0.45）与必须放行（≥0.90）；矛盾检测只标稳定属性（性别）与随时间变化的属性（年龄）。可容许区间内的边界样本不标注——避免用现行规则给自己判卷。4 级数据域规则的金标不在本文件：由分类台账（规范性来源）在回放时推导。labels：pass/reject（质保门）、detect/none（冲突检测）、auto/pending（分流）。",
+ "rules": {
+  "exchange.eval_threshold": {
+   "cases": [
+    {
+     "id": "auc_clearly_good",
+     "label": "pass",
+     "eval_evidence": {
+      "metric": "auc",
+      "value": 0.93
+     }
     },
-    "conflict.contradiction_attributes": {
-      "cases": [
-        {"id": "sex_conflict", "label": "detect", "user_id": "7",
-         "records": [{"sex": "男", "age": 50}, {"sex": "女", "age": 50}],
-         "attribute": "sex"},
-        {"id": "sex_consistent", "label": "none", "user_id": "8",
-         "records": [{"sex": "女", "age": 44}, {"sex": "女", "age": 44}],
-         "attribute": "sex"},
-        {"id": "sex_missing_in_one_record", "label": "none", "user_id": "9",
-         "records": [{"sex": null, "age": 61}, {"sex": "男", "age": 61}],
-         "attribute": "sex"},
-        {"id": "age_advances_between_records", "label": "none", "user_id": "10",
-         "records": [{"sex": "男", "age": 50}, {"sex": "男", "age": 52}],
-         "attribute": "age"},
-        {"id": "age_missing_in_one_record", "label": "none", "user_id": "11",
-         "records": [{"sex": "女", "age": null}, {"sex": "女", "age": 66}],
-         "attribute": "age"}
-      ]
+    {
+     "id": "accuracy_clearly_good",
+     "label": "pass",
+     "eval_evidence": {
+      "metric": "accuracy",
+      "value": 0.91
+     }
     },
-    "triage.confidence_threshold": {
-      "cases": [
-        {"id": "population_baseline_is_not_individual", "label": "pending",
-         "confidence": 0.2, "basis": "population_baseline"},
-        {"id": "absence_based_medication_gap", "label": "pending",
-         "confidence": 0.35, "basis": "absence"},
-        {"id": "model_weakly_supported", "label": "pending",
-         "confidence": 0.45, "basis": "model"},
-        {"id": "presence_based_rule", "label": "auto",
-         "confidence": 0.9, "basis": "presence"},
-        {"id": "presence_based_fact", "label": "auto",
-         "confidence": 0.98, "basis": "presence"}
-      ]
+    {
+     "id": "sensitivity_clearly_good",
+     "label": "pass",
+     "eval_evidence": {
+      "metric": "sensitivity",
+      "value": 0.96
+     }
+    },
+    {
+     "id": "auc_very_good",
+     "label": "pass",
+     "eval_evidence": {
+      "metric": "auc",
+      "value": 0.98
+     }
+    },
+    {
+     "id": "auc_clearly_bad",
+     "label": "reject",
+     "eval_evidence": {
+      "metric": "auc",
+      "value": 0.42
+     }
+    },
+    {
+     "id": "accuracy_clearly_bad",
+     "label": "reject",
+     "eval_evidence": {
+      "metric": "accuracy",
+      "value": 0.35
+     }
+    },
+    {
+     "id": "f1_clearly_bad",
+     "label": "reject",
+     "eval_evidence": {
+      "metric": "f1",
+      "value": 0.46
+     }
+    },
+    {
+     "id": "auc_very_bad",
+     "label": "reject",
+     "eval_evidence": {
+      "metric": "auc",
+      "value": 0.31
+     }
+    },
+    {
+     "id": "evidence_missing",
+     "label": "reject"
+    },
+    {
+     "id": "evidence_non_numeric",
+     "label": "reject",
+     "eval_evidence": {
+      "metric": "auc",
+      "value": "良好"
+     }
     }
+   ]
+  },
+  "conflict.contradiction_attributes": {
+   "cases": [
+    {
+     "id": "sex_conflict",
+     "label": "detect",
+     "user_id": "7",
+     "records": [
+      {
+       "sex": "男",
+       "age": 50
+      },
+      {
+       "sex": "女",
+       "age": 50
+      }
+     ],
+     "attribute": "sex"
+    },
+    {
+     "id": "sex_consistent",
+     "label": "none",
+     "user_id": "8",
+     "records": [
+      {
+       "sex": "女",
+       "age": 44
+      },
+      {
+       "sex": "女",
+       "age": 44
+      }
+     ],
+     "attribute": "sex"
+    },
+    {
+     "id": "sex_missing_in_one_record",
+     "label": "none",
+     "user_id": "9",
+     "records": [
+      {
+       "sex": null,
+       "age": 61
+      },
+      {
+       "sex": "男",
+       "age": 61
+      }
+     ],
+     "attribute": "sex"
+    },
+    {
+     "id": "age_advances_between_records",
+     "label": "none",
+     "user_id": "10",
+     "records": [
+      {
+       "sex": "男",
+       "age": 50
+      },
+      {
+       "sex": "男",
+       "age": 52
+      }
+     ],
+     "attribute": "age"
+    },
+    {
+     "id": "age_missing_in_one_record",
+     "label": "none",
+     "user_id": "11",
+     "records": [
+      {
+       "sex": "女",
+       "age": null
+      },
+      {
+       "sex": "女",
+       "age": 66
+      }
+     ],
+     "attribute": "age"
+    }
+   ]
+  },
+  "triage.confidence_threshold": {
+   "cases": [
+    {
+     "id": "population_baseline_is_not_individual",
+     "label": "pending",
+     "confidence": 0.2,
+     "basis": "population_baseline"
+    },
+    {
+     "id": "absence_based_medication_gap",
+     "label": "pending",
+     "confidence": 0.35,
+     "basis": "absence"
+    },
+    {
+     "id": "model_weakly_supported",
+     "label": "pending",
+     "confidence": 0.45,
+     "basis": "model"
+    },
+    {
+     "id": "presence_based_rule",
+     "label": "auto",
+     "confidence": 0.9,
+     "basis": "presence"
+    },
+    {
+     "id": "presence_based_fact",
+     "label": "auto",
+     "confidence": 0.98,
+     "basis": "presence"
+    }
+   ]
+  },
+  "dataset.gate_thresholds": {
+   "cases": [
+    {
+     "id": "unique_ok",
+     "gate": "unique_rate",
+     "value": 0.997,
+     "label": "pass"
+    },
+    {
+     "id": "unique_bad",
+     "gate": "unique_rate",
+     "value": 0.98,
+     "label": "reject"
+    },
+    {
+     "id": "pending_ok",
+     "gate": "pending_rate",
+     "value": 0.01,
+     "label": "pass"
+    },
+    {
+     "id": "pending_bad",
+     "gate": "pending_rate",
+     "value": 0.05,
+     "label": "reject"
+    },
+    {
+     "id": "core_ok",
+     "gate": "core_missing",
+     "value": 0.005,
+     "label": "pass"
+    },
+    {
+     "id": "core_bad",
+     "gate": "core_missing",
+     "value": 0.03,
+     "label": "reject"
+    },
+    {
+     "id": "grey_ok",
+     "gate": "grey_closure",
+     "value": 0.9302,
+     "label": "pass"
+    },
+    {
+     "id": "grey_bad",
+     "gate": "grey_closure",
+     "value": 0.85,
+     "label": "reject"
+    },
+    {
+     "id": "agree_ok",
+     "gate": "agree_rate",
+     "value": 0.9755,
+     "label": "pass"
+    },
+    {
+     "id": "agree_bad",
+     "gate": "agree_rate",
+     "value": 0.9,
+     "label": "reject"
+    },
+    {
+     "id": "kappa_inf_ok",
+     "gate": "kappa_infection",
+     "value": 0.963,
+     "label": "pass"
+    },
+    {
+     "id": "kappa_inf_bad",
+     "gate": "kappa_infection",
+     "value": 0.8,
+     "label": "reject"
+    },
+    {
+     "id": "kappa_endo_ok",
+     "gate": "kappa_endoscopy",
+     "value": 0.963,
+     "label": "pass"
+    },
+    {
+     "id": "kappa_endo_bad",
+     "gate": "kappa_endoscopy",
+     "value": 0.7,
+     "label": "reject"
+    }
+   ]
+  },
+  "dataset.anonymity_k": {
+   "cases": [
+    {
+     "id": "small_group",
+     "group_size": 5,
+     "label": "suppress"
+    },
+    {
+     "id": "boundary_exact_k",
+     "group_size": 10,
+     "label": "keep"
+    },
+    {
+     "id": "boundary_below_k",
+     "group_size": 9,
+     "label": "suppress"
+    },
+    {
+     "id": "large_group",
+     "group_size": 120,
+     "label": "keep"
+    }
+   ]
   }
+ }
 }

@@ -113,3 +113,45 @@ async def cohort_predict(pid: str, modes: str = "fused,ehr_only,img_only"):
         return engine.predict_cohort_patient(pid, wanted)
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+# ===========================================================================
+# HPCV 专病队列视图（泛癌卫士消费 HPCV-GV1.0 · 胃癌风险分层规则评分版）
+# ===========================================================================
+
+from sqlalchemy import func, select  # noqa: E402
+
+from app.models import HpcvCohortRecord  # noqa: E402
+from app.services.cancer import hpcv_cohort  # noqa: E402
+from app.services.hpcv import store as hpcv_store  # noqa: E402
+
+
+@router.get("/hpcv/summary")
+async def hpcv_cohort_summary(db: AsyncSession = Depends(get_db)):
+    """HPCV 队列胃癌风险分层汇总（T0/T1 特征规则评分；高风险名单进医师在环）。"""
+    await hpcv_store.ensure_seeded(db)
+    rows = (await db.execute(select(HpcvCohortRecord).order_by(HpcvCohortRecord.id))).scalars().all()
+    if not rows:
+        raise HTTPException(status_code=404, detail="HPCV 队列未就绪（先跑 POST /api/hpcv/pipeline/run）")
+    return hpcv_cohort.summary(hpcv_cohort.ads_frames_to_rows(rows))
+
+
+@router.post("/hpcv/{resident_id}/assess")
+async def hpcv_assess_resident(resident_id: str, db: AsyncSession = Depends(get_db),
+                               _scope: str = ScopeDep):
+    """单人胃癌风险评估（source=hpcv_gv10）；高风险结论自动进 triage 医师在环。"""
+    row = await db.get(HpcvCohortRecord, resident_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="队列居民不存在")
+    assessment = hpcv_cohort.assess_resident(hpcv_cohort.ads_frames_to_rows([row])[0])
+    if assessment["level"] == "高":
+        drafts = [{
+            "source": "hpcv", "subject_ref": resident_id,
+            "conclusion_key": f"gastric_risk:{resident_id}",
+            "conclusion": f"胃癌高风险（规则评分 {assessment['score']}，T0/T1 特征）",
+            "confidence": assessment["confidence"], "basis": assessment["basis"],
+            "reason": assessment["confidence_reason"],
+        }]
+        statuses = await triage.record(db, drafts)
+        assessment["triage_status"] = statuses.get(f"gastric:{resident_id}", "")
+    return assessment

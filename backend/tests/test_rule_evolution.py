@@ -301,7 +301,7 @@ async def test_propose_attaches_replay_report_and_chains_versions(db):
     assert {"rule_key", "replayed_at", "baseline_params", "proposed_params",
             "golden", "history", "checks", "degraded"} <= set(report)
     assert report["degraded"] is False
-    assert report["golden"]["version"] == 1
+    assert report["golden"]["version"] == 2
     assert (row.rule_key, row.module, row.stage, row.action) == (
         "exchange.eval_threshold", "exchange_qa", "apply", "reject")
     assert row.note == "院内评审要求 AUC 分线上调到 0.80"
@@ -593,7 +593,7 @@ async def test_rules_routes_and_rbac(client):
         assert len((await s.execute(select(AccessDenialLog))).scalars().all()) == 6
 
     catalog = tc.get("/api/governance/rules", headers={"X-User-Token": operator}).json()
-    assert len(catalog["rules"]) == 4 and catalog["golden_version"] == 1
+    assert len(catalog["rules"]) == 6 and catalog["golden_version"] == 2
     assert all(r["source"] == "default" and r["version"] is None for r in catalog["rules"])
 
     preview = tc.post("/api/governance/rules/replay", json={
@@ -653,9 +653,9 @@ async def test_rules_routes_and_rbac(client):
                       headers={"X-User-Token": regulator}).json()["items"]) == 2
     async with factory() as s:
         stats = await rule_evolution.rule_stats(s)
-    assert stats == {"rules": 4, "overrides_active": 0, "versions": 2,
+    assert stats == {"rules": 6, "overrides_active": 0, "versions": 2,
                      "by_status": {"rejected": 1, "retired": 1}, "lifecycle_events": 2,
-                     "chain_valid": True, "golden_version": 1}
+                     "chain_valid": True, "golden_version": 2}
 
 
 @pytest.mark.asyncio

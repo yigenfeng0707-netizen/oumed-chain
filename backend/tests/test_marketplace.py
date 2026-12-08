@@ -60,7 +60,7 @@ def test_revenue_split_math():
     assert int(price * 0.7) + int(price * 0.2) + int(price * 0.1) == price
 
 
-def test_seed_five_products():
+def test_seed_six_products():
     async def run():
         session = await _fresh_db()
         from sqlalchemy import func, select
@@ -72,7 +72,7 @@ def test_seed_five_products():
             select(func.count()).select_from(DataProduct))).scalar(), len(SEED_PRODUCTS)
 
     n, expect = asyncio.run(run())
-    assert n == expect == 5
+    assert n == expect == 6
 
 
 def test_audit_chain_links():
@@ -100,3 +100,41 @@ def test_transaction_totals_consistent():
     assert sum(t.amount for t in txs) == sum(p.price for p in products[:3])
     for t in txs:
         assert t.revenue_provider + t.revenue_platform + t.revenue_contributor == t.amount
+
+
+def test_purchase_writes_authorization_when_user_given():
+    """购买即授权：传 authorized_user_id 时写授权台账（授权后可消费）。"""
+
+    async def run():
+        from datetime import UTC, datetime
+
+        from sqlalchemy import select
+
+        session = await _fresh_db()
+        from app.models import DataAuthorization, User
+        from app.routers.marketplace import PurchaseRequest, _seed_if_empty, purchase
+
+        session.add(User(id=9, name="数据集团队", age=30, gender="女", city="杭州",
+                         insurance_type="职工医保", employee_status="在职"))
+        await session.commit()
+        await _seed_if_empty(session)
+        products = (await session.execute(select(DataProduct))).scalars().all()
+        target = next(p for p in products if "HPCV" in p.name)
+        req = PurchaseRequest(product_id=target.id, buyer="数据集团队",
+                              purpose="专病数据集封装", authorized_user_id=9)
+        tx = await purchase(req, session, _session="anonymous")
+        auths = (await session.execute(select(DataAuthorization))).scalars().all()
+        return tx, auths
+
+    from datetime import UTC, datetime
+
+    import asyncio
+
+    tx, auths = asyncio.run(run())
+    assert tx["status"] == "已成交"
+    assert "已写授权台账" in tx["authorization"]
+    assert len(auths) == 1
+    assert "HPCV" in auths[0].data_type
+    assert auths[0].authorized_agent == "数据集团队"
+    # SQLite 读回 naive 时间（UTC 墙钟），与 naive now 比较（见 oumed-chain-datetime-pitfalls）
+    assert auths[0].expires_at > datetime.now(UTC).replace(tzinfo=None)

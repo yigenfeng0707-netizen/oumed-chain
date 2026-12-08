@@ -31,6 +31,7 @@ from app.routers import (
     federation_nodes,
     governance,
     health_profile,
+    hpcv,
     imaging,
     marketplace,
     ontology,
@@ -166,6 +167,7 @@ app.include_router(rules.router)
 app.include_router(marketplace.router)
 app.include_router(ontology.router)
 app.include_router(exchange.router)
+app.include_router(hpcv.router)
 app.include_router(evidence.router)
 app.include_router(payments.router)
 app.include_router(eeg.router)

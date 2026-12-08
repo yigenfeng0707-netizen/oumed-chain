@@ -51,6 +51,10 @@ const TYPE_COLORS: Record<string, string> = {
   authorization: "#22c55e", policy: "#a16207", data_product: "#2563eb",
   transaction: "#7c3aed", payment_order: "#059669", federation_job: "#dc2626",
   federated_node: "#b45309", propagation_event: "#475569",
+  // HPCV-GV1.0 专病队列
+  cohort_resident: "#0d9488", screening_visit: "#14b8a6", endoscopy_exam: "#f43f5e",
+  eradication_treatment: "#059669", referral_followup: "#0891b2", cohort_label: "#7c3aed",
+  hpcv_cohort: "#0f766e",
 };
 
 const ACTION_STYLE: Record<string, string> = {

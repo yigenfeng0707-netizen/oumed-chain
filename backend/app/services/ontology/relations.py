@@ -61,6 +61,19 @@ CDM_RELATIONS: list[CDMRelation] = [
                 "policy_link_count 留痕", soft=True),
     CDMRelation("imaging_policy", "imaging_study", "policy", "联动政策", "N:M",
                 "policy_link_count 留痕", soft=True),
+    # HPCV-GV1.0 专病队列（一主五源：队列居民为骨架）
+    CDMRelation("cohort_resident_screening_visit", "cohort_resident", "screening_visit",
+                "筛查检测", "1:N", "一居民多次检测全量保留"),
+    CDMRelation("cohort_resident_endoscopy", "cohort_resident", "endoscopy_exam",
+                "内镜精查", "1:N", "阳性转诊精查"),
+    CDMRelation("cohort_resident_treatment", "cohort_resident", "eradication_treatment",
+                "根除治疗", "1:N", "S3 判定证据"),
+    CDMRelation("cohort_resident_followup", "cohort_resident", "referral_followup",
+                "推流随访", "1:N", "阳性推送与到诊跟踪"),
+    CDMRelation("cohort_resident_label", "cohort_resident", "cohort_label",
+                "队列标注", "1:N", "双标一裁标注"),
+    CDMRelation("cohort_resident_cohort", "cohort_resident", "hpcv_cohort",
+                "导出一人一档", "1:1", "ADS 导出视图（k≥10 匿名）"),
 ]
 
 

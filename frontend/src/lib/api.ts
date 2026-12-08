@@ -1708,3 +1708,137 @@ export interface GovernanceCallResult {
 }
 
 export type GovernanceCall = (path: string, init?: RequestInit) => Promise<GovernanceCallResult>;
+
+// ===========================================================================
+// HPCV-GV1.0 专病数据集（幽门螺杆菌队列 · 一主五源、三层六门、双标一裁）
+// ===========================================================================
+
+export interface HpcvSource {
+  key: string;
+  label: string;
+  dialect: string;
+  person_key: string;
+  frequency: string;
+  file: string;
+}
+
+export interface HpcvGateResult {
+  gate: string;
+  item: string;
+  value: string;
+  threshold: string;
+  passed: boolean;
+}
+
+export interface HpcvGateRun {
+  id: string;
+  batch_id: string;
+  results: HpcvGateResult[];
+  passed_count: number;
+  total_count: number;
+  metrics: Record<string, string>;
+  certificate_hash: string;
+  prev_hash: string;
+  event_hash: string;
+  created_at: string;
+  all_passed: boolean;
+}
+
+export interface HpcvOverview {
+  dataset_version: string;
+  batch_id: string;
+  residents: number;
+  visits: number;
+  valid_persons: number;
+  valid_person_rate: number | null;
+  endoscopies: number;
+  labels: { total: number; double_annotated: number; disagree: number; by_class: Record<string, number> };
+  merge: { auto_merged: number; pending: number };
+  s_distribution: Record<string, number>;
+  e_distribution: Record<string, number>;
+  gate: HpcvGateRun | null;
+  triage_review: Record<string, number>;
+  caliber: string;
+}
+
+export interface HpcvCohortItem {
+  resident_id: string;
+  age_group: string;
+  gender: string;
+  community_code: string;
+  infection_state: string;
+  endoscopy_class: string;
+  severity_grade: string;
+  push_level: string;
+  valid_person: string;
+  dataset_version: string;
+}
+
+/** 五源 schema 全景（方言/人员键/频率） */
+export async function getHpcvSources(): Promise<{ dataset_version: string; sources: HpcvSource[] } | null> {
+  return apiFetch("/api/hpcv/sources");
+}
+
+/** 队列概况（计数/分布/门禁摘要/分流统计） */
+export async function getHpcvOverview(): Promise<HpcvOverview | null> {
+  return apiFetch("/api/hpcv/overview");
+}
+
+/** 重跑全链路（五源 CSV → 加工 → 落库 → 门禁 → 证书） */
+export async function runHpcvPipeline(): Promise<{ counts: Record<string, number>; gate_run: HpcvGateRun; triage: { drafts: number; pending: number } } | null> {
+  return apiFetch("/api/hpcv/pipeline/run", { method: "POST" });
+}
+
+/** 最新门禁结果 */
+export async function getHpcvGates(): Promise<HpcvGateRun | null> {
+  return apiFetch("/api/hpcv/gates");
+}
+
+/** 主索引合并日志 */
+export async function getHpcvMergeLog(): Promise<{ id: number; rule: string; confidence: number; from_key: string; to_resident: string; action: string }[] | null> {
+  return apiFetch("/api/hpcv/merge-log");
+}
+
+/** 一人一档（分页） */
+export async function getHpcvCohort(page = 1, pageSize = 50, state = ""): Promise<{ total: number; items: HpcvCohortItem[] } | null> {
+  const q = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (state) q.set("state", state);
+  return apiFetch(`/api/hpcv/cohort?${q}`);
+}
+
+/** 队列标注（可按分层/分歧过滤） */
+export async function getHpcvLabels(params: { label_class?: string; disagree?: boolean } = {}): Promise<{ label_id: string; resident_id: string; label_type: string; label_value: string; label_class: string; disagree: boolean; arbitrate_result: string; annotator_1: string; annotator_2: string }[] | null> {
+  const q = new URLSearchParams();
+  if (params.label_class) q.set("label_class", params.label_class);
+  if (params.disagree !== undefined) q.set("disagree", String(params.disagree));
+  const qs = q.toString();
+  return apiFetch(`/api/hpcv/labels${qs ? `?${qs}` : ""}`);
+}
+
+/** 仲裁（双标一裁终态）：复核 triage 结论并回写标注 */
+export async function arbitrateHpcvLabel(labelId: string, body: { action: string; final_value?: string; note?: string; reviewer_id?: string }): Promise<{ label: { label_id: string; label_value: string; arbitrate_result: string }; review: { status: string } } | null> {
+  return apiFetch(`/api/hpcv/labels/${labelId}/arbitrate`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** 授权撤回（15 日生效语义，cohort.consent_withdrawn 事件） */
+export async function withdrawHpcvConsent(consentId: number, note = ""): Promise<{ consent: { granted: boolean }; event: { event_type: string } } | null> {
+  return apiFetch(`/api/hpcv/consents/${consentId}/withdraw?note=${encodeURIComponent(note)}`, { method: "POST" });
+}
+
+/** k≥10 匿名导出 */
+export async function exportHpcvCohort(minK = 10): Promise<{ rows: Record<string, unknown>[]; suppressed_groups: string[]; group_counts: Record<string, number>; min_k: number } | null> {
+  return apiFetch(`/api/hpcv/cohort/export?min_k=${minK}`);
+}
+
+/** 泛癌卫士 · HPCV 队列胃癌风险分层汇总 */
+export async function getHpcvRiskSummary(): Promise<{ total: number; by_level: Record<string, number>; high_risk: { resident_id: string; score: number; level: string; factors: { factor: string; points: number }[] }[]; engine: string; source: string } | null> {
+  return apiFetch("/api/cancer/hpcv/summary");
+}
+
+/** 单人胃癌风险评估（高风险自动进 triage 医师在环） */
+export async function assessHpcvResident(residentId: string): Promise<{ resident_id: string; score: string | number; level: string; factors: { factor: string; points: number }[]; engine: string; source: string; confidence: number; triage_status?: string } | null> {
+  return apiFetch(`/api/cancer/hpcv/${residentId}/assess`, { method: "POST" });
+}

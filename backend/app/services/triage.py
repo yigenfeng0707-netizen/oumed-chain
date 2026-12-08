@@ -39,7 +39,7 @@ from app.services.ontology import propagation
 
 logger = logging.getLogger(__name__)
 
-SOURCES = ("cancer", "health_alert")
+SOURCES = ("cancer", "health_alert", "hpcv")
 BASES = ("presence", "pattern", "absence", "model", "population_baseline")
 BASE_LABELS = {
     "presence": "在场证据", "pattern": "时序模式", "absence": "数据缺失",
@@ -121,6 +121,37 @@ def drafts_from_cancer(report: dict, *, subject_ref: str,
             "confidence": float(top["confidence"]),
             "basis": top.get("basis", ""), "reason": str(top.get("confidence_reason", ""))[:400],
         })
+    return out
+
+
+def drafts_from_hpcv(labels: list[dict]) -> list[dict]:
+    """HPCV 队列标注 → 分流草稿（「双标一裁」的平台落地）。
+
+    只收需人工关注项（C 类规则预标直通，不入队列）：
+    - A 类（病理阳性 / 内镜 E5 / 规则冲突）与双标分歧 → confidence 0.50（pattern：
+      多源结果不一致的模式），进人工复核队列，复核=仲裁；
+    - S4 灰区待复检 → confidence 0.55（absence：复检缺失，补齐复检结果即改写），
+      复检决策对象。
+    """
+    out = []
+    for r in labels:
+        if r.get("label_class") == "A" or r.get("disagree"):
+            out.append({
+                "source": "hpcv", "subject_ref": r.get("resident_id", ""),
+                "conclusion_key": f"hpcv_{r.get('label_type', 'label')}:{r.get('label_id', '')}",
+                "conclusion": f"{r.get('label_type', '')}标注 {r.get('label_value', '')}"
+                              f"（{'分歧待仲裁' if r.get('disagree') else 'A 类高风险'}）",
+                "confidence": 0.50, "basis": "pattern",
+                "reason": "标注分层 A 类（病理阳性/E5/规则冲突）或双标分歧，按双标一裁交人工仲裁",
+            })
+        elif r.get("label_type") == "感染状态" and r.get("label_value") == "S4":
+            out.append({
+                "source": "hpcv", "subject_ref": r.get("resident_id", ""),
+                "conclusion_key": f"hpcv_感染状态:{r.get('label_id', '')}",
+                "conclusion": f"感染状态 S4（灰区待复检，复检时限 14 天）",
+                "confidence": 0.55, "basis": "absence",
+                "reason": "灰区复检未回：补齐复检结果即改写（数据缺失类，置信低）",
+            })
     return out
 
 

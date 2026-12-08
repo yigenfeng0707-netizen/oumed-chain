@@ -87,14 +87,26 @@ RULE_CATALOG: dict[str, RuleSpec] = {s.key: s for s in (
     RuleSpec("exchange.level4_domains", "质保门 4 级数据域清单", "exchange_qa", "apply", "reject",
              {"objects": ["encounter", "condition", "medication", "eeg_session", "imaging_study",
                           "cancer_assessment", "archive_document", "archive_record",
-                          "archive_attachment"]},
-             "触及清单内 CDM 对象的应用必须声明隐私技术与同意依据"),
+                          "archive_attachment", "screening_visit", "endoscopy_exam",
+                          "eradication_treatment", "cohort_label"]},
+             "触及清单内 CDM 对象的应用必须声明隐私技术与同意依据"
+             "（清单由分类台账推导，与 data_classification 4 级字段对象保持一致）"),
     RuleSpec("conflict.contradiction_attributes", "冲突裁定·矛盾检测属性", "conflict", "detect", "detect",
              {"attributes": ["sex"]},
              "同一患者跨院治理结果中需比对矛盾的稳定属性（随时间变化的属性如年龄不应入列）"),
     RuleSpec("triage.confidence_threshold", "置信度分流阈值", "triage", "triage", "review",
              {"threshold": 0.60},
              "智能体结论 confidence ≥ threshold 自动通过，低于则进入人工复核队列"),
+    RuleSpec("dataset.gate_thresholds", "HPCV 数据集门禁阈值", "dataset_qa", "apply", "reject",
+             {"unique_rate": 0.995, "pending_rate": 0.02, "core_missing": 0.01,
+              "grey_closure": 0.90, "agree_rate": 0.95,
+              "kappa_infection": 0.85, "kappa_endoscopy": 0.75},
+             "G1 唯一率/待核率、G2 完整率、G4 灰区闭环、G5 一致率与 Kappa 分层门槛"
+             "（课题建议值，待医院 M1 标准冻结会确认；下一批管线运行起生效，证书按批留痕）"),
+    RuleSpec("dataset.anonymity_k", "HPCV 导出最小匿名单元", "dataset_qa", "apply", "reject",
+             {"min_k": 10},
+             "导出视图 k≥10 匿名 + 最小单元格抑制（社区代码分组；医院标准 V1.1 口径，"
+             "M1 裁决建议值）"),
 )}
 
 # 金标标注的「放行方向」标签（fired=True 的含义）
@@ -103,6 +115,8 @@ _POSITIVE_LABEL = {
     "exchange.level4_domains": "pass",
     "conflict.contradiction_attributes": "detect",
     "triage.confidence_threshold": "auto",
+    "dataset.gate_thresholds": "pass",
+    "dataset.anonymity_k": "suppress",
 }
 
 
@@ -181,6 +195,26 @@ def _validate(rule_key: str, raw: dict) -> dict:
             if a not in out:
                 out.append(a)
         return {"attributes": out}
+    if rule_key == "dataset.gate_thresholds":
+        out: dict[str, float] = {}
+        for k in ("unique_rate", "pending_rate", "core_missing", "grey_closure",
+                  "agree_rate", "kappa_infection", "kappa_endoscopy"):
+            try:
+                v = float(raw[k])
+            except (KeyError, TypeError, ValueError):
+                raise RuleError("invalid_params", f"{k} 须为数值") from None
+            if not 0 < v <= 1:
+                raise RuleError("invalid_params", f"{k} 须在 (0, 1] 内")
+            out[k] = v
+        return out
+    if rule_key == "dataset.anonymity_k":
+        try:
+            min_k = int(raw["min_k"])
+        except (KeyError, TypeError, ValueError):
+            raise RuleError("invalid_params", "min_k 须为整数") from None
+        if not 2 <= min_k <= 1000:
+            raise RuleError("invalid_params", "min_k 须在 [2, 1000] 内")
+        return {"min_k": min_k}
     # triage.confidence_threshold
     try:
         threshold = float(raw["threshold"])
@@ -201,7 +235,8 @@ def load_golden() -> dict:
     if not isinstance(data.get("version"), int) or not isinstance(data.get("rules"), dict):
         raise ValueError("金标集缺 version / rules")
     for key in ("exchange.eval_threshold", "conflict.contradiction_attributes",
-                "triage.confidence_threshold"):
+                "triage.confidence_threshold", "dataset.gate_thresholds",
+                "dataset.anonymity_k"):
         cases = (data["rules"].get(key) or {}).get("cases")
         if not cases:
             raise ValueError(f"金标集缺 {key} 用例")
@@ -256,6 +291,11 @@ def _decide(rule_key: str, case: dict, p: dict) -> bool:
         found = {(c["user_id"], c["attribute"])
                  for c in conflict.contradictions_in_rows(rows, p["attributes"])}
         return (str(case["user_id"]), case["attribute"]) in found
+    if rule_key == "dataset.gate_thresholds":
+        from app.services.hpcv import dataset_qa
+        return dataset_qa.gate_passes(case["gate"], float(case["value"]), p)
+    if rule_key == "dataset.anonymity_k":
+        return int(case["group_size"]) < int(p["min_k"])
     from app.services import triage
     return triage.decide(case["confidence"], p["threshold"]) == "auto"
 
@@ -313,6 +353,13 @@ async def _history(db: AsyncSession, rule_key: str, proposed: dict, baseline: di
                     "new_conflicts": len(after - before), "cleared_conflicts": len(before - after),
                     "new_conflict_keys": sorted(after - before)[:10],
                     "cleared_conflict_keys": sorted(before - after)[:10]}
+        if rule_key.startswith("dataset."):
+            from app.models import HpcvGateRun
+
+            runs = (await db.execute(select(HpcvGateRun))).scalars().all()
+            return {"replayed_gate_runs": len(runs),
+                    "note": "门禁阈值/匿名 k 变更自下一批管线运行与导出请求起生效"
+                            "（门禁证书按批留痕，不追溯改写历史证书）"}
         # triage.confidence_threshold
         rows = (await db.execute(select(TriageItem))).scalars().all()
         would_requeue = [r for r in rows if r.status == "auto" and r.confidence < proposed["threshold"]]
@@ -543,6 +590,11 @@ async def _downstream(db: AsyncSession, rule_key: str, p: dict, apply: bool) -> 
             out.append(propagation._affected(
                 "patient_attribute", f"{len(drafts) - MAX_AFFECTED} more", "flag_review",
                 "其余新检出的属性矛盾待下次冲突检测登记", applied=False))
+    elif rule_key.startswith("dataset."):
+        out.append(propagation._affected(
+            "hpcv_cohort", "dataset", "flag_review",
+            "数据集门禁阈值/匿名 k 变更：下一批管线重跑与导出请求按新参数放行"
+            "（当前门禁证书不追溯）", applied=False))
     return out
 
 

@@ -29,6 +29,9 @@ from app.models import (
     DataTransaction,
     EEGRecord,
     FederatedNode,
+    HpcvCohortRecord,
+    HpcvConsent,
+    HpcvResident,
     ImagingRecord,
     MedicalRecord,
     MedicationRecord,
@@ -59,6 +62,10 @@ PROPAGATION_RULES: list[PropagationRule] = [
                     "撤销授权 → 同数据域其他授权连带复核 + 患者可见性通知"),
     PropagationRule("product.delisted", "data_product", "产品下架",
                     "下架产品 → 状态更新 + 已成交交易复核 + 关联支付通知"),
+    PropagationRule("cohort.merged", "cohort_resident", "队列主索引合并",
+                    "R1-R4 合并 → 队列居民主索引更新（合并日志留痕，检测记录全量保留）"),
+    PropagationRule("cohort.consent_withdrawn", "cohort_resident", "队列授权撤回",
+                    "四项授权撤回 → 15 日内全链路生效，按版本化语义自下一版本起移除其记录"),
 ]
 
 
@@ -177,6 +184,37 @@ async def _resolve_product_delisted(db: AsyncSession, product_id: str,
     return out
 
 
+async def _resolve_cohort_merged(db: AsyncSession, ref: str, payload: dict,
+                                 apply: bool) -> list[dict]:
+    """队列主索引合并：队列居民记录更新（合并日志另表留痕可回滚）。"""
+    resident = await db.get(HpcvResident, str(ref))
+    if resident is None:
+        return []
+    return [_affected("cohort_resident", ref, "update",
+                      f"主索引合并（{payload.get('rule')}，置信度 {payload.get('confidence')}）："
+                      f"{payload.get('from_key')} 并入 {ref}，检测记录全量保留",
+                      applied=apply)]
+
+
+async def _resolve_cohort_consent_withdrawn(db: AsyncSession, ref: str, payload: dict,
+                                            apply: bool) -> list[dict]:
+    """队列授权撤回：授权台账置撤回 + 导出视图标记待下一版本移除（15 日生效语义）。"""
+    consent = await db.get(HpcvConsent, int(ref))
+    if consent is None:
+        return []
+    if apply:
+        consent.granted = False
+        consent.withdrawn_at = datetime.now(UTC)
+    out = [_affected("cohort_resident", consent.resident_id, "notify",
+                     f"四项授权之「{consent.consent_type}」已撤回，15 日内全链路生效，"
+                     "按版本化语义自下一版本起移除其记录", applied=apply)]
+    ads = await db.get(HpcvCohortRecord, consent.resident_id)
+    if ads is not None:
+        out.append(_affected("hpcv_cohort", consent.resident_id, "flag_review",
+                             "导出视图记录待下一版本重跑管线时移除"))
+    return out
+
+
 _RESOLVERS = {
     "encounter.cancelled": lambda db, ref, payload, apply: _resolve_encounter_cancelled(db, int(ref)),
     "patient.transferred": lambda db, ref, payload, apply:
@@ -184,6 +222,10 @@ _RESOLVERS = {
     "authorization.revoked": lambda db, ref, payload, apply: _resolve_authorization_revoked(db, int(ref)),
     "product.delisted": lambda db, ref, payload, apply:
         _resolve_product_delisted(db, str(ref), apply),
+    "cohort.merged": lambda db, ref, payload, apply:
+        _resolve_cohort_merged(db, str(ref), payload, apply),
+    "cohort.consent_withdrawn": lambda db, ref, payload, apply:
+        _resolve_cohort_consent_withdrawn(db, str(ref), payload, apply),
 }
 
 

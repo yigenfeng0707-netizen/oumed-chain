@@ -800,3 +800,256 @@ class GovernanceRule(Base):
     @property
     def replay_report_json(self) -> dict:
         return json.loads(self.replay_report or "{}")
+
+
+# ===========================================================================
+# HPCV-GV1.0 专病数据集垂直链路（温州幽门螺杆菌队列 · 一主五源、三层六门、双标一裁）
+#
+# 平台库只存 HPCV 代理键（HPCV000001）+ 泛化人口学字段；姓名/证件号/手机号仅存在
+# 于 ODS 文件层（data/hpcv/raw/），DWD 起不落直接标识符（课题脱敏规则）。
+# 测量值/内镜文本/标注结论按 4 级存储加密或假名化+导出层 k≥10 匿名（见
+# data_classification.py 台账备注）。数据链路：五源 CSV → mapper 归一 → 主索引
+# R1-R4 → 有效人份 → S1-S5/E1-E5 预标 → 双标一裁 → G0-G5 门禁 → ADS 导出 → 数据产品。
+# ===========================================================================
+
+
+class HpcvResident(Base):
+    """专病队列居民主索引（一主五源的「一主」）。
+
+    由 ODS 居民主数据经 R1-R4 规则合并生成：一人一行、终身不变；
+    合并动作另入 hpcv_merge_log（可回滚）与传播事件链（cohort.merged）。
+    """
+
+    __tablename__ = "hpcv_residents"
+
+    id = Column(String(20), primary_key=True)  # HPCV000001 代理键（不落证件号/姓名）
+    age = Column(Integer, nullable=False)
+    gender = Column(String(10), nullable=False)  # 男/女
+    community_code = Column(String(40), nullable=False)
+    age_group = Column(String(10), nullable=False)  # 五岁年龄段（脱敏泛化）
+    merge_status = Column(String(20), nullable=False, default="独立")  # 独立/待核（宁缺毋滥）
+    dataset_version = Column(String(20), nullable=False, default="GV1.0")
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvScreeningVisit(Base):
+    """筛查检测记录（一检一行；ODS 五源经 mapper 写法归一后的 DWD 事实表）。
+
+    检测记录全量保留、永不删除（唯一居民、全量记录原则）；
+    有效人份五条件判定落在 valid_person（目标库内/四项授权/结果有效/已回传/非重复）。
+    """
+
+    __tablename__ = "hpcv_screening_visits"
+
+    id = Column(String(20), primary_key=True)  # visit_id V000001
+    resident_id = Column(String(20), nullable=False, index=True)
+    batch_id = Column(String(40), nullable=False)
+    org_code = Column(String(40), nullable=False)
+    org_type = Column(String(20), nullable=False, default="社区")
+    register_channel = Column(String(20), nullable=False)  # 现场/接诊弹窗/公卫回流
+    # 等保三级·存储加密：症状评分/报警标志/UBT 测量值/判定（4 级，假名化健康数据）
+    symptom_score = Column(EncryptedString, nullable=False, default="0")
+    alarm_flag = Column(EncryptedBoolean, nullable=False, default=False)
+    test_method = Column(String(10), nullable=False)  # C13 / C14
+    dob_value = Column(EncryptedString, nullable=True)  # C13 超基准值 ‰（灰区 [3.8,4.2)）
+    dpm_value = Column(EncryptedString, nullable=True)  # C14 每分钟衰变数（灰区 [90,110)）
+    test_judge = Column(EncryptedString, nullable=False, default="")  # P/N/G/X（写法归一后）
+    box_code = Column(String(40), nullable=False, default="")
+    retest_flag = Column(Boolean, nullable=False, default=False)
+    retest_result = Column(EncryptedString, nullable=True)  # P/N（复检回传后重判）
+    auth_informed = Column(Boolean, nullable=False, default=False)
+    auth_personal = Column(Boolean, nullable=False, default=False)
+    auth_datause = Column(Boolean, nullable=False, default=False)
+    auth_followup = Column(Boolean, nullable=False, default=False)
+    auth_complete = Column(Boolean, nullable=False, default=False)
+    valid_person = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvEndoscopy(Base):
+    """内镜精查记录（一次精查一行；E1-E5 由 R-E1~E5 规则从文本报告重判）。
+
+    内镜所见与病理文本按 4 级存储加密、不出域；导出仅含结构化分级
+    （课题边界：内镜图像与病理切片原始文件不入集）。
+    """
+
+    __tablename__ = "hpcv_endoscopies"
+
+    id = Column(String(20), primary_key=True)  # E000001
+    resident_id = Column(String(20), nullable=False, index=True)
+    referral_no = Column(String(40), nullable=False, default="")
+    hospital_code = Column(String(40), nullable=False, default="")
+    visit_time = Column(String(10), nullable=False, default="")  # YYYY-MM-DD
+    atrophy_type = Column(String(10), nullable=False, default="")  # 木村-竹本 C1/C2/C3/O1/O2/O3
+    # 等保三级·存储加密：内镜诊断与病理文本（4 级，仅院内及明确授权场景）
+    diagnosis_text = Column(EncryptedText, nullable=False, default="")
+    endo_class = Column(String(10), nullable=False, default="")  # E1-E5（规则重判，空=转 A 类人工）
+    biopsy_flag = Column(Boolean, nullable=False, default=False)
+    pathology_text = Column(EncryptedText, nullable=False, default="")
+    cancer_flag = Column(EncryptedBoolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvTreatment(Base):
+    """根除治疗记录（一次治疗一行；S3「已根除」判定的证据表）。"""
+
+    __tablename__ = "hpcv_treatments"
+
+    id = Column(String(20), primary_key=True)  # T000001
+    resident_id = Column(String(20), nullable=False, index=True)
+    regimen = Column(String(60), nullable=False, default="")
+    start_date = Column(String(10), nullable=False, default="")
+    end_date = Column(String(10), nullable=False, default="")
+    retest_date = Column(String(10), nullable=False, default="")
+    # 等保三级·存储加密：复查结果与根除判定（4 级，健康状况）
+    retest_result = Column(EncryptedString, nullable=False, default="")  # 阴性/阳性/空
+    eradicated = Column(EncryptedBoolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvFollowUp(Base):
+    """推流随访记录（一次推送一行；推流率/到诊率/应答率的统计基础）。"""
+
+    __tablename__ = "hpcv_follow_ups"
+
+    id = Column(String(20), primary_key=True)  # F000001
+    resident_id = Column(String(20), nullable=False, index=True)
+    referral_no = Column(String(40), nullable=False, default="")
+    push_channel = Column(String(20), nullable=False, default="")
+    respond_flag = Column(Boolean, nullable=False, default=False)
+    visit_status = Column(String(10), nullable=False, default="")  # V1 到诊/V2 待随访/V3 失访
+    follow_round = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvLabel(Base):
+    """队列标注（一条标注一行；「双标一裁」的载体）。
+
+    label_value/pre_label/arbitrate_result 为健康结论，按 4 级存储加密；
+    label_class 为标注分层（A 高风险双标全检 / B 中风险交叉复核 / C 低风险预标+抽检），
+    A 类与分歧标注经 triage 分流进人工复核队列（复核=仲裁，结论回写本表）。
+    """
+
+    __tablename__ = "hpcv_labels"
+
+    id = Column(String(20), primary_key=True)  # L000001
+    resident_id = Column(String(20), nullable=False, index=True)
+    label_type = Column(String(20), nullable=False)  # 感染状态 / 内镜分级
+    # 等保三级·存储加密：感染状态/内镜分级结论（4 级，推断性健康评估）
+    label_value = Column(EncryptedString, nullable=False, default="")
+    pre_label = Column(EncryptedString, nullable=False, default="")
+    annotator_1 = Column(String(20), nullable=False, default="RULE")
+    annotator_2 = Column(String(20), nullable=False, default="")
+    disagree = Column(Boolean, nullable=False, default=False)
+    arbiter = Column(String(20), nullable=False, default="")
+    arbitrate_result = Column(EncryptedString, nullable=False, default="")
+    label_version = Column(String(10), nullable=False, default="LB1.0")
+    label_class = Column(String(10), nullable=False, default="C")  # A/B/C 分层
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvConsent(Base):
+    """四项授权台账（一人四行：知情同意/个人信息/数据使用/随访）。
+
+    入集充分条件：四项授权齐备，缺一即不计有效人份（G3 门禁）；
+    撤回授权 15 日内全链路生效、按版本化语义从下一版本起移除（cohort.consent_withdrawn 事件）。
+    """
+
+    __tablename__ = "hpcv_consents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    resident_id = Column(String(20), nullable=False, index=True)
+    consent_type = Column(String(20), nullable=False)  # informed/personal/datause/followup
+    granted = Column(Boolean, nullable=False, default=False)
+    granted_at = Column(DateTime, nullable=True)
+    withdrawn_at = Column(DateTime, nullable=True)
+    dataset_version = Column(String(20), nullable=False, default="GV1.0")
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvMergeLog(Base):
+    """主索引合并日志（R1-R4；合并留痕可回滚，事件另入传播链）。
+
+    谁/何时/依据哪条规则合并了哪两条记录；「唯一居民、全量记录」：
+    居民记录一份，检测记录永不删除。
+    """
+
+    __tablename__ = "hpcv_merge_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    rule = Column(String(10), nullable=False)  # R1/R2/R3/R4
+    confidence = Column(Float, nullable=False, default=0.0)
+    from_key = Column(String(40), nullable=False, default="")  # 被合并的源人员键
+    to_resident = Column(String(20), nullable=False, default="")  # 归并后的主索引
+    action = Column(String(20), nullable=False, default="")  # 自动合并/人工确认/待核
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class HpcvGateRun(Base):
+    """数据集质量门禁运行证书（G0-G5；一批一行，证书哈希入存证链）。
+
+    每批数据依次通过六道门禁方可入集；门禁结果与月度六项指标随批留痕，
+    证书 sha256 串联（prev_hash/event_hash），供数据产品上架时引用（质保证书）。
+    """
+
+    __tablename__ = "hpcv_gate_runs"
+
+    id = Column(String(36), primary_key=True)
+    batch_id = Column(String(40), nullable=False, default="GV1.0-DEMO")
+    results = Column(Text, nullable=False, default="[]")  # JSON [{gate,item,value,threshold,passed}]
+    passed_count = Column(Integer, nullable=False, default=0)
+    total_count = Column(Integer, nullable=False, default=0)
+    metrics = Column(Text, nullable=False, default="{}")  # JSON 月度六项指标
+    certificate_hash = Column(String(64), nullable=False, default="")
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+    @property
+    def results_json(self) -> list:
+        return json.loads(self.results or "[]")
+
+    @property
+    def metrics_json(self) -> dict:
+        return json.loads(self.metrics or "{}")
+
+
+class HpcvCohortRecord(Base):
+    """一人一档导出视图（ADS · 去标识 + k≥10 匿名后的可流通形态）。
+
+    面向使用方（数据产品封装/科研/AI 训练）的宽表：约 28 字段，一人一行；
+    字段级脱敏（出生日期→年龄段、住址→社区代码、检测日期→年月）+
+    k≥10 匿名与最小单元格抑制（导出 API 前置校验）。级联自 DWD 规则预标结果。
+    """
+
+    __tablename__ = "ads_hpcv_gv10"
+
+    id = Column(String(20), primary_key=True)  # resident_id 代理键
+    age_group = Column(String(10), nullable=False, default="")
+    gender = Column(String(10), nullable=False, default="")
+    district_code = Column(String(10), nullable=False, default="330302")
+    community_code = Column(String(40), nullable=False, default="")
+    cohort_batch = Column(String(40), nullable=False, default="")
+    test_count = Column(Integer, nullable=False, default=0)
+    first_test_month = Column(String(10), nullable=False, default="")
+    latest_method = Column(String(10), nullable=False, default="")
+    latest_dob_value = Column(String(20), nullable=False, default="")  # C13 ‰（导出层）
+    latest_dpm_value = Column(String(20), nullable=False, default="")  # C14 DPM（导出层）
+    latest_judge = Column(String(4), nullable=False, default="")
+    severity_grade = Column(String(4), nullable=False, default="")  # 0/1/2/3 四级（半开区间）
+    push_level = Column(String(4), nullable=False, default="")  # 1-4 推流级别
+    retest_count = Column(Integer, nullable=False, default=0)
+    infection_state = Column(String(10), nullable=False, default="")  # S1-S5/A类人工
+    state_basis = Column(String(10), nullable=False, default="")
+    treatment_history = Column(String(4), nullable=False, default="否")
+    endoscopy_flag = Column(String(4), nullable=False, default="否")
+    endoscopy_class = Column(String(10), nullable=False, default="")
+    pathology_flag = Column(String(4), nullable=False, default="否")
+    cancer_flag = Column(String(4), nullable=False, default="否")
+    push_flag = Column(String(4), nullable=False, default="否")
+    respond_flag = Column(String(4), nullable=False, default="")
+    visit_status = Column(String(10), nullable=False, default="")
+    auth_complete = Column(String(4), nullable=False, default="否")
+    valid_person = Column(String(4), nullable=False, default="否")
+    dataset_version = Column(String(20), nullable=False, default="GV1.0")
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)

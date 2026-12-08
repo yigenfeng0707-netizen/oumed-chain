@@ -1,0 +1,321 @@
+"""浙江电信·医疗数链平台 · HPCV-GV1.0 专病数据集路由
+
+温州幽门螺杆菌队列数据集（燎原课题第二组）的平台化落点：
+五源 CSV → 管线加工（主索引 R1-R4 / 有效人份五条件 / S1-S5 / E1-E5 / 双标一裁）
+→ G0-G5 门禁 → 一人一档导出 → 数据产品。门禁证书入存证链。
+
+口径声明：演示数据为模拟数据（固定种子可复现），五项口径裁决待医院 M1
+标准冻结会确认；证据透明页（/api/evidence）同步披露。
+"""
+
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.deps import SessionDep
+from app.models import (
+    HpcvCohortRecord,
+    HpcvConsent,
+    HpcvEndoscopy,
+    HpcvGateRun,
+    HpcvLabel,
+    HpcvMergeLog,
+    HpcvResident,
+    HpcvScreeningVisit,
+    TriageItem,
+)
+from app.services import triage
+from app.services.hpcv import anonymize, dataset_qa, sources, store
+from app.services.ontology import propagation
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/hpcv", tags=["HPCV 专病数据集"])
+
+DATASET_VERSION = "GV1.0"
+BATCH_ID = "GV1.0-DEMO"
+
+# 懒播种实现见 store.ensure_seeded（部署环境开箱即用）
+_ensure_seeded = store.ensure_seeded
+
+
+async def _latest_gate(db: AsyncSession) -> dict | None:
+    run = (await db.execute(
+        select(HpcvGateRun).order_by(HpcvGateRun.created_at.desc()).limit(1)
+    )).scalar_one_or_none()
+    return dataset_qa.run_to_dict(run) if run else None
+
+
+@router.get("/sources")
+async def list_sources():
+    """五源 schema 全景（方言/人员键/频率/文件）——「一主五源」的接入面。"""
+    return {"dataset_version": DATASET_VERSION, "sources": sources.source_overview()}
+
+
+@router.get("/overview")
+async def overview(db: AsyncSession = Depends(get_db)):
+    """队列概况：计数 / 感染状态分布 / 内镜分级 / 标注分层 / 门禁摘要。"""
+    await _ensure_seeded(db)
+    residents = (await db.execute(select(func.count()).select_from(HpcvResident))).scalar()
+    visits = (await db.execute(select(func.count()).select_from(HpcvScreeningVisit))).scalar()
+    valid_persons = (await db.execute(
+        select(func.count()).select_from(HpcvScreeningVisit)
+        .where(HpcvScreeningVisit.valid_person.is_(True)))).scalar()
+    endoscopies = (await db.execute(select(func.count()).select_from(HpcvEndoscopy))).scalar()
+    labels_total = (await db.execute(select(func.count()).select_from(HpcvLabel))).scalar()
+    labels_double = (await db.execute(
+        select(func.count()).select_from(HpcvLabel)
+        .where(HpcvLabel.annotator_2 != ""))).scalar()
+    labels_disagree = (await db.execute(
+        select(func.count()).select_from(HpcvLabel)
+        .where(HpcvLabel.disagree.is_(True)))).scalar()
+    merges = (await db.execute(select(func.count()).select_from(HpcvMergeLog))).scalar()
+    pending = (await db.execute(
+        select(func.count()).select_from(HpcvResident)
+        .where(HpcvResident.merge_status == "待核"))).scalar()
+
+    s_dist: dict[str, int] = {}
+    e_dist: dict[str, int] = {}
+    class_dist: dict[str, int] = {}
+    for row in (await db.execute(
+            select(HpcvCohortRecord.infection_state, func.count())
+            .group_by(HpcvCohortRecord.infection_state))).all():
+        s_dist[row[0]] = row[1]
+    for row in (await db.execute(
+            select(HpcvEndoscopy.endo_class, func.count())
+            .group_by(HpcvEndoscopy.endo_class))).all():
+        e_dist[row[0] or "待人工"] = row[1]
+    for row in (await db.execute(
+            select(HpcvLabel.label_class, func.count())
+            .group_by(HpcvLabel.label_class))).all():
+        class_dist[row[0]] = row[1]
+
+    gate = await _latest_gate(db)
+    triage_rows = (await db.execute(
+        select(TriageItem.status, func.count()).where(TriageItem.source == "hpcv")
+        .group_by(TriageItem.status))).all()
+    return {
+        "dataset_version": DATASET_VERSION,
+        "batch_id": BATCH_ID,
+        "residents": residents,
+        "visits": visits,
+        "valid_persons": valid_persons,
+        "valid_person_rate": round(valid_persons / visits, 4) if visits else None,
+        "endoscopies": endoscopies,
+        "labels": {"total": labels_total, "double_annotated": labels_double,
+                   "disagree": labels_disagree, "by_class": class_dist},
+        "merge": {"auto_merged": merges, "pending": pending},
+        "s_distribution": s_dist,
+        "e_distribution": e_dist,
+        "gate": gate,
+        "triage_review": {status: n for status, n in triage_rows},
+        "caliber": "模拟数据（固定种子）；门禁阈值取课题建议值，待医院 M1 标准冻结会确认",
+    }
+
+
+@router.post("/pipeline/run")
+async def run_pipeline(batch_id: str = BATCH_ID, db: AsyncSession = Depends(get_db),
+                       _session: str = SessionDep):
+    """重跑全链路：五源 CSV → 加工 → 落库 → 从库读回 → G0-G5 门禁 → 证书。"""
+    try:
+        summary = await store.run_and_verify(db, batch_id)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    return summary
+
+
+@router.get("/gates")
+async def latest_gates(db: AsyncSession = Depends(get_db)):
+    """最新门禁运行结果（G0-G5 逐项 + 月度六项指标 + 证书）。"""
+    gate = await _latest_gate(db)
+    if gate is None:
+        raise HTTPException(status_code=404, detail="尚未运行门禁（POST /api/hpcv/pipeline/run）")
+    return gate
+
+
+@router.get("/merge-log")
+async def merge_log(limit: int = 100, db: AsyncSession = Depends(get_db)):
+    """主索引合并日志（R1-R4 留痕，支持回滚审计）。"""
+    await _ensure_seeded(db)
+    rows = (await db.execute(
+        select(HpcvMergeLog).order_by(HpcvMergeLog.id.asc()).limit(limit))).scalars().all()
+    return [{
+        "id": r.id, "rule": r.rule, "confidence": r.confidence,
+        "from_key": r.from_key, "to_resident": r.to_resident,
+        "action": r.action,
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+    } for r in rows]
+
+
+@router.get("/cohort")
+async def cohort(page: int = Query(1, ge=1), page_size: int = Query(50, le=200),
+                 state: str = "", db: AsyncSession = Depends(get_db)):
+    """一人一档导出视图（分页；可按感染状态过滤）。
+
+    注意：本端点为平台内视图；对外导出走 /cohort/export（k≥10 匿名 + 最小单元格抑制）。
+    """
+    await _ensure_seeded(db)
+    q = select(HpcvCohortRecord)
+    if state:
+        q = q.where(HpcvCohortRecord.infection_state == state)
+    total = (await db.execute(select(func.count()).select_from(q.subquery()))).scalar()
+    rows = (await db.execute(
+        q.order_by(HpcvCohortRecord.id)
+        .offset((page - 1) * page_size).limit(page_size))).scalars().all()
+    return {
+        "total": total, "page": page, "page_size": page_size,
+        "items": [{
+            "resident_id": r.id, "age_group": r.age_group, "gender": r.gender,
+            "district_code": r.district_code, "community_code": r.community_code,
+            "cohort_batch": r.cohort_batch, "test_count": r.test_count,
+            "latest_method": r.latest_method, "latest_judge": r.latest_judge,
+            "severity_grade": r.severity_grade, "push_level": r.push_level,
+            "retest_count": r.retest_count, "infection_state": r.infection_state,
+            "state_basis": r.state_basis, "treatment_history": r.treatment_history,
+            "endoscopy_flag": r.endoscopy_flag, "endoscopy_class": r.endoscopy_class,
+            "pathology_flag": r.pathology_flag, "cancer_flag": r.cancer_flag,
+            "push_flag": r.push_flag, "visit_status": r.visit_status,
+            "auth_complete": r.auth_complete, "valid_person": r.valid_person,
+            "dataset_version": r.dataset_version,
+        } for r in rows],
+    }
+
+
+@router.get("/labels")
+async def labels(label_class: str = "", label_type: str = "", disagree: bool | None = None,
+                 limit: int = Query(200, le=1000), db: AsyncSession = Depends(get_db)):
+    """队列标注（双标一裁载体；可按分层 A/B/C、类型、分歧过滤）。"""
+    q = select(HpcvLabel)
+    if label_class:
+        q = q.where(HpcvLabel.label_class == label_class)
+    if label_type:
+        q = q.where(HpcvLabel.label_type == label_type)
+    if disagree is not None:
+        q = q.where(HpcvLabel.disagree == disagree)
+    await _ensure_seeded(db)
+    rows = (await db.execute(q.order_by(HpcvLabel.id.asc()).limit(limit))).scalars().all()
+    return [{
+        "label_id": r.id, "resident_id": r.resident_id, "label_type": r.label_type,
+        "label_value": r.label_value, "pre_label": r.pre_label,
+        "annotator_1": r.annotator_1, "annotator_2": r.annotator_2,
+        "disagree": r.disagree, "arbiter": r.arbiter,
+        "arbitrate_result": r.arbitrate_result, "label_version": r.label_version,
+        "label_class": r.label_class,
+    } for r in rows]
+
+
+@router.get("/consents/stats")
+async def consent_stats(db: AsyncSession = Depends(get_db)):
+    """四项授权台账统计（G3 授权合规口径）。"""
+    rows = (await db.execute(
+        select(HpcvConsent.consent_type, HpcvConsent.granted, func.count())
+        .group_by(HpcvConsent.consent_type, HpcvConsent.granted))).all()
+    out: dict[str, dict[str, int]] = {}
+    for ctype, granted, n in rows:
+        out.setdefault(ctype, {"granted": 0, "revoked": 0})["granted" if granted else "revoked"] = n
+    return {"dataset_version": DATASET_VERSION, "by_type": out}
+
+
+class ArbitrateRequest(BaseModel):
+    action: str = Field(default="approve", description="approve=维持/按 final_value 裁决；reject=退回重标")
+    final_value: str = Field(default="", max_length=20, description="仲裁结论（如 E5 降级 E3）；空=维持预标")
+    note: str = Field(default="", max_length=400)
+    reviewer_id: str = Field(default="AR-01", max_length=50)
+
+
+@router.post("/labels/{label_id}/arbitrate")
+async def arbitrate_label(label_id: str, req: ArbitrateRequest,
+                          db: AsyncSession = Depends(get_db), _session: str = SessionDep):
+    """仲裁（双标一裁终态）：复核 triage 队列中的对应结论并回写标注。
+
+    - approve + final_value：按专家结论改写标注值（如 E5 核实后降级 E3，降级留痕）；
+    - approve 无 final_value：维持预标；
+    - reject：退回重标（arbitrate_result=退回重标）。
+    复核动作入 triage 复核存证链 + triage.reviewed 传播事件（两链可分别验证）。
+    """
+    if req.action not in triage.REVIEW_ACTIONS:
+        raise HTTPException(status_code=422, detail="action 须为 approve/reject")
+    label = await db.get(HpcvLabel, label_id)
+    if label is None:
+        raise HTTPException(status_code=404, detail="标注不存在")
+    key = f"hpcv_{label.label_type}:{label.id}"
+    item = (await db.execute(
+        select(TriageItem).where(TriageItem.conclusion_key == key).limit(1)
+    )).scalar_one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="该标注不在复核队列（C 类预标直通，无需仲裁）")
+    if item.status != "pending":
+        raise HTTPException(status_code=409, detail=f"该结论已复核（终态 {item.status}）")
+
+    if req.action == "approve":
+        label.arbitrate_result = req.final_value or label.pre_label
+        if req.final_value:
+            label.label_value = req.final_value
+    else:
+        label.arbitrate_result = "退回重标"
+    try:
+        review = await triage.review(db, item.id, req.action, req.note, req.reviewer_id)
+    except ValueError as e:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=f"复核失败：{e}") from e
+    return {
+        "label": {"label_id": label.id, "resident_id": label.resident_id,
+                  "label_type": label.label_type, "label_value": label.label_value,
+                  "pre_label": label.pre_label, "arbitrate_result": label.arbitrate_result,
+                  "arbiter": req.reviewer_id},
+        "review": review,
+    }
+
+
+@router.post("/consents/{consent_id}/withdraw")
+async def withdraw_consent(consent_id: int, note: str = "",
+                           db: AsyncSession = Depends(get_db), _session: str = SessionDep):
+    """授权撤回：15 日内全链路生效，按版本化语义自下一版本起移除其记录（cohort.consent_withdrawn 事件）。"""
+    consent = await db.get(HpcvConsent, consent_id)
+    if consent is None:
+        raise HTTPException(status_code=404, detail="授权记录不存在")
+    if not consent.granted:
+        raise HTTPException(status_code=409, detail="该授权已撤回")
+    event = await propagation.execute_event(
+        db, "cohort.consent_withdrawn", str(consent_id), {"note": note})
+    if event is None:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="撤回事件未生效")
+    return {
+        "consent": {"id": consent.id, "resident_id": consent.resident_id,
+                    "consent_type": consent.consent_type, "granted": consent.granted,
+                    "withdrawn_at": consent.withdrawn_at.isoformat() if consent.withdrawn_at else None},
+        "event": event,
+    }
+
+
+@router.get("/cohort/export")
+async def cohort_export(min_k: int | None = Query(None, ge=2, le=1000), state: str = "",
+                        db: AsyncSession = Depends(get_db)):
+    """对外导出（k≥匿名 + 最小单元格抑制）：社区分组计数 < min_k 的组整组抑制。
+
+    min_k 缺省取 dataset.anonymity_k 规则 active 版本（无则代码默认 10）；
+    显式传参可覆盖（演示口径）。
+    """
+    if min_k is None:
+        from app.services import rule_evolution
+
+        rules = await rule_evolution.active_params(db)
+        min_k = int(rules.get("dataset.anonymity_k", {}).get("min_k", 10))
+    q = select(HpcvCohortRecord)
+    if state:
+        q = q.where(HpcvCohortRecord.infection_state == state)
+    await _ensure_seeded(db)
+    rows = (await db.execute(q.order_by(HpcvCohortRecord.id))).scalars().all()
+    payload = [{
+        "resident_id": r.id, "age_group": r.age_group, "gender": r.gender,
+        "community_code": r.community_code, "infection_state": r.infection_state,
+        "endoscopy_class": r.endoscopy_class, "valid_person": r.valid_person,
+        "dataset_version": r.dataset_version,
+    } for r in rows]
+    return anonymize.k_anonymize(payload, min_k=min_k)

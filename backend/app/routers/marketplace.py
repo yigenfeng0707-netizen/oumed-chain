@@ -45,6 +45,11 @@ SEED_PRODUCTS = [
          description="CT/胸片病灶检测预标注 + 医师在环复核工作流",
          sample_count=0, price=50000, price_unit="年",
          privacy_tech="院内网部署，影像不出院"),
+    dict(name="幽门螺杆菌专病队列数据集 HPCV-GV1.0", provider="温州市中心医院", data_type="数据集",
+         description="温州幽门螺杆菌队列一人一档数据集（五源归集、G0-G5 门禁、双标一裁标注）。"
+                     "只建不卖，按授权服务费模式供给（12 元/有效人份·年口径），数据集团队域内封装",
+         sample_count=1200, price=14400, price_unit="年",
+         privacy_tech="可信数据空间 + 四项授权 + k≥10 匿名"),
 ]
 
 BUYERS = [
@@ -95,6 +100,8 @@ class PurchaseRequest(BaseModel):
     product_id: str
     buyer: str = Field(min_length=2, max_length=80)
     purpose: str = Field(default="临床科研分析", max_length=200)
+    authorized_user_id: int | None = Field(
+        default=None, description="被授权的平台用户 ID（提供时写授权台账，授权后可消费）")
 
 
 def _tx_dict(t: DataTransaction) -> dict:
@@ -153,8 +160,22 @@ async def purchase(req: PurchaseRequest, db: AsyncSession = Depends(get_db), _se
     tx.revenue_platform = tx.amount - tx.revenue_provider - tx.revenue_contributor
     db.add(tx)
     await _append_chain(db, tx)
+    authorization_note = "buyer 非平台用户，授权随交易存证链留痕"
+    if req.authorized_user_id is not None:
+        # 授权台账：购买即授权（用途限定随交易），授权后可消费
+        from datetime import timedelta
+
+        from app.models import DataAuthorization
+
+        db.add(DataAuthorization(
+            user_id=req.authorized_user_id, data_type=p.name,
+            authorized_agent=req.buyer,
+            authorized_at=datetime.now(UTC),
+            expires_at=datetime.now(UTC) + timedelta(days=365),
+            is_active=True))
+        authorization_note = f"已写授权台账（用户 #{req.authorized_user_id}，有效期 1 年）"
     await db.commit()
-    return _tx_dict(tx)
+    return _tx_dict(tx) | {"authorization": authorization_note}
 
 
 @router.get("/transactions")

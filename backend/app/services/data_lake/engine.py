@@ -66,6 +66,17 @@ WAREHOUSE_TABLES: dict[str, dict[str, str]] = {
     "body_archive_files": {"label": "档案原始附件", "lineage": "档案管家上传接口实时写入（加密存储）"},
     "cancer_prediction_records": {"label": "泛癌评估存档", "lineage": "泛癌卫士评估实时写入（监管审计口径）"},
     "governance_conflicts": {"label": "治理冲突台账", "lineage": "冲突检测引擎实时写入（重复/矛盾检测+监管仲裁，含存证链）"},
+    # ---- HPCV-GV1.0 专病数据集（一主五源、三层六门、双标一裁） ----
+    "hpcv_residents": {"label": "HPCV 队列居民主索引", "lineage": "五源 CSV → 主索引 R1-R4 合并（管线运行写入）"},
+    "hpcv_screening_visits": {"label": "HPCV 筛查检测记录", "lineage": "五源 CSV → mapper 写法归一 → DWD 事实表（管线运行写入）"},
+    "hpcv_endoscopies": {"label": "HPCV 内镜精查", "lineage": "院内内镜病理 → R-E1~E5 规则重判（文本 4 级加密）"},
+    "hpcv_treatments": {"label": "HPCV 根除治疗", "lineage": "院内 HIS 治疗记录（S3 判定证据）"},
+    "hpcv_follow_ups": {"label": "HPCV 推流随访", "lineage": "平台推流记录（推流率/到诊率统计基础）"},
+    "hpcv_labels": {"label": "HPCV 队列标注", "lineage": "规则预标 + 双标一裁（A/B/C 分层，结论 4 级加密）"},
+    "hpcv_consents": {"label": "HPCV 四项授权台账", "lineage": "管线按最近一次检测授权落账（撤回 15 日生效）"},
+    "hpcv_merge_log": {"label": "HPCV 主索引合并日志", "lineage": "R1-R4 合并留痕（可回滚，事件入传播链）"},
+    "hpcv_gate_runs": {"label": "HPCV 门禁运行证书", "lineage": "G0-G5 六门逐批校验（证书入存证链）"},
+    "ads_hpcv_gv10": {"label": "HPCV 一人一档导出视图", "lineage": "DWD 规则预标 → ADS 宽表（去标识 + k≥10 匿名）"},
 }
 
 # 湖层：原始/半结构化数据资产（目录扫描得到，此处登记业务含义）
