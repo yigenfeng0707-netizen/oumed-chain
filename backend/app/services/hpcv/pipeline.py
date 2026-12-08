@@ -310,18 +310,21 @@ def _endo_label_class(grade: str, cancer_flag: bool, pathology: str, disagree: b
 
 
 def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
-                 states: dict[str, tuple[str, str]]) -> pd.DataFrame:
+                 states: dict[str, tuple[str, str]],
+                 simulate_double: bool = True) -> pd.DataFrame:
     """双标一裁标注：感染状态全量预标 + 抽样双人复核；内镜全员双人标注。
 
     标注分层（label_class）：A 类双标全检、B 类交叉复核、C 类预标+5% 抽检——
     与课题标注分层策略一一对应；A 类与分歧标注进 triage 人工复核队列（复核=仲裁）。
+    simulate_double=False 供真实数据路径：标注全部来自规则预标（无模拟双标），
+    双人一致率/Kappa 由真实标注工作流回填后再过 G5。
     """
     rng = np.random.default_rng(7)
     label_rows: list[dict] = []
 
     state_residents = sorted(states)
-    double_sample = set(rng.choice(state_residents, size=min(100, len(state_residents)),
-                                   replace=False))
+    double_sample = (set(rng.choice(state_residents, size=min(100, len(state_residents)),
+                                    replace=False)) if simulate_double else set())
     latest = v.drop_duplicates("resident_id", keep="last").set_index("resident_id")
     for rid in state_residents:
         st, basis = states[rid]
@@ -340,6 +343,17 @@ def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
         })
 
     for _, row in endo.iterrows():
+        if not simulate_double:
+            label_rows.append({
+                "label_id": f"L{len(label_rows) + 1:06d}", "resident_id": row["resident_id"],
+                "label_type": "内镜分级", "label_value": row["endo_class"],
+                "pre_label": row["endo_class"], "annotator_1": "RULE", "annotator_2": "",
+                "disagree": False, "arbiter": "", "arbitrate_result": "",
+                "label_version": "LB1.0",
+                "label_class": _endo_label_class(row["endo_class"], bool(row["cancer_flag"]),
+                                                 str(row["pathology_text"]), False),
+            })
+            continue
         is_a = (row["endo_class"] == "E5") or bool(row["cancer_flag"])
         a1, a2, dis, arb = _double_annotate(row["endo_class"], rng, 0.95 if is_a else 0.97)
         label_rows.append({

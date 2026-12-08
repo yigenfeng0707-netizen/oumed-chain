@@ -1,0 +1,5 @@
+# 测试与质量工具（CI 与本地开发用；运行时依赖见 requirements.txt）
+pytest==9.1.1
+pytest-asyncio==1.4.0
+pytest-cov==7.1.0
+coverage==7.16.0

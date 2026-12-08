@@ -92,12 +92,14 @@ def _kappa(a: list, b: list) -> float:
     return (po - pe) / (1 - pe)
 
 
-def run_gates(data: dict, thresholds: dict | None = None) -> tuple[list[dict], dict]:
+def run_gates(data: dict, thresholds: dict | None = None,
+              expected_sources: int = 5) -> tuple[list[dict], dict]:
     """对加工结果执行 G0-G5 六道门禁与月度六项指标。
 
     data 契约（run_pipeline 输出或 store.load_processed 读回）：
     {sources_present, visits, labels, ads, dim, device, persons_count, ods_count, pending_count}
-    thresholds 缺省用代码默认值（dataset.gate_thresholds 规则 active 版本可覆盖）。
+    thresholds 缺省用代码默认值（dataset.gate_thresholds 规则 active 版本可覆盖）；
+    expected_sources 按接入 profile 设定（演示五源 5 / 真实样例 S0-S6 七表 7）。
     返回 (gate_results, monthly_metrics)。
     """
     t = dict(THRESHOLDS if thresholds is None else thresholds)
@@ -108,8 +110,9 @@ def run_gates(data: dict, thresholds: dict | None = None) -> tuple[list[dict], d
     results: list[dict] = []
 
     # ── G0 源完整性 ──
-    n_src = int(data.get("sources_present", 5))
-    _gate(results, "G0 源完整性", "五源批次到齐", f"{n_src}/5", "5/5", n_src == 5)
+    n_src = int(data.get("sources_present", expected_sources))
+    _gate(results, "G0 源完整性", "源批次到齐", f"{n_src}/{expected_sources}",
+          f"{expected_sources}/{expected_sources}", n_src == expected_sources)
     ods_count = int(data.get("ods_count", len(v)))
     _gate(results, "G0 源完整性", "登记行数对账（ODS=DWD）",
           f"{ods_count}={len(v)}", "一致", ods_count == len(v))
