@@ -149,7 +149,34 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-6 flex items-center gap-2 rounded-lg bg-cyan-50/60 px-3 py-2.5 text-[11px] leading-relaxed text-cyan-800">
+          {/* 演示账号（点击一键填入；正式环境由环境变量覆盖密码并移除本块） */}
+          <div className="mt-4 rounded-lg border border-slate-200 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
+            <div className="mb-1.5 flex items-center gap-1.5 font-medium text-slate-700">
+              <ShieldCheck className="h-3.5 w-3.5 text-cyan-600" />
+              演示账号（点击自动填入）
+            </div>
+            <div className="space-y-1">
+              {([
+                ["管理员", "admin@oumed.cn", "Oumed@2026", "可进 /admin 治理台"],
+                ["测试", "test@oumed.cn", "Test@2026", "普通患者视角"],
+              ] as const).map(([tag, mail, pwd, note]) => (
+                <button
+                  key={mail}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => { setMode("login"); setForm({ email: mail, password: pwd, name: "" }); setError(""); }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <span className="w-10 shrink-0 rounded bg-slate-100 px-1 text-center font-medium text-slate-500">{tag}</span>
+                  <span className="font-mono text-slate-700">{mail}</span>
+                  <span className="font-mono text-slate-400">{pwd}</span>
+                  <span className="ml-auto text-slate-400">{note}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center gap-2 rounded-lg bg-cyan-50/60 px-3 py-2.5 text-[11px] leading-relaxed text-cyan-800">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             <span>
               密码使用 PBKDF2-SHA256 加盐哈希存储，登录凭证为 HMAC 签名 token（24h 有效）。

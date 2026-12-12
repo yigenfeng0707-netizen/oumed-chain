@@ -104,6 +104,14 @@ else
   tail -n 30 /tmp/init_db.log 2>/dev/null || true
 fi
 
+# 种子账号（幂等）：管理员 + 测试账号（邮箱登录用）
+# 密码可用平台 secrets 覆盖：SEED_ADMIN_PASSWORD / SEED_TEST_PASSWORD
+if (cd /app/backend && python scripts/seed_accounts.py) 2>&1 | tee /tmp/seed_accounts.log; then
+  echo "[entrypoint] ✅ 种子账号就绪（admin@oumed.cn / test@oumed.cn）"
+else
+  echo "[entrypoint] ⚠️ 种子账号脚本失败（不影响启动，可手动执行补建）"
+fi
+
 echo "[entrypoint] 启动后端 uvicorn :8000 ..."
 cd /app/backend
 nohup python -m uvicorn app.main:app \
