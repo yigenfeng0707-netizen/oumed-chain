@@ -561,6 +561,8 @@ _REGISTRY: dict[str, dict[str, dict]] = {
                              "note": "仲裁结论（4 级加密）"},
         "label_version": {"category": "其他", "level": 1, "note": "标注手册版本 LB1.x"},
         "label_class": {"category": "其他", "level": 1, "note": "标注分层 A/B/C"},
+        "status": {"category": "其他", "level": 1,
+                   "note": "标签可用性状态机 prelabel/annotated/arbitrating/certified"},
         "created_at": {"category": "其他", "level": 1},
     },
     "hpcv_consents": {

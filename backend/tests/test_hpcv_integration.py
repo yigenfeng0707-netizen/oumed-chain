@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.database import get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Base, HpcvConsent, HpcvLabel, TriageItem  # noqa: E402
+from app.models import Base, HpcvCohortRecord, HpcvConsent, HpcvLabel, TriageItem  # noqa: E402
 from app.services import triage  # noqa: E402
 from app.services.hpcv import anonymize, store  # noqa: E402
 from app.services.ontology import propagation  # noqa: E402
@@ -130,6 +130,14 @@ async def test_arbitrate_downgrade_writes_final_value(env):
         assert resp.status_code == 200
         assert resp.json()["label"]["label_value"] == "E3"
         assert resp.json()["label"]["arbitrate_result"] == "E3"
+        assert resp.json()["label"]["status"] == "certified"  # 仲裁终态：训练可用
+        # 回写 ADS：一人一档的内镜分级以仲裁终值为准（B6 断点修复）
+        async with factory() as s:
+            rid = (await s.execute(
+                select(HpcvLabel.resident_id).where(HpcvLabel.id == label_id))).scalar_one()
+            ads = (await s.execute(
+                select(HpcvCohortRecord).where(HpcvCohortRecord.id == rid))).scalar_one()
+            assert ads.endoscopy_class == "E3"
 
 
 def override_db(factory):

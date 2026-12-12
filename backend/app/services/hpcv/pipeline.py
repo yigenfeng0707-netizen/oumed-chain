@@ -322,6 +322,13 @@ def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
     rng = np.random.default_rng(7)
     label_rows: list[dict] = []
 
+    def _status(dis: bool) -> str:
+        """标签可用性状态机：certified（双标一致，训练可用）/ arbitrating（分歧待仲裁）/
+        prelabel（规则预标，待人工标注——真实路径默认态，训练前必须先认证）。"""
+        if dis:
+            return "arbitrating"
+        return "certified" if simulate_double else "prelabel"
+
     state_residents = sorted(states)
     double_sample = (set(rng.choice(state_residents, size=min(100, len(state_residents)),
                                     replace=False)) if simulate_double else set())
@@ -340,6 +347,7 @@ def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
             "arbiter": arb, "arbitrate_result": st if dis else "",
             "label_version": "LB1.0",
             "label_class": _infection_label_class(st, dis, latest_judge),
+            "status": _status(dis),
         })
 
     for _, row in endo.iterrows():
@@ -352,6 +360,7 @@ def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
                 "label_version": "LB1.0",
                 "label_class": _endo_label_class(row["endo_class"], bool(row["cancer_flag"]),
                                                  str(row["pathology_text"]), False),
+                "status": _status(False),
             })
             continue
         is_a = (row["endo_class"] == "E5") or bool(row["cancer_flag"])
@@ -365,6 +374,7 @@ def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
             "label_version": "LB1.0",
             "label_class": _endo_label_class(row["endo_class"], bool(row["cancer_flag"]),
                                              str(row["pathology_text"]), dis),
+            "status": _status(dis),
         })
     return pd.DataFrame(label_rows)
 

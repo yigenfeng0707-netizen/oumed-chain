@@ -945,6 +945,9 @@ class HpcvLabel(Base):
     arbitrate_result = Column(EncryptedString, nullable=False, default="")
     label_version = Column(String(10), nullable=False, default="LB1.0")
     label_class = Column(String(10), nullable=False, default="C")  # A/B/C 分层
+    # 标签可用性状态机（训练消费方按此过滤）：prelabel 规则预标待人工标注 /
+    # annotated 已人工标注 / arbitrating 分歧仲裁中 / certified 双标一致或仲裁终态（训练可用）
+    status = Column(String(20), nullable=False, default="prelabel")
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 

@@ -12,7 +12,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -256,18 +256,30 @@ async def arbitrate_label(label_id: str, req: ArbitrateRequest,
         label.arbitrate_result = req.final_value or label.pre_label
         if req.final_value:
             label.label_value = req.final_value
+        label.status = "certified"  # 仲裁终态：训练可用
     else:
         label.arbitrate_result = "退回重标"
+        label.status = "annotated"  # 退回重标：回到已标注态，待重标
     try:
         review = await triage.review(db, item.id, req.action, req.note, req.reviewer_id)
     except ValueError as e:
         await db.rollback()
         raise HTTPException(status_code=409, detail=f"复核失败：{e}") from e
+    # 仲裁回写 ADS：消除「预标 states 与 labels 表」两条口径静默分叉——
+    # 一人一档视图的结论字段以仲裁终值为准（B6 断点修复）。
+    if req.action == "approve":
+        ads_field = {"感染状态": "infection_state", "内镜分级": "endoscopy_class"}.get(
+            label.label_type)
+        if ads_field:
+            await db.execute(update(HpcvCohortRecord)
+                             .where(HpcvCohortRecord.id == label.resident_id)
+                             .values(**{ads_field: label.label_value}))
+            await db.commit()  # triage.review 已提交 label 变更，ADS 回写需独立提交
     return {
         "label": {"label_id": label.id, "resident_id": label.resident_id,
                   "label_type": label.label_type, "label_value": label.label_value,
                   "pre_label": label.pre_label, "arbitrate_result": label.arbitrate_result,
-                  "arbiter": req.reviewer_id},
+                  "arbiter": req.reviewer_id, "status": label.status},
         "review": review,
     }
 

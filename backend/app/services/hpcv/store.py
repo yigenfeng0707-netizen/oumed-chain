@@ -103,7 +103,7 @@ async def persist_pipeline(db: AsyncSession, proc: dict) -> dict:
             annotator_1=r["annotator_1"], annotator_2=r["annotator_2"],
             disagree=bool(r["disagree"]), arbiter=r["arbiter"],
             arbitrate_result=r["arbitrate_result"], label_version=r["label_version"],
-            label_class=r["label_class"]))
+            label_class=r["label_class"], status=r.get("status", "prelabel")))
         l_rows += 1
 
     # 四项授权台账：取每名居民最近一次检测的授权标志（一人四行）
@@ -187,6 +187,7 @@ async def load_processed(db: AsyncSession) -> dict:
         "label_value": r.label_value, "annotator_1": r.annotator_1,
         "annotator_2": r.annotator_2, "disagree": bool(r.disagree),
         "arbitrate_result": r.arbitrate_result, "label_class": r.label_class,
+        "status": r.status,
     } for r in labels])
     ads = pd.DataFrame([{
         "resident_id": r.id, "age_group": r.age_group, "gender": r.gender,

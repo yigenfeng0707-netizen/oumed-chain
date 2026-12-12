@@ -233,4 +233,11 @@ def test_run_real_pipeline_gates_profile():
     assert by_item["合并后主索引唯一率"]["passed"] is True   # 医院主索引沿用
     # 灰区无复检 → 闭环率 0% → 诚实失败
     assert by_item["灰区复检闭环率"]["passed"] is False
+    # G5 空集≠满分：零双标数据 → 「未认证」三连 FAIL（B3 断点修复）
+    assert by_item["双人标注一致率（分类型取最小）"]["passed"] is False
+    assert by_item["双人标注一致率（分类型取最小）"]["value"] == "未认证：无双标样本"
+    assert by_item["Cohen's Kappa（感染状态/内镜分层）"]["passed"] is False
+    assert by_item["分歧仲裁闭环率"]["passed"] is False
+    # 真实路径标注全部 prelabel（待人工标注，训练前必须先认证）
+    assert (proc["labels"]["status"] == "prelabel").all()
     assert a_class.shape[0] == 2

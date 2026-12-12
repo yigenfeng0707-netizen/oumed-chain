@@ -175,20 +175,30 @@ def run_gates(data: dict, thresholds: dict | None = None,
             agree_by_type[lt] = float((sub["annotator_1"] == sub["annotator_2"]).mean())
             kappa_by_type[lt] = float(_kappa(sub["annotator_1"].tolist(),
                                              sub["annotator_2"].tolist()))
-    agree = min(agree_by_type.values()) if agree_by_type else 1.0
-    # 分层门槛：感染状态 κ≥0.85、内镜 κ≥0.75（M1 裁决）；一致率统一 ≥95%
-    kappa_ok = all(
-        gate_passes("kappa_infection" if lt == "感染状态" else "kappa_endoscopy", rate, t)
-        for lt, rate in kappa_by_type.items())
-    _gate(results, "G5 标注一致性", "双人标注一致率（分类型取最小）", f"{agree:.2%}",
-          f"≥ {t['agree_rate']:.0%}", gate_passes("agree_rate", agree, t))
-    _gate(results, "G5 标注一致性", "Cohen's Kappa（感染状态/内镜分层）",
-          " / ".join(f"{lt}={kt:.3f}" for lt, kt in kappa_by_type.items()) or "无双标样本",
-          "感染状态 ≥0.85 / 内镜 ≥0.75", kappa_ok)
-    arb_closed = (bool((dbl.loc[dbl["disagree"], "arbitrate_result"].astype(str).str.len() > 0).all())
-                  if len(dbl) else True)
-    _gate(results, "G5 标注一致性", "分歧仲裁闭环率", "100%" if arb_closed else "未闭环",
-          "100%", bool(arb_closed))
+    if not len(dbl):
+        # 空集≠满分：零双标数据下标签一致性「未认证」，G5 如实拦截（真实路径
+        # simulate_double=False 的默认态；κ 由真实标注工作流回填后重新出证）。
+        _gate(results, "G5 标注一致性", "双人标注一致率（分类型取最小）",
+              "未认证：无双标样本", f"≥ {t['agree_rate']:.0%}", False)
+        _gate(results, "G5 标注一致性", "Cohen's Kappa（感染状态/内镜分层）",
+              "未认证：无双标样本", "感染状态 ≥0.85 / 内镜 ≥0.75", False)
+        _gate(results, "G5 标注一致性", "分歧仲裁闭环率",
+              "未认证：无双标样本", "100%", False)
+    else:
+        agree = min(agree_by_type.values())
+        # 分层门槛：感染状态 κ≥0.85、内镜 κ≥0.75（M1 裁决）；一致率统一 ≥95%
+        kappa_ok = all(
+            gate_passes("kappa_infection" if lt == "感染状态" else "kappa_endoscopy", rate, t)
+            for lt, rate in kappa_by_type.items())
+        _gate(results, "G5 标注一致性", "双人标注一致率（分类型取最小）", f"{agree:.2%}",
+              f"≥ {t['agree_rate']:.0%}", gate_passes("agree_rate", agree, t))
+        _gate(results, "G5 标注一致性", "Cohen's Kappa（感染状态/内镜分层）",
+              " / ".join(f"{lt}={kt:.3f}" for lt, kt in kappa_by_type.items()),
+              "感染状态 ≥0.85 / 内镜 ≥0.75", kappa_ok)
+        arb_closed = bool((dbl.loc[dbl["disagree"], "arbitrate_result"]
+                           .astype(str).str.len() > 0).all())
+        _gate(results, "G5 标注一致性", "分歧仲裁闭环率", "100%" if arb_closed else "未闭环",
+              "100%", bool(arb_closed))
 
     # ── 月度六项指标（质量看板固定口径） ──
     metrics = {
@@ -197,7 +207,7 @@ def run_gates(data: dict, thresholds: dict | None = None,
         "结果回传率": f"{v['valid_cond_returned'].mean():.2%}" if "valid_cond_returned" in v else "—",
         "关键字段完整率": f"{1 - max(miss_v, miss_r):.2%}",
         "灰区复检闭环率": f"{grey_rate:.2%}",
-        "标注一致率（分类型最小）": f"{agree:.2%}",
+        "标注一致率（分类型最小）": f"{agree:.2%}" if len(dbl) else "未认证",
         "标注 Kappa（分类型最小）": f"{min(kappa_by_type.values()):.3f}" if kappa_by_type else "—",
         "有效人份占比": f"{vp_rate:.2%}",
     }
