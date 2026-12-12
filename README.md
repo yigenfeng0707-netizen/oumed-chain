@@ -20,7 +20,7 @@
 ```
 backend/
 ├── app/services/ontology/     # ⭐ CDM 本体层（P0：对象/关系/映射/图谱/传播/Ask-数链）
-│   ├── schema.py              #   23 个统一对象 + 属性权威来源（CI 硬校验）
+│   ├── schema.py              #   30 个统一对象 + 属性权威来源（CI 硬校验）
 │   ├── mapping.py             #   物理表→CDM 映射注册表（新表未登记→测试红）
 │   ├── propagation.py         #   变更传播引擎（对标"场次取消→联动更新"，事件入存证链）
 │   ├── router.py              #   判别式路由（System 1：TF-IDF 字符判别头 + 双阈值门控）
@@ -121,13 +121,18 @@ pnpm install && pnpm dev   # .env.local 已指向 http://localhost:8100
   - 可演化：dataset.gate_thresholds / dataset.anonymity_k 登记进规则演化（金标 v2，劣化即拒）
   - 金标对账：管线输出与课题演示逐列一致（1,200 居民 / Kappa 0.963 / 灰区闭环 93.02% /
     有效人份 96.17% / 门禁 16/16）；新增 42 项测试全绿
-  - 边界：模拟数据（固定种子可复现），五项口径裁决待医院 M1 确认；筛查运营/结算归翼能平台，数链不越位
+  - 真实数据接入 profile（2026-12-08 b1bf2bb）：医院 S0–S6 七表 method=3/4（血清/粪便）路径——
+    R-S6 阳性转 A 类人工、灰区 S4 复检决策、根除=复查阴性；2001 例本地全链验证 15/16 门禁
+    （G4 灰区闭环 0% 为诚实失败，需医院补复检）；「数据不出域」：真实 CSV 不入 git、不入部署包，
+    路径由调用方传入，测试全用合成同构夹具（9 项）
+  - 边界：演示数据（固定种子可复现）+ 真实接入 profile（本地验证）；五项口径裁决待医院 M1 确认；
+    筛查运营/结算归翼能平台，数链不越位
 - [x] **FDP 对标升级（2026-12-04 交付，见 [docs/FDP对标升级改造计划.md](docs/FDP对标升级改造计划.md)）**
   - P0 语义底座：CDM 本体层（22 对象/26 关系边/29 表映射 CI 硬校验）、真异构源映射（含负向测试）、变更传播引擎（事件入存证链）、Ask-数链（LLM 经本体问答 + 可解释面板）
   - P1 质保分发：Solution Exchange 四规则质量门（PHI 零残留/评估分数/数据分级/安全扫描）→ 质保证书入存证链 → 自动上架市场；一线自建通道 + [质保指南](docs/一线自建应用质保指南.md)；跨院采用/调用/评分统计
   - P2 回写分层与标杆场景：12 智能体 L1/L2/L3 分级登记（治理产物 L2 闭环：persist 直入正式资产）；三场景四段式 KPI 看板 + 测量脚本
   - P3 治理与证据：委托方治理台（审批/审计/报表一屏）；证据透明页（口径/样本/局限/版本 + NHS 案例引用声明）；「整合而非取代」接入清单（部署文档第 8 章）
-- [ ] P0 安全合规：~~生产鉴权（JWT+RBAC）~~ ✅（双模鉴权 + 五角色 RBAC）；~~等保三级整改（代码侧）~~ ✅（审计留存 180 天归档 + 敏感字段 AES-256-GCM 存储加密 + 登录失败指数退避锁定 + SQLite 在线备份脚本 + 安全响应头/TLS 1.3 反代模板）；~~数据分类分级制度~~ ✅（[管理办法](docs/数据分类分级管理办法.md)：GB/T 39725×GB/T 43697 双框架 + 字段级台账 `app/data_classification.py` 32 表 100% 覆盖 CI 硬校验）；PIA 评估双审签署（外部）、等保测评初测（外部）；625 测试全绿
+- [ ] P0 安全合规：~~生产鉴权（JWT+RBAC）~~ ✅（双模鉴权 + 五角色 RBAC）；~~等保三级整改（代码侧）~~ ✅（审计留存 180 天归档 + 敏感字段 AES-256-GCM 存储加密 + 登录失败指数退避锁定 + SQLite 在线备份脚本 + 安全响应头/TLS 1.3 反代模板）；~~数据分类分级制度~~ ✅（[管理办法](docs/数据分类分级管理办法.md)：GB/T 39725×GB/T 43697 双框架 + 字段级台账 `app/data_classification.py` 42 表 100% 覆盖 CI 硬校验）；PIA 评估双审签署（外部）、等保测评初测（外部）；625 测试全绿
 - [ ] P1 联邦真实部署：~~医院侧节点程序~~ ✅（[Node Agent 独立包](backend/node_agent/)：Docker 单容器 + 本地训练 + AES-GCM 参数加密上行 + 平台 Coordinator（FedAvg 聚合/节点鉴权/存证链），16 项测试全绿，[部署与抓包演练方案](docs/联邦节点部署与演练方案.md)）；~~节点认证与传输安全（mTLS/密钥轮换）~~ ✅（enc2 信封多版本密钥环 + [轮换脚本](backend/scripts/rotate_federation_key.py)（泄露后历史密文永久不可解）+ nginx mTLS 模板与证书一键签发，18 项安全测试含 socketpair 真实握手中间人拒绝验证）；~~断点续训与容错~~ ✅（恶意参数余弦检测 422 拒绝不落库 + 任务 pause/resume 断点续训（final_auc 与不间断一致）+ last_seen 存活可见性/任务 progress，6 项容错测试，[拔节点演练步骤](docs/联邦节点部署与演练方案.md)）；~~正式隐私预算核算~~ ✅（零依赖 RDP 矩会计 + 任务 result.privacy 形式化 (ε, δ) 报告，8 项测试含已知值对照与集成互验）；双机实操演练、内部安全评审待办
 - [ ] P2 平台生产化：~~PostgreSQL 迁移~~ ✅（[Alembic 迁移体系](backend/migrations/)：baseline 全量表 + 连接串统一读 DATABASE_URL，SQLite 开发/PG 生产同一套脚本，迁移幂等与 metadata 一致性测试，docker PG16 实测 + 应用读写冒烟通过，`cd backend && python -m alembic upgrade head`）；监控告警（[deploy/monitoring](deploy/monitoring/)：Prometheus 抓取 + 告警规则 + Grafana 看板，compose `--profile monitoring`）；~~多租户~~ ✅（医院级租户隔离：hospitals 租户表 + users/nodes/jobs.hospital_id 归属（增量迁移 b7d2e8f4a1c9）+ token 签名 payload 绑定租户（向后兼容旧格式）+ 管理面租户守卫——hospital_admin 列表 scope 过滤/跨租户写 403/非本院任务 404 隐藏 + 医院租户 CRUD（超管）+ 计费计量日报 `tenant_usage_daily`（federated_jobs/node_updates 同事务 upsert）+ `/api/admin/tenants/usage` 报表，10 项测试覆盖"租户 A 无法访问租户 B 任何资源"与计量精确一致）；~~存证链外部锚定~~ ✅（[chain_anchor.py](backend/app/services/chain_anchor.py)：联邦+交易双链尖合并 → RFC 3161 可信时间戳（零依赖 DER 编码，freetsa.org 默认）+ [定时锚定调度器](backend/app/services/anchor_scheduler.py)（每日，TSA 不可达降级 offline 留痕可补锚）+ 管理端锚定/令牌查询与公开视图（不泄露令牌），12 项测试全绿；司法鉴定效力意见属外部待办）；~~LLM 服务生产化~~ ✅（[压测+生产化报告](docs/LLM并发压测报告.md)：全局并发限流 8 路覆盖主备/视觉通道（`LLM_MAX_CONCURRENCY`）+ Chroma ONNX 启动预热 + 病历结构化准确率评估集 200 条标注对照——实测 99.94%（验收 ≥95%），评估集生成器/评分模块/评测脚本可复现）；双机演练、等保测评、内部评审待办
 - [ ] P3 商业化：计费对账、数据交易所挂牌、软著受理 + 专利
