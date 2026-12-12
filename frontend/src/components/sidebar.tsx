@@ -22,10 +22,12 @@ import {
   Target,
   Waypoints,
   Microscope,
+  LogIn,
 } from "lucide-react";
 
 const navItems = [
   { href: "/", label: "首页", icon: Home },
+  { href: "/login", label: "登录 / 注册", icon: LogIn },
   { href: "/federation", label: "联邦协作网络", icon: Share2 },
   { href: "/ontology", label: "CDM本体", icon: Waypoints },
   { href: "/hpcv", label: "幽螺专病队列", icon: Microscope },
