@@ -53,7 +53,7 @@ import { cn } from "@/lib/utils";
 echarts.use([BarChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
 const STATE_COLORS: Record<string, string> = {
-  S1: "#22c55e", S2: "#ef4444", S3: "#0ea5e9", S4: "#f59e0b", S5: "#94a3b8", A类人工: "#a855f7";
+  S1: "#22c55e", S2: "#ef4444", S3: "#0ea5e9", S4: "#f59e0b", S5: "#94a3b8", A类人工: "#a855f7",
 };
 
 interface LabelRow {
@@ -71,7 +71,7 @@ interface LabelRow {
 export default function HpcvPage() {
   const [sources, setSources] = useState<HpcvSource[]>([]);
   const [overview, setOverview] = useState<HpcvOverview | null>(null);
-  const [merges, setMerges] = useState<{ rule: string; confidence: number; from_key: string; to_resident: string }[]>([]);
+  const [merges, setMerges] = useState<{ rule: string; confidence: number; from_key: string; to_resident: string; action: string }[]>([]);
   const [labels, setLabels] = useState<LabelRow[]>([]);
   const [risk, setRisk] = useState<{ total: number; by_level: Record<string, number>; high_risk: { resident_id: string; score: number; factors: { factor: string; points: number }[] }[] } | null>(null);
   const [running, setRunning] = useState(false);
