@@ -15,13 +15,7 @@ import {
 } from "react";
 import { mockUsers, type UserInfo } from "./mock-data";
 import { createUser, getUsers, type CreateUserRequest } from "./api";
-import {
-  clearAuthSession,
-  fetchCurrentUser,
-  getStoredUser,
-  saveAuthSession,
-  type AuthUser,
-} from "./auth";
+import { clearAuthSession, saveAuthSession, type AuthUser } from "./auth";
 
 interface UserContextValue {
   currentUser: UserInfo;
@@ -98,20 +92,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     setCurrentUser(mockUsers[0]);
   }, []);
 
-  // 启动时恢复登录会话：token 有效则切回登录用户，失败静默清理（回到演示用户）
-  useEffect(() => {
-    void (async () => {
-      if (!getStoredUser()) return;
-      const user = await fetchCurrentUser();
-      if (user) {
-        const normalized: UserInfo = { ...user, conditions: user.conditions ?? [] };
-        setUsers((existing) => [...existing.filter((u) => u.id !== normalized.id), normalized]);
-        setCurrentUser(normalized);
-      } else {
-        clearAuthSession();
-      }
-    })();
-  }, []);
+  // 启动恢复由 AuthGate 统一执行（校验 /me → loginUser），此处不再重复恢复
 
   const userId = `user_${String(currentUser.id).padStart(3, "0")}`;
   // 演示用户无邮箱，email 存在即视为已登录

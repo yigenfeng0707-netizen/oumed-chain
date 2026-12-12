@@ -3,17 +3,20 @@
 import { useState } from "react";
 import { Menu } from "lucide-react";
 import { Sidebar, SidebarNav } from "@/components/sidebar";
-import { UserSwitcher } from "@/components/user-switcher";
+import { useRouter } from "next/navigation";
 import {
   Sheet,
   SheetContent,
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Activity, Bell } from "lucide-react";
+import { Activity, Bell, LogOut } from "lucide-react";
+import { useUser } from "@/lib/user-context";
 
 export function ConditionalSidebar({ children }: { children: React.ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
+  const { currentUser, loggedIn, logoutUser } = useUser();
+  const router = useRouter();
 
   return (
     <div className="flex min-h-screen">
@@ -52,7 +55,33 @@ export function ConditionalSidebar({ children }: { children: React.ReactNode }) 
               <Bell className="h-4 w-4" />
               <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#FF7A59]" />
             </button>
-            <UserSwitcher />
+            {loggedIn ? (
+              <div className="flex items-center gap-2">
+                <div className="hidden text-right sm:block">
+                  <div className="max-w-24 truncate text-xs font-medium text-slate-700">
+                    {currentUser.name}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    {currentUser.role === "hospital_admin" ? "管理员" : "已登录"}
+                  </div>
+                </div>
+                <button
+                  aria-label="退出登录"
+                  title="退出登录"
+                  onClick={() => { logoutUser(); router.push("/login"); }}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-100 bg-white text-slate-500 shadow-sm transition hover:bg-red-50 hover:text-red-500"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => router.push("/login")}
+                className="rounded-xl bg-cyan-600 px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-cyan-700"
+              >
+                登录
+              </button>
+            )}
           </div>
         </div>
         {children}

@@ -21,8 +21,10 @@ from app.auth import hash_password
 
 ADMIN_EMAIL = "admin@oumed.cn"
 TEST_EMAIL = "test@oumed.cn"
+DEMO_EMAIL = "demo@oumed.cn"
 ADMIN_PASSWORD = os.environ.get("SEED_ADMIN_PASSWORD", "Oumed@2026")
 TEST_PASSWORD = os.environ.get("SEED_TEST_PASSWORD", "Test@2026")
+DEMO_PASSWORD = os.environ.get("SEED_DEMO_PASSWORD", "Demo@2026")
 
 
 async def upsert_user(db, email: str, password: str, name: str, role: str) -> str:
@@ -49,9 +51,12 @@ async def main() -> None:
                                          "平台管理员", "hospital_admin")
         test_action = await upsert_user(db, TEST_EMAIL, TEST_PASSWORD,
                                         "测试用户", "member")
+        demo_action = await upsert_user(db, DEMO_EMAIL, DEMO_PASSWORD,
+                                        "演示用户", "member")
     print("── 种子账号 ──────────────────────────────")
     print(f"管理员  {ADMIN_EMAIL}  / {ADMIN_PASSWORD}  ({admin_action}, role=hospital_admin)")
     print(f"测试    {TEST_EMAIL}  / {TEST_PASSWORD}  ({test_action}, role=member)")
+    print(f"演示    {DEMO_EMAIL}  / {DEMO_PASSWORD}  ({demo_action}, role=member)")
     print("──────────────────────────────────────────")
 
 

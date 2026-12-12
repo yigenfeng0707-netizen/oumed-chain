@@ -5,7 +5,7 @@
  *
  * - 登录成功 → loginUser() 全站切换为登录用户（数据联动）→ 跳回首页
  * - 注册即登录（暂不做邮箱验证码）
- * - 演示用户体系（user-switcher）不受影响，两套并存
+ * - 全站由 AuthGate 门禁：未登录访问任何页面均重定向到本页
  */
 
 import { useState, type FormEvent } from "react";
@@ -159,6 +159,7 @@ export default function LoginPage() {
               {([
                 ["管理员", "admin@oumed.cn", "Oumed@2026", "可进 /admin 治理台"],
                 ["测试", "test@oumed.cn", "Test@2026", "普通患者视角"],
+                ["演示", "demo@oumed.cn", "Demo@2026", "评审演示视角"],
               ] as const).map(([tag, mail, pwd, note]) => (
                 <button
                   key={mail}

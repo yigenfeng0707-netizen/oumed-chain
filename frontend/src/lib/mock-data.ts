@@ -13,6 +13,8 @@ export interface UserInfo {
   conditions: string[];
   /** 邮箱注册用户才有，演示用户为空 */
   email?: string | null;
+  /** RBAC 角色（邮箱注册用户）：member/hospital_admin/doctor/regulator/operator */
+  role?: string;
 }
 
 export interface PaymentRecord {

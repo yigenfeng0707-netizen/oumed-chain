@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Sidebar } from "@/components/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ConditionalSidebar } from "@/components/conditional-sidebar";
+import { AuthGate } from "@/components/auth-gate";
 import { UserProvider } from "@/lib/user-context";
 
 const geistSans = localFont({
@@ -33,9 +34,11 @@ export default function RootLayout({
     <html lang="zh-CN" className={cn(geistSans.variable, geistMono.variable)}>
       <body className="antialiased">
         <UserProvider>
-          <TooltipProvider>
-            <ConditionalSidebar>{children}</ConditionalSidebar>
-          </TooltipProvider>
+          <AuthGate>
+            <TooltipProvider>
+              <ConditionalSidebar>{children}</ConditionalSidebar>
+            </TooltipProvider>
+          </AuthGate>
         </UserProvider>
       </body>
     </html>
