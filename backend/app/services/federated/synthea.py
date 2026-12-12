@@ -46,14 +46,9 @@ logger = logging.getLogger(__name__)
 SYNTHEA_SITE_PREFIX = "Synthea"
 
 # 观测 → CDM 特征（LOINC）
-_OBS_LOINC = {
-    "systolic_bp": "8480-6",
-    "bmi": "39156-5",
-    "hba1c": "4548-4",
-    "creatinine": "2160-0",
-    "sodium": "2951-2",
-    "hemoglobin": "718-7",
-}
+# LOINC 绑定已提升为本体元数据（app/services/ontology/schema.py.OBSERVATION_LOINC），
+# 此处引用同一事实源——跨院特征对齐按 LOINC 而非列名（P0-6）。
+from app.services.ontology.schema import OBSERVATION_LOINC as _OBS_LOINC  # noqa: E402
 
 _INPATIENT_KEYWORD = "admission"  # Synthea 住院描述：Hospital/Emergency room admission
 _FOLLOWUP_WINDOW_DAYS = 14

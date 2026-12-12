@@ -434,8 +434,13 @@ def _push_of(last, sev: str) -> str:
 
 def build_ads(dim: pd.DataFrame, v: pd.DataFrame, endo: pd.DataFrame, follow: pd.DataFrame,
               labels: pd.DataFrame, states: dict[str, tuple[str, str]],
-              eradicated: pd.Series) -> pd.DataFrame:
-    """一人一档导出视图（28 字段，与课题 ads_hpcv_gv10 逐列一致）。"""
+              eradicated: pd.Series, district_code: str = "330302",
+              first_test_month_default: str = "2026-11") -> pd.DataFrame:
+    """一人一档导出视图（29 字段，与课题 ads_hpcv_gv10 逐列一致）。
+
+    district_code / first_test_month 按批次传参（真实 profile 传实际值），
+    初筛月份优先从检测日期（test_date）推导——演示口径仅作缺省回退。
+    """
     meta = dim.set_index("resident_id")
     ads_rows = []
     for rid in sorted(meta.index):
@@ -445,15 +450,28 @@ def build_ads(dim: pd.DataFrame, v: pd.DataFrame, endo: pd.DataFrame, follow: pd
         st = states.get(rid, ("", ""))
         en = endo[endo["resident_id"] == rid]
         fw = follow[follow["resident_id"] == rid]
+        # 初筛月份：优先从检测日期推导（真实路径），否则用批次缺省（演示路径）
+        ftm = first_test_month_default
+        if len(vr) and "test_date" in vr.columns:
+            months = vr["test_date"].astype(str).str[:7]
+            months = months[months.str.len() == 7]
+            if len(months):
+                ftm = months.min()
+        # T0 症状评分：取最近一次非空问卷评分（真 T0 特征，替代严重度代理）
+        symptom = 0
+        if len(vr) and "symptom_score" in vr.columns:
+            ss = pd.to_numeric(vr["symptom_score"], errors="coerce").dropna()
+            symptom = int(ss.iloc[-1]) if len(ss) else 0
         ads_rows.append({
             "resident_id": rid,
             "age_group": m["age_group"],
             "gender": m["gender"],
-            "district_code": "330302",
+            "district_code": district_code,
             "community_code": m["community_code"],
             "cohort_batch": last["batch_id"] if last is not None else "",
             "test_count": len(vr),
-            "first_test_month": "2026-11",
+            "symptom_score": symptom,
+            "first_test_month": ftm,
             "latest_method": last["test_method"] if last is not None else "",
             "latest_dob_value": last["dob_value"] if last is not None and pd.notna(last["dob_value"]) else "",
             "latest_dpm_value": last["dpm_value"] if last is not None and pd.notna(last["dpm_value"]) else "",

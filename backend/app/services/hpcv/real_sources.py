@@ -55,6 +55,7 @@ def map_real(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
         "age": s0["age"].astype(int),
         "sex_code": s0["gender"].astype(int),
         "community_code": s0["district_code"].astype(str),
+        "district_code": s0["district_code"].astype(str),
         "include_flag": s0["include_flag"].astype(int),
         "consent_status": s0["consent_status"].astype(int),
     })
@@ -79,6 +80,7 @@ def map_real(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
         "dpm_value": pd.to_numeric(v["dpm_value"], errors="coerce"),
         "test_judge": v["result"].astype(int).map(RESULT_TO_JUDGE).fillna(""),
         "box_code": v["device_id"].astype(str),
+        "test_date": v["test_date"].fillna("").astype(str),
         "retest_flag": v["retest_flag"].astype(str).isin(["1", "True", "true"]),
         "retest_result": None,
         "auth_informed": flags.str[0] == "1",
@@ -212,7 +214,9 @@ def run_real_pipeline(raw: dict[str, pd.DataFrame]) -> dict:
     eradicated = (treat.groupby("resident_id")["eradicated"].any()
                   if len(treat) else pd.Series(dtype=bool))
     labels = pipeline.build_labels(v, treat, endo, states, simulate_double=False)
-    ads = pipeline.build_ads(dim, v, endo, follow, labels, states, eradicated)
+    district = str(raw["persons"]["district_code"].iloc[0]) if len(raw["persons"]) else "330302"
+    ads = pipeline.build_ads(dim, v, endo, follow, labels, states, eradicated,
+                             district_code=district)
 
     return {
         "dim": dim, "visits": v, "endoscopy": endo, "followup": follow,

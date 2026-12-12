@@ -16,13 +16,26 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class CDMAttribute:
-    """CDM 统一属性：全平台对该字段的唯一定义。"""
+    """CDM 统一属性：全平台对该字段的唯一定义 + 训练契约元数据。
+
+    训练契约五元组（P0 本体驱动训练）：
+    - time_point：T0 筛查前（问卷/人口学）/ T1 检测时（检测结果）/ T2 筛查后
+      （内镜/治疗/结局）——训练集构建器据此做 point-in-time 防泄漏；
+    - role：feature（特征）/ label（标签）/ neither（元数据/键/授权等）；
+    - unit / value_domain：量纲与值域，跨院特征对齐的最小语义单位；
+    - term：术语绑定（"LOINC:8480-6" / "ICD-10:C16"），空=未绑定。
+    """
 
     name: str
     label: str
     dtype: str  # string / int / float / bool / datetime / json
     description: str = ""
     source: str = ""  # 权威来源："table.field" / "derived:..." / "external:..."
+    time_point: str = ""  # T0 / T1 / T2 / 空=不适用
+    role: str = "neither"  # feature / label / neither
+    unit: str = ""
+    value_domain: str = ""
+    term: str = ""
 
 
 @dataclass(frozen=True)
@@ -48,6 +61,31 @@ def _obj(key: str, label: str, description: str, attrs: list[CDMAttribute],
     return CDMObject(key=key, label=label, description=description,
                      attributes=tuple(attrs), primary_tables=tables, kind=kind)
 
+
+# ---------------------------------------------------------------------------
+# 本体版本（P0-7 训练可复现：任何口径变更必须升版本并记 changelog，
+# 训练产物引用训练时的 ontology_version）
+# ---------------------------------------------------------------------------
+
+SCHEMA_VERSION = "2.0"
+SCHEMA_CHANGELOG = [
+    ("1.0", "2026-12-04", "初版 22 对象：平台通用域（患者/就诊/医保/治理/联邦）"),
+    ("1.1", "2026-12-08", "HPCV 专病域 +7 对象（队列/检测/内镜/治疗/随访/标注/ADS）"),
+    ("2.0", "2026-12-12",
+     "训练契约：CDMAttribute 增 time_point/role/unit/value_domain/term 五元组；"
+     "HPCV 七对象按物理表全列回填（train-ready）；observation LOINC 绑定提升为本体元数据"),
+]
+
+# observation 数值观测的 LOINC 绑定（自 synthea.py 提升为本体元数据，
+# 跨院特征对齐按 LOINC 而非列名）
+OBSERVATION_LOINC = {
+    "systolic_bp": "8480-6",
+    "bmi": "39156-5",
+    "hba1c": "4548-4",
+    "creatinine": "2160-0",
+    "sodium": "2951-2",
+    "hemoglobin": "718-7",
+}
 
 # ---------------------------------------------------------------------------
 # CDM 对象目录（20 个对象，覆盖平台全部 25 张物理表 + 联邦外部源）
@@ -77,13 +115,17 @@ CDM_OBJECTS: dict[str, CDMObject] = {
           CDMAttribute("date", "就诊日期", "datetime", "", "medical_records.date"),
           CDMAttribute("hospital", "就诊机构", "string", "机构名（与 hospital 对象软关联）", "medical_records.hospital"),
           CDMAttribute("department", "科室", "string", "", "medical_records.department"),
-          CDMAttribute("diagnosis", "诊断", "string", "本次就诊诊断（加密字段）", "medical_records.diagnosis"),
+          CDMAttribute("diagnosis", "诊断", "string", "本次就诊诊断（加密字段；"
+                       "目标术语 ICD-10，当前为自由文本、编码待结构化）", "medical_records.diagnosis",
+                       term="ICD-10"),
           CDMAttribute("visit_type", "就诊类型", "string", "门诊/住院/急诊", "medical_records.visit_type"),
           CDMAttribute("total_cost", "总费用", "float", "元", "medical_records.total_cost"),
           CDMAttribute("reimbursed_amount", "报销金额", "float", "元", "medical_records.reimbursed_amount")],
          ("medical_records",)),
     "condition": _obj("condition", "诊断/健康问题", "患者被诊断或自述的健康问题（统一视图：就诊诊断 + 档案自述）。",
-         [CDMAttribute("description", "描述", "string", "诊断原文或自述转述", "derived:medical_records.diagnosis + body_records.description"),
+         [CDMAttribute("description", "描述", "string", "诊断原文或自述转述（目标术语 ICD-10，"
+                       "当前自由文本）", "derived:medical_records.diagnosis + body_records.description",
+                       term="ICD-10"),
           CDMAttribute("organ", "部位/器官", "string", "档案管家器官分类（就诊来源为空）", "derived:body_records.organ"),
           CDMAttribute("event_date", "发生时间", "string", "允许不完整日期", "derived:body_records.event_date"),
           CDMAttribute("source_type", "来源", "string", "encounter（就诊）/ chat / upload", "derived:body_records.source_type")],
@@ -101,7 +143,9 @@ CDM_OBJECTS: dict[str, CDMObject] = {
     "observation": _obj("observation", "检验/测量观测", "标准化生理/检验观测（联邦 EHR 特征的统一口径）。",
          [CDMAttribute("observation_id", "观测ID", "string", "外部源行标识", "external:federation_ehr.row_id"),
           CDMAttribute("patient_id", "患者ID", "string", "外部源患者标识", "external:federation_ehr.patient_id"),
-          CDMAttribute("name", "观测名", "string", "统一特征名（如 ejection_fraction）", "external:federation_ehr.feature"),
+          CDMAttribute("name", "观测名", "string", "统一特征名（OBSERVATION_LOINC 注册表"
+                       "给出 LOINC 绑定，如 systolic_bp→8480-6）", "external:federation_ehr.feature",
+                       term="LOINC"),
           CDMAttribute("value", "观测值", "float", "统一单位下的数值", "external:federation_ehr.value"),
           CDMAttribute("unit", "单位", "string", "CDM 统一单位", "derived:mapper 归一"),
           CDMAttribute("recorded_at", "记录时间", "datetime", "", "external:federation_ehr.row_date")],
@@ -276,82 +320,222 @@ CDM_OBJECTS: dict[str, CDMObject] = {
           CDMAttribute("event_hash", "存证哈希", "string", "", "governed_records.event_hash")],
          ("governed_records",)),
     # ---- HPCV-GV1.0 专病队列（幽门螺杆菌高质量数据集 · 一主五源） ----
+    # 训练契约：time_point T0 筛查前 / T1 检测时 / T2 筛查后（内镜/治疗/结局）；
+    # role feature / label / neither。T2 特征对「预测类任务」由训练集构建器
+    # build_training_dataset 强制排除（防标签泄漏），对「辅助判读类任务」可用。
     "cohort_resident": _obj("cohort_resident", "队列居民",
          "专病队列居民主索引（HPCV 代理键）：五源数据经 R1-R4 合并后一人一行。",
          [CDMAttribute("resident_id", "队列居民ID", "string", "HPCV 代理键（不落证件号/姓名）",
                        "hpcv_residents.id"),
-          CDMAttribute("age", "年龄", "int", "", "hpcv_residents.age"),
-          CDMAttribute("gender", "性别", "string", "", "hpcv_residents.gender"),
-          CDMAttribute("community_code", "社区代码", "string", "", "hpcv_residents.community_code"),
-          CDMAttribute("age_group", "年龄段", "string", "五岁年龄段（泛化）", "hpcv_residents.age_group"),
+          CDMAttribute("age", "年龄", "int", "", "hpcv_residents.age",
+                       time_point="T0", role="feature", unit="岁"),
+          CDMAttribute("gender", "性别", "string", "", "hpcv_residents.gender",
+                       time_point="T0", role="feature", value_domain="男/女"),
+          CDMAttribute("community_code", "社区代码", "string", "", "hpcv_residents.community_code",
+                       time_point="T0", role="feature"),
+          CDMAttribute("age_group", "年龄段", "string", "五岁年龄段（泛化）", "hpcv_residents.age_group",
+                       time_point="T0", role="feature"),
           CDMAttribute("merge_status", "合并状态", "string", "独立/待核（宁缺毋滥）",
-                       "hpcv_residents.merge_status")],
+                       "hpcv_residents.merge_status"),
+          CDMAttribute("dataset_version", "数据集版本", "string", "GV1.0",
+                       "hpcv_residents.dataset_version")],
          ("hpcv_residents",)),
     "screening_visit": _obj("screening_visit", "筛查检测",
          "一次幽门螺杆菌筛查检测（UBT C13/C14），写法归一后的 DWD 事实。",
          [CDMAttribute("visit_id", "检测ID", "string", "", "hpcv_screening_visits.id"),
           CDMAttribute("resident_id", "队列居民ID", "string", "", "hpcv_screening_visits.resident_id"),
-          CDMAttribute("batch_id", "批次号", "string", "", "hpcv_screening_visits.batch_id"),
-          CDMAttribute("test_method", "检测方法", "string", "C13/C14", "hpcv_screening_visits.test_method"),
-          CDMAttribute("test_judge", "判定", "string", "P/N/G/X（写法归一后）",
-                       "hpcv_screening_visits.test_judge"),
+          CDMAttribute("batch_id", "批次号", "string", "发现/验证队列切分键",
+                       "hpcv_screening_visits.batch_id"),
+          CDMAttribute("org_code", "机构代码", "string", "社区站点", "hpcv_screening_visits.org_code",
+                       time_point="T0", role="feature"),
+          CDMAttribute("org_type", "机构类型", "string", "社区/医院", "hpcv_screening_visits.org_type"),
+          CDMAttribute("register_channel", "登记渠道", "string", "现场/接诊弹窗/公卫回流",
+                       "hpcv_screening_visits.register_channel", time_point="T0", role="feature"),
+          CDMAttribute("symptom_score", "症状评分", "int", "V1.1 问卷症状评分（T0 真症状特征，"
+                       "非检测严重度代理）", "hpcv_screening_visits.symptom_score",
+                       time_point="T0", role="feature", unit="分", value_domain="0-100"),
+          CDMAttribute("alarm_flag", "报警症状", "bool", "V1.1 独立判定项",
+                       "hpcv_screening_visits.alarm_flag", time_point="T0", role="feature",
+                       value_domain="True/False"),
+          CDMAttribute("test_method", "检测方法", "string", "C13/C14", "hpcv_screening_visits.test_method",
+                       time_point="T1", role="feature", value_domain="C13/C14"),
+          CDMAttribute("test_judge", "判定", "string", "P/N/G/X（写法归一后）；感染状态标签"
+                       "由此派生——对感染任务构成特征-标签循环，禁用", "hpcv_screening_visits.test_judge",
+                       time_point="T1", role="feature", value_domain="P/N/G/X"),
           CDMAttribute("dob_value", "DOB 值", "float", "C13 ‰，灰区 [3.8,4.2)",
-                       "hpcv_screening_visits.dob_value"),
+                       "hpcv_screening_visits.dob_value", time_point="T1", role="feature",
+                       unit="‰"),
           CDMAttribute("dpm_value", "DPM 值", "float", "C14，灰区 [90,110)",
-                       "hpcv_screening_visits.dpm_value"),
+                       "hpcv_screening_visits.dpm_value", time_point="T1", role="feature",
+                       unit="DPM"),
+          CDMAttribute("box_code", "设备箱号", "string", "", "hpcv_screening_visits.box_code"),
+          CDMAttribute("retest_flag", "复检标志", "bool", "", "hpcv_screening_visits.retest_flag",
+                       time_point="T1", role="feature"),
+          CDMAttribute("retest_result", "复检结果", "string", "P/N（复检回传后重判）",
+                       "hpcv_screening_visits.retest_result", time_point="T1", role="feature",
+                       value_domain="P/N"),
+          CDMAttribute("auth_informed", "知情授权", "bool", "四项授权之一",
+                       "hpcv_screening_visits.auth_informed"),
+          CDMAttribute("auth_personal", "个人信息授权", "bool", "", "hpcv_screening_visits.auth_personal"),
+          CDMAttribute("auth_datause", "数据使用授权", "bool", "", "hpcv_screening_visits.auth_datause"),
+          CDMAttribute("auth_followup", "随访授权", "bool", "", "hpcv_screening_visits.auth_followup"),
           CDMAttribute("auth_complete", "授权齐备", "bool", "四项授权",
                        "hpcv_screening_visits.auth_complete"),
           CDMAttribute("valid_person", "有效人份", "bool", "五条件判定",
                        "hpcv_screening_visits.valid_person")],
          ("hpcv_screening_visits",)),
     "endoscopy_exam": _obj("endoscopy_exam", "内镜精查",
-         "一次内镜精查（E1-E5 由 R-E1~E5 规则从文本报告重判；文本 4 级加密不出域）。",
+         "一次内镜精查（E1-E5 由 R-E1~E5 规则从文本报告重判；文本 4 级加密不出域）。"
+         "T2 时点：预测类任务禁用，文本→分级辅助判读任务可用。",
          [CDMAttribute("endoscopy_id", "内镜ID", "string", "", "hpcv_endoscopies.id"),
           CDMAttribute("resident_id", "队列居民ID", "string", "", "hpcv_endoscopies.resident_id"),
-          CDMAttribute("referral_no", "转诊单号", "string", "", "hpcv_endoscopies.referral_no"),
+          CDMAttribute("referral_no", "转诊单号", "string", "关联 screening_visit 的桥键",
+                       "hpcv_endoscopies.referral_no"),
+          CDMAttribute("hospital_code", "医院代码", "string", "", "hpcv_endoscopies.hospital_code"),
+          CDMAttribute("visit_time", "内镜日期", "string", "YYYY-MM-DD", "hpcv_endoscopies.visit_time",
+                       time_point="T2", role="feature"),
+          CDMAttribute("atrophy_type", "萎缩分型", "string", "木村-竹本 C1/C2/C3/O1/O2/O3"
+                       "（胃癌风险核心分期）", "hpcv_endoscopies.atrophy_type",
+                       time_point="T2", role="feature", value_domain="C1/C2/C3/O1/O2/O3"),
+          CDMAttribute("diagnosis_text", "内镜诊断文本", "string", "4 级加密，LLM 辅助判读输入",
+                       "hpcv_endoscopies.diagnosis_text", time_point="T2", role="feature"),
           CDMAttribute("endo_class", "内镜分级", "string", "E1-E5（空=转 A 类人工）",
-                       "hpcv_endoscopies.endo_class"),
-          CDMAttribute("cancer_flag", "癌变标志", "bool", "", "hpcv_endoscopies.cancer_flag")],
+                       "hpcv_endoscopies.endo_class", time_point="T2", role="label",
+                       value_domain="E1/E2/E3/E4/E5"),
+          CDMAttribute("biopsy_flag", "活检标志", "bool", "", "hpcv_endoscopies.biopsy_flag",
+                       time_point="T2", role="feature"),
+          CDMAttribute("pathology_text", "病理文本", "string", "4 级加密，LLM 辅助判读输入",
+                       "hpcv_endoscopies.pathology_text", time_point="T2", role="feature"),
+          CDMAttribute("cancer_flag", "癌变标志", "bool", "C16.9 或病理 CA",
+                       "hpcv_endoscopies.cancer_flag", time_point="T2", role="label",
+                       value_domain="True/False")],
          ("hpcv_endoscopies",)),
     "eradication_treatment": _obj("eradication_treatment", "根除治疗",
          "一次根除治疗（S3「已根除」判定的证据表）。",
          [CDMAttribute("treat_id", "治疗ID", "string", "", "hpcv_treatments.id"),
           CDMAttribute("resident_id", "队列居民ID", "string", "", "hpcv_treatments.resident_id"),
-          CDMAttribute("regimen", "方案", "string", "", "hpcv_treatments.regimen"),
-          CDMAttribute("eradicated", "已根除", "bool", "复查转阴",
-                       "hpcv_treatments.eradicated")],
+          CDMAttribute("regimen", "方案", "string", "", "hpcv_treatments.regimen",
+                       time_point="T2", role="feature"),
+          CDMAttribute("start_date", "开始日期", "string", "YYYY-MM-DD", "hpcv_treatments.start_date",
+                       time_point="T2", role="feature"),
+          CDMAttribute("end_date", "结束日期", "string", "YYYY-MM-DD", "hpcv_treatments.end_date",
+                       time_point="T2", role="feature"),
+          CDMAttribute("retest_date", "复查日期", "string", "YYYY-MM-DD", "hpcv_treatments.retest_date",
+                       time_point="T2", role="feature"),
+          CDMAttribute("retest_result", "复查结果", "string", "阴性/阳性",
+                       "hpcv_treatments.retest_result", time_point="T2", role="feature",
+                       value_domain="阴性/阳性"),
+          CDMAttribute("eradicated", "已根除", "bool", "复查转阴", "hpcv_treatments.eradicated",
+                       time_point="T2", role="label", value_domain="True/False")],
          ("hpcv_treatments",)),
     "referral_followup": _obj("referral_followup", "推流随访",
          "一次阳性推流随访（推流率/到诊率/应答率的统计基础）。",
          [CDMAttribute("follow_up_id", "随访ID", "string", "", "hpcv_follow_ups.id"),
           CDMAttribute("resident_id", "队列居民ID", "string", "", "hpcv_follow_ups.resident_id"),
           CDMAttribute("referral_no", "转诊单号", "string", "", "hpcv_follow_ups.referral_no"),
+          CDMAttribute("push_channel", "推送渠道", "string", "短信/电话/小程序/人工",
+                       "hpcv_follow_ups.push_channel", time_point="T2", role="feature"),
+          CDMAttribute("respond_flag", "应答标志", "bool", "", "hpcv_follow_ups.respond_flag",
+                       time_point="T2", role="label", value_domain="True/False"),
           CDMAttribute("visit_status", "到诊状态", "string", "V1 到诊/V2 待随访/V3 失访",
-                       "hpcv_follow_ups.visit_status")],
+                       "hpcv_follow_ups.visit_status", time_point="T2", role="label",
+                       value_domain="V1/V2/V3"),
+          CDMAttribute("follow_round", "随访轮次", "int", "", "hpcv_follow_ups.follow_round",
+                       time_point="T2", role="feature")],
          ("hpcv_follow_ups",)),
     "cohort_label": _obj("cohort_label", "队列标注",
-         "一条队列标注（感染状态 S1-S5 / 内镜分级 E1-E5），双标一裁的载体。",
+         "一条队列标注（感染状态 S1-S5 / 内镜分级 E1-E5 / 胃癌结局），双标一裁的载体。"
+         "status 状态机（prelabel/annotated/arbitrating/certified）是训练消费方的"
+         "可用性门：仅 certified 可入训练集。",
          [CDMAttribute("label_id", "标注ID", "string", "", "hpcv_labels.id"),
           CDMAttribute("resident_id", "队列居民ID", "string", "", "hpcv_labels.resident_id"),
-          CDMAttribute("label_type", "标注类型", "string", "感染状态/内镜分级",
+          CDMAttribute("label_type", "标注类型", "string", "感染状态/内镜分级/胃癌结局",
                        "hpcv_labels.label_type"),
-          CDMAttribute("label_value", "标注值", "string", "S1-S5/E1-E5（4 级加密）",
-                       "hpcv_labels.label_value"),
-          CDMAttribute("label_version", "标注版本", "string", "LB1.x",
-                       "hpcv_labels.label_version")],
+          CDMAttribute("label_value", "标注值", "string", "S1-S5/E1-E5（4 级加密）；"
+                       "time_point 随 label_type：感染状态 T1、内镜/结局 T2",
+                       "hpcv_labels.label_value", role="label"),
+          CDMAttribute("pre_label", "预标值", "string", "规则预标（4 级加密）",
+                       "hpcv_labels.pre_label", role="label"),
+          CDMAttribute("annotator_1", "标注员1", "string", "RULE=规则预标",
+                       "hpcv_labels.annotator_1"),
+          CDMAttribute("annotator_2", "标注员2", "string", "空=未双标", "hpcv_labels.annotator_2"),
+          CDMAttribute("disagree", "分歧标志", "bool", "", "hpcv_labels.disagree"),
+          CDMAttribute("arbiter", "仲裁人", "string", "", "hpcv_labels.arbiter"),
+          CDMAttribute("arbitrate_result", "仲裁结论", "string", "终态标注值（4 级加密）",
+                       "hpcv_labels.arbitrate_result", role="label"),
+          CDMAttribute("label_version", "标注版本", "string", "LB1.x", "hpcv_labels.label_version"),
+          CDMAttribute("label_class", "标注分层", "string", "A/B/C", "hpcv_labels.label_class"),
+          CDMAttribute("status", "可用性状态", "string", "prelabel/annotated/arbitrating/certified"
+                       "——训练集构建器仅接受 certified", "hpcv_labels.status"),
+          CDMAttribute("created_at", "创建时间", "datetime", "", "hpcv_labels.created_at")],
          ("hpcv_labels",)),
     "hpcv_cohort": _obj("hpcv_cohort", "HPCV 队列",
-         "幽门螺杆菌专病队列一人一档导出视图（去标识 + k≥10 匿名后的可流通形态）。",
+         "幽门螺杆菌专病队列一人一档导出视图（去标识 + k≥10 匿名后的可流通形态）。"
+         "宽表 T0/T1/T2 混排——训练集构建器按 time_point 白名单取列，禁止整表直接训练。",
          [CDMAttribute("resident_id", "队列居民ID", "string", "HPCV 代理键", "ads_hpcv_gv10.id"),
+          CDMAttribute("age_group", "年龄段", "string", "五岁年龄段（泛化）",
+                       "ads_hpcv_gv10.age_group", time_point="T0", role="feature"),
+          CDMAttribute("gender", "性别", "string", "", "ads_hpcv_gv10.gender",
+                       time_point="T0", role="feature", value_domain="男/女"),
+          CDMAttribute("district_code", "区县代码", "string", "", "ads_hpcv_gv10.district_code",
+                       time_point="T0", role="feature"),
+          CDMAttribute("community_code", "社区代码", "string", "", "ads_hpcv_gv10.community_code",
+                       time_point="T0", role="feature"),
+          CDMAttribute("cohort_batch", "队列批次", "string", "发现/验证队列切分键",
+                       "ads_hpcv_gv10.cohort_batch"),
+          CDMAttribute("test_count", "检测次数", "int", "", "ads_hpcv_gv10.test_count",
+                       time_point="T1", role="feature"),
+          CDMAttribute("symptom_score", "症状评分", "int", "T0 问卷症状评分（V1.1 因子输入）",
+                       "ads_hpcv_gv10.symptom_score", time_point="T0", role="feature",
+                       unit="分", value_domain="0-100"),
+          CDMAttribute("first_test_month", "初筛月份", "string", "YYYY-MM（时间外验证段用）",
+                       "ads_hpcv_gv10.first_test_month"),
+          CDMAttribute("latest_method", "末次方法", "string", "C13/C14",
+                       "ads_hpcv_gv10.latest_method", time_point="T1", role="feature"),
+          CDMAttribute("latest_dob_value", "末次 DOB", "string", "C13 ‰（导出层字符串）",
+                       "ads_hpcv_gv10.latest_dob_value", time_point="T1", role="feature", unit="‰"),
+          CDMAttribute("latest_dpm_value", "末次 DPM", "string", "C14 DPM（导出层字符串）",
+                       "ads_hpcv_gv10.latest_dpm_value", time_point="T1", role="feature", unit="DPM"),
+          CDMAttribute("latest_judge", "末次判定", "string", "P/N/G/X；感染状态标签源，"
+                       "感染任务禁用", "ads_hpcv_gv10.latest_judge",
+                       time_point="T1", role="feature", value_domain="P/N/G/X"),
+          CDMAttribute("severity_grade", "严重程度", "string", "0/1/2/3 四级（半开区间）",
+                       "ads_hpcv_gv10.severity_grade", time_point="T1", role="feature",
+                       value_domain="0/1/2/3"),
+          CDMAttribute("push_level", "推流级别", "string", "1-4 四级推流",
+                       "ads_hpcv_gv10.push_level", time_point="T1", role="feature",
+                       value_domain="1/2/3/4"),
+          CDMAttribute("retest_count", "复检次数", "int", "", "ads_hpcv_gv10.retest_count",
+                       time_point="T1", role="feature"),
           CDMAttribute("infection_state", "感染状态", "string", "S1-S5/A类人工",
-                       "ads_hpcv_gv10.infection_state"),
+                       "ads_hpcv_gv10.infection_state", time_point="T1", role="label"),
+          CDMAttribute("state_basis", "判定依据", "string", "B1-B6", "ads_hpcv_gv10.state_basis"),
+          CDMAttribute("treatment_history", "治疗史", "string", "是/否",
+                       "ads_hpcv_gv10.treatment_history", time_point="T2", role="feature"),
+          CDMAttribute("endoscopy_flag", "内镜标志", "string", "是/否",
+                       "ads_hpcv_gv10.endoscopy_flag", time_point="T2", role="feature"),
           CDMAttribute("endoscopy_class", "内镜分级", "string", "E1-E5",
-                       "ads_hpcv_gv10.endoscopy_class"),
+                       "ads_hpcv_gv10.endoscopy_class", time_point="T2", role="label",
+                       value_domain="E1/E2/E3/E4/E5"),
+          CDMAttribute("pathology_flag", "病理标志", "string", "是/否",
+                       "ads_hpcv_gv10.pathology_flag", time_point="T2", role="feature"),
+          CDMAttribute("cancer_flag", "癌变标志", "string", "是/否（T2 结局，预测任务禁用）",
+                       "ads_hpcv_gv10.cancer_flag", time_point="T2", role="label"),
+          CDMAttribute("push_flag", "推流标志", "string", "是/否", "ads_hpcv_gv10.push_flag",
+                       time_point="T1", role="feature"),
+          CDMAttribute("respond_flag", "应答标志", "string", "", "ads_hpcv_gv10.respond_flag",
+                       time_point="T2", role="label"),
+          CDMAttribute("visit_status", "到诊状态", "string", "V1/V2/V3",
+                       "ads_hpcv_gv10.visit_status", time_point="T2", role="label",
+                       value_domain="V1/V2/V3"),
+          CDMAttribute("auth_complete", "授权齐备", "string", "是/否",
+                       "ads_hpcv_gv10.auth_complete"),
           CDMAttribute("valid_person", "有效人份", "string", "是/否", "ads_hpcv_gv10.valid_person"),
           CDMAttribute("dataset_version", "数据集版本", "string", "GV1.0",
                        "ads_hpcv_gv10.dataset_version")],
          ("ads_hpcv_gv10",)),
 }
+
 
 
 def get_object(key: str) -> CDMObject | None:

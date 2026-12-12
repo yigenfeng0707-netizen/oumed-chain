@@ -607,6 +607,8 @@ _REGISTRY: dict[str, dict[str, dict]] = {
                            "note": "社区代码（k≥10 匿名 + 最小单元格抑制后导出）"},
         "cohort_batch": {"category": "其他", "level": 1, "note": "入组批次"},
         "test_count": {"category": "其他", "level": 1, "note": "检测次数"},
+        "symptom_score": {"category": "健康状况", "level": 3,
+                          "note": "T0 问卷症状评分（V1.1 因子输入，导出层整数）"},
         "first_test_month": {"category": "个人属性", "level": 2, "note": "首检年月（日期泛化）"},
         "latest_method": {"category": "其他", "level": 1, "note": "最新检测方法"},
         "latest_dob_value": {"category": "健康状况", "level": 3,

@@ -343,3 +343,60 @@ def test_router_neighbors(client):
 
 def test_router_neighbors_unknown_object(client):
     assert client.get("/api/ontology/objects/nope/neighbors/1").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# P0 训练契约：HPCV 七对象全列覆盖 + time_point/role 元数据完整性
+# ---------------------------------------------------------------------------
+
+def test_hpcv_objects_cover_all_physical_columns():
+    """P0-2：HPCV 七对象必须覆盖物理表全部列（训练契约完整性，防再退化）。"""
+    from app.models import (HpcvCohortRecord, HpcvEndoscopy, HpcvFollowUp,
+                            HpcvLabel, HpcvResident, HpcvScreeningVisit,
+                            HpcvTreatment)
+    from app.services.ontology.schema import CDM_OBJECTS
+
+    pairs = [("cohort_resident", HpcvResident),
+             ("screening_visit", HpcvScreeningVisit),
+             ("endoscopy_exam", HpcvEndoscopy),
+             ("eradication_treatment", HpcvTreatment),
+             ("referral_followup", HpcvFollowUp),
+             ("cohort_label", HpcvLabel),
+             ("hpcv_cohort", HpcvCohortRecord)]
+    for obj_key, model in pairs:
+        obj = CDM_OBJECTS[obj_key]
+        table = model.__tablename__
+        # 按「权威来源」比对：CDM 属性名可与物理列名不同（如 resident_id ← id）
+        sourced = {a.source.split(".")[-1] for a in obj.attributes
+                   if a.source.startswith(f"{table}.")}
+        physical = {c.name for c in model.__table__.columns} - {"created_at"}
+        missing = physical - sourced
+        assert not missing, f"{obj_key} 缺训练列: {sorted(missing)}"
+
+
+def test_hpcv_training_contract_metadata():
+    """P0-1：训练关键属性必须带 time_point/role 元数据（防泄漏的语义基础）。"""
+    from app.services.ontology.schema import CDM_OBJECTS
+
+    # 真症状特征必须是 T0（B5：症状因子不得用检测严重度代理）
+    symptom = CDM_OBJECTS["screening_visit"].attribute("symptom_score")
+    assert symptom.time_point == "T0" and symptom.role == "feature"
+    # 结局列必须是 T2 + label（B1：宽表 T2 混排的语义标记）
+    cancer = CDM_OBJECTS["hpcv_cohort"].attribute("cancer_flag")
+    assert cancer.time_point == "T2" and cancer.role == "label"
+    endo = CDM_OBJECTS["hpcv_cohort"].attribute("endoscopy_class")
+    assert endo.time_point == "T2" and endo.role == "label"
+    # 检测判定必须标注 T1 + 循环警告（B7：特征-标签循环）
+    judge = CDM_OBJECTS["screening_visit"].attribute("test_judge")
+    assert judge.time_point == "T1" and "循环" in judge.description
+    # 标签状态机进本体（B3：训练可用性门）
+    status = CDM_OBJECTS["cohort_label"].attribute("status")
+    assert "certified" in status.value_domain or "certified" in status.description
+
+
+def test_ontology_schema_version():
+    """P0-7：本体自版本化（训练产物引用 ontology_version）。"""
+    from app.services.ontology import schema
+    assert schema.SCHEMA_VERSION == "2.0"
+    assert len(schema.SCHEMA_CHANGELOG) >= 3
+    assert schema.OBSERVATION_LOINC["systolic_bp"] == "8480-6"

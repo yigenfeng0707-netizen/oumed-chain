@@ -29,7 +29,7 @@ def assess_resident(row: dict) -> dict:
     age_group = str(row.get("age_group", ""))
     age_lo = int(age_group.split("-")[0]) if "-" in age_group else 0
     gender = str(row.get("gender", ""))
-    symptom = _symptom_proxy(row)
+    symptom = _symptom_factor(row)
     state = str(row.get("infection_state", ""))
 
     factors: list[dict] = []
@@ -77,8 +77,24 @@ def assess_resident(row: dict) -> dict:
     }
 
 
-def _symptom_proxy(row: dict) -> int:
-    """症状评分代理：ADS 不带 symptom_score 明细，用判定/严重程度粗分档（演示口径）。"""
+def _symptom_factor(row: dict) -> int:
+    """V1.1 症状因子：优先取 T0 问卷症状评分（symptom_score，0-100 分档映射）；
+    无评分时回退检测严重度代理（演示口径，docstring 已声明——训练/正式评估
+    场景必须用 T0 真评分，回退值不得进入训练集）。"""
+    score = row.get("symptom_score", 0)
+    try:
+        score = int(score)
+    except (TypeError, ValueError):
+        score = 0
+    if score > 0:
+        if score >= 60:
+            return 80
+        if score >= 40:
+            return 60
+        if score >= 20:
+            return 45
+        return 20
+    # 回退：检测严重度代理（演示口径）
     judge = str(row.get("latest_judge", ""))
     sev = str(row.get("severity_grade", ""))
     if sev == "3":
@@ -116,6 +132,7 @@ def ads_frames_to_rows(ads) -> list[dict]:
             "resident_id": r.id,
             "age_group": r.age_group,
             "gender": r.gender,
+            "symptom_score": r.symptom_score,
             "latest_judge": r.latest_judge,
             "severity_grade": r.severity_grade,
             "infection_state": r.infection_state,

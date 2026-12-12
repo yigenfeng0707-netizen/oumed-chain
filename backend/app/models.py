@@ -934,7 +934,7 @@ class HpcvLabel(Base):
 
     id = Column(String(20), primary_key=True)  # L000001
     resident_id = Column(String(20), nullable=False, index=True)
-    label_type = Column(String(20), nullable=False)  # 感染状态 / 内镜分级
+    label_type = Column(String(20), nullable=False)  # 感染状态 / 内镜分级 / 胃癌结局
     # 等保三级·存储加密：感染状态/内镜分级结论（4 级，推断性健康评估）
     label_value = Column(EncryptedString, nullable=False, default="")
     pre_label = Column(EncryptedString, nullable=False, default="")
@@ -1034,6 +1034,7 @@ class HpcvCohortRecord(Base):
     community_code = Column(String(40), nullable=False, default="")
     cohort_batch = Column(String(40), nullable=False, default="")
     test_count = Column(Integer, nullable=False, default=0)
+    symptom_score = Column(Integer, nullable=False, default=0)  # T0 问卷症状评分（V1.1 因子输入）
     first_test_month = Column(String(10), nullable=False, default="")
     latest_method = Column(String(10), nullable=False, default="")
     latest_dob_value = Column(String(20), nullable=False, default="")  # C13 ‰（导出层）
