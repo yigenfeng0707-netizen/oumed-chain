@@ -23,3 +23,26 @@ jobs:
           pip install -r backend/requirements-dev.txt
       - name: Run backend test suite (coverage gate 63% enforced by pytest.ini)
         run: cd backend && python -m pytest -q
+
+  frontend-build:
+    # 魔搭 Docker Stage 1 同参构建门禁：12-08 宕机 4 天事故（hpcv/page.tsx 语法错误
+    # 打包后才暴露）的防再犯——前端改动未过此 job 不得进入部署
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install dependencies (frozen lockfile, same as Dockerfile)
+        run: cd frontend && pnpm install --frozen-lockfile
+      - name: Build frontend (same env as deploy Dockerfile Stage 1)
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: ''
+          ENABLE_API_PROXY: '1'
+        run: pnpm build
