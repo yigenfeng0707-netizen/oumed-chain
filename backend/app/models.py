@@ -47,6 +47,10 @@ class User(Base):
     # RBAC 角色（P0-1.1 多角色）：member=患者用户（默认）/ hospital_admin=医院管理员 /
     # doctor=医生 / regulator=数据局监管 / operator=平台运营；超管走 X-Admin-Token 不入库
     role = Column(String(30), nullable=False, default="member", server_default="member")
+    # 分角色注册：医生执业信息（member/管理者为空）
+    department = Column(String(50), nullable=True)
+    title = Column(String(50), nullable=True)
+    license_no = Column(String(50), nullable=True)
     # P2.3 多租户：医院级租户归属（可空=平台/患者侧用户，无租户隔离）
     hospital_id = Column(Integer, index=True, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

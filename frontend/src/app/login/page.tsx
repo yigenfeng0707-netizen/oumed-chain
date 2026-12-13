@@ -1,33 +1,54 @@
 "use client";
 
 /**
- * 用户登录/注册页（邮箱 + 密码）。
+ * 用户登录/注册页（邮箱 + 密码，分角色注册）。
  *
- * - 登录成功 → loginUser() 全站切换为登录用户（数据联动）→ 跳回首页
+ * - 登录成功 → loginUser() 全站切换为登录用户（数据联动）→ 按角色分流落点
+ *   （患者→首页 / 医生→诊务端 / 管理者→管理后台，见 lib/rbac.ts landingForRole）
+ * - 注册三角色：患者自助 / 医生（医院+执业信息+邀请码）/ 管理者（邀请码，平台发放）
  * - 注册即登录（暂不做邮箱验证码）
  * - 全站由 AuthGate 门禁：未登录访问任何页面均重定向到本页
  */
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Loader2, LogIn, Mail, UserPlus, ShieldCheck } from "lucide-react";
+import { Loader2, LogIn, Mail, UserPlus, ShieldCheck, Stethoscope, HeartHandshake, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DidaYiLogo } from "@/components/didayi-logo";
 import { useUser } from "@/lib/user-context";
-import { loginByEmail, registerByEmail } from "@/lib/auth";
+import { fetchHospitals, loginByEmail, registerByEmail } from "@/lib/auth";
+import { landingForRole } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 type Mode = "login" | "register";
+type RegisterRole = "member" | "doctor" | "hospital_admin";
+
+const REGISTER_ROLES: { value: RegisterRole; label: string; icon: typeof HeartHandshake; hint: string }[] = [
+  { value: "member", label: "患者", icon: HeartHandshake, hint: "自助注册，管理个人健康档案" },
+  { value: "doctor", label: "医生", icon: Stethoscope, hint: "需所属医院与执业信息" },
+  { value: "hospital_admin", label: "管理者", icon: Building2, hint: "需平台发放的邀请码" },
+];
 
 export default function LoginPage() {
   const router = useRouter();
   const { loginUser } = useUser();
   const [mode, setMode] = useState<Mode>("login");
+  const [role, setRole] = useState<RegisterRole>("member");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [form, setForm] = useState({ email: "", password: "", name: "" });
+  const [form, setForm] = useState({
+    email: "", password: "", name: "",
+    hospital_id: "", department: "", title: "", license_no: "", invite_code: "",
+  });
+  const [hospitals, setHospitals] = useState<{ id: number; name: string }[]>([]);
+
+  // 医生注册：拉取公开医院列表
+  useEffect(() => {
+    if (mode !== "register" || role !== "doctor" || hospitals.length > 0) return;
+    void fetchHospitals().then(setHospitals);
+  }, [mode, role, hospitals.length]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,9 +59,22 @@ export default function LoginPage() {
       const session =
         mode === "login"
           ? await loginByEmail(email, form.password)
-          : await registerByEmail(email, form.password, form.name);
+          : await registerByEmail({
+              email,
+              password: form.password,
+              name: form.name,
+              role,
+              ...(role === "doctor" ? {
+                hospital_id: Number(form.hospital_id) || undefined,
+                department: form.department.trim(),
+                title: form.title.trim(),
+                license_no: form.license_no.trim(),
+                invite_code: form.invite_code.trim(),
+              } : {}),
+              ...(role === "hospital_admin" ? { invite_code: form.invite_code.trim() } : {}),
+            });
       loginUser(session);
-      router.push("/");
+      router.push(landingForRole(session.user.role));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "请求失败，请稍后重试");
     } finally {
@@ -94,6 +128,33 @@ export default function LoginPage() {
             </button>
           </div>
 
+          {/* 注册角色选择（分角色认证：患者 / 医生 / 管理者） */}
+          {mode === "register" && (
+            <div className="mb-5">
+              <div className="grid grid-cols-3 gap-2">
+                {REGISTER_ROLES.map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => { setRole(value); setError(""); }}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-xs font-medium transition",
+                      role === value
+                        ? "border-cyan-500 bg-cyan-50 text-cyan-700 shadow-sm"
+                        : "border-slate-200 text-slate-500 hover:border-slate-300 hover:bg-slate-50",
+                    )}
+                  >
+                    <Icon className={cn("h-4 w-4", role === value ? "text-cyan-600" : "text-slate-400")} />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                {REGISTER_ROLES.find((r) => r.value === role)?.hint}
+              </p>
+            </div>
+          )}
+
           <form className="space-y-4" onSubmit={handleSubmit}>
             <label className="block space-y-1 text-sm">
               <span className="font-medium text-slate-700">邮箱</span>
@@ -126,6 +187,73 @@ export default function LoginPage() {
               </label>
             )}
 
+            {mode === "register" && role === "doctor" && (
+              <>
+                <label className="block space-y-1 text-sm">
+                  <span className="font-medium text-slate-700">所属医院</span>
+                  <select
+                    required
+                    value={form.hospital_id}
+                    onChange={(e) => setForm({ ...form, hospital_id: e.target.value })}
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="" disabled>请选择医院</option>
+                    {hospitals.map((h) => (
+                      <option key={h.id} value={h.id}>{h.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-medium text-slate-700">科室</span>
+                    <Input
+                      required
+                      maxLength={50}
+                      placeholder="如 呼吸内科"
+                      value={form.department}
+                      onChange={(e) => setForm({ ...form, department: e.target.value })}
+                    />
+                  </label>
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-medium text-slate-700">职称</span>
+                    <Input
+                      maxLength={50}
+                      placeholder="如 主任医师"
+                      value={form.title}
+                      onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1 text-sm">
+                  <span className="font-medium text-slate-700">执业证号</span>
+                  <Input
+                    required
+                    maxLength={50}
+                    placeholder="医师执业证书编号"
+                    value={form.license_no}
+                    onChange={(e) => setForm({ ...form, license_no: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
+
+            {mode === "register" && (role === "doctor" || role === "hospital_admin") && (
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium text-slate-700">
+                  邀请码
+                  <span className="ml-1 font-normal text-slate-400">
+                    （{role === "doctor" ? "医生" : "管理者"}邀请码由平台发放）
+                  </span>
+                </span>
+                <Input
+                  required
+                  placeholder="请输入邀请码"
+                  value={form.invite_code}
+                  onChange={(e) => setForm({ ...form, invite_code: e.target.value })}
+                />
+              </label>
+            )}
+
             <label className="block space-y-1 text-sm">
               <span className="font-medium text-slate-700">密码</span>
               <Input
@@ -149,39 +277,11 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          {/* 演示账号（点击一键填入；正式环境由环境变量覆盖密码并移除本块） */}
-          <div className="mt-4 rounded-lg border border-slate-200 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
-            <div className="mb-1.5 flex items-center gap-1.5 font-medium text-slate-700">
-              <ShieldCheck className="h-3.5 w-3.5 text-cyan-600" />
-              演示账号（点击自动填入）
-            </div>
-            <div className="space-y-1">
-              {([
-                ["管理员", "admin@oumed.cn", "Oumed@2026", "可进 /admin 治理台"],
-                ["测试", "test@oumed.cn", "Test@2026", "普通患者视角"],
-                ["演示", "demo@oumed.cn", "Demo@2026", "评审演示视角"],
-              ] as const).map(([tag, mail, pwd, note]) => (
-                <button
-                  key={mail}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => { setMode("login"); setForm({ email: mail, password: pwd, name: "" }); setError(""); }}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <span className="w-10 shrink-0 rounded bg-slate-100 px-1 text-center font-medium text-slate-500">{tag}</span>
-                  <span className="font-mono text-slate-700">{mail}</span>
-                  <span className="font-mono text-slate-400">{pwd}</span>
-                  <span className="ml-auto text-slate-400">{note}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="mt-4 flex items-center gap-2 rounded-lg bg-cyan-50/60 px-3 py-2.5 text-[11px] leading-relaxed text-cyan-800">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             <span>
               密码使用 PBKDF2-SHA256 加盐哈希存储，登录凭证为 HMAC 签名 token（24h 有效）。
-              也可以不注册，通过顶部「演示用户」直接体验全部功能。
+              不同角色登录后可见页面与权限不同。
             </span>
           </div>
         </div>

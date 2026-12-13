@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { DidaYiLogo } from "@/components/didayi-logo";
+import { useUser } from "@/lib/user-context";
+import { pageAllowed } from "@/lib/rbac";
 import {
   Home,
   Shield,
@@ -49,6 +51,7 @@ const navItems = [
 /** 导航主体：桌面侧栏与移动端抽屉共用。onNavigate 用于抽屉内点击后关闭。 */
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { currentUser, loggedIn } = useUser();
 
   return (
     <div className="flex h-full flex-col">
@@ -56,25 +59,29 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <DidaYiLogo size="sm" />
       </div>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
-        {navItems.map((item) => {
-          const isActive = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onNavigate}
-              className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
-                isActive
-                  ? "bg-gradient-to-r from-cyan-400 to-sky-500 text-white shadow-lg shadow-cyan-500/20"
-                  : "text-slate-600 hover:bg-white/80 hover:text-cyan-700"
-              )}
-            >
-              <item.icon className={cn("h-5 w-5", isActive && "text-white")} />
-              {item.label}
-            </Link>
-          );
-        })}
+        {/* 分角色导航：按页面-角色矩阵过滤（无角色演示用户全量可见） */}
+        {navItems
+          .filter((item) => item.href !== "/login" || !loggedIn)
+          .filter((item) => pageAllowed(item.href, currentUser.role))
+          .map((item) => {
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
+                  isActive
+                    ? "bg-gradient-to-r from-cyan-400 to-sky-500 text-white shadow-lg shadow-cyan-500/20"
+                    : "text-slate-600 hover:bg-white/80 hover:text-cyan-700"
+                )}
+              >
+                <item.icon className={cn("h-5 w-5", isActive && "text-white")} />
+                {item.label}
+              </Link>
+            );
+          })}
       </nav>
       <div className="border-t border-sky-100 bg-white/45 px-3 py-4">
         <div className="flex items-center gap-3">

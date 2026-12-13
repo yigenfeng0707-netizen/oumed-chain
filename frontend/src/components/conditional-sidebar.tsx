@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/sheet";
 import { Activity, Bell, LogOut } from "lucide-react";
 import { useUser } from "@/lib/user-context";
+import { ROLE_LABELS, type Role } from "@/lib/rbac";
 
 export function ConditionalSidebar({ children }: { children: React.ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
@@ -62,7 +63,7 @@ export function ConditionalSidebar({ children }: { children: React.ReactNode }) 
                     {currentUser.name}
                   </div>
                   <div className="text-[10px] text-slate-400">
-                    {currentUser.role === "hospital_admin" ? "管理员" : "已登录"}
+                    {ROLE_LABELS[currentUser.role as Role] ?? "已登录"}
                   </div>
                 </div>
                 <button

@@ -32,6 +32,10 @@ async def init_db():
             "ALTER TABLE users ADD COLUMN hospital_id INTEGER",
             "ALTER TABLE federated_nodes ADD COLUMN hospital_id INTEGER",
             "ALTER TABLE distributed_federation_jobs ADD COLUMN hospital_id INTEGER",
+            # 分角色注册：医生执业信息（可空，member/管理者为 NULL）
+            "ALTER TABLE users ADD COLUMN department VARCHAR(50)",
+            "ALTER TABLE users ADD COLUMN title VARCHAR(50)",
+            "ALTER TABLE users ADD COLUMN license_no VARCHAR(50)",
         ):
             with suppress(Exception):  # 列已存在
                 await conn.execute(text(ddl))

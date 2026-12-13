@@ -17,6 +17,11 @@ const PROFILE_KEY = "oumed_user_profile";
 export interface AuthUser extends UserInfo {
   email?: string | null;
   registered?: boolean;
+  /** 医生执业信息（分角色注册，患者/管理者为空） */
+  hospital_id?: number | null;
+  department?: string | null;
+  title?: string | null;
+  license_no?: string | null;
 }
 
 export interface AuthSession {
@@ -76,12 +81,37 @@ export async function loginByEmail(email: string, password: string): Promise<Aut
   return authFetch<AuthSession>("/api/auth/login", { email, password });
 }
 
-export async function registerByEmail(
-  email: string,
-  password: string,
-  name?: string,
-): Promise<AuthSession> {
-  return authFetch<AuthSession>("/api/auth/register", { email, password, name: name ?? "" });
+/** 分角色注册入参：患者(member)仅基础字段；医生需执业信息；管理者需邀请码 */
+export interface RegisterInput {
+  email: string;
+  password: string;
+  name?: string;
+  role: "member" | "doctor" | "hospital_admin";
+  hospital_id?: number;
+  department?: string;
+  title?: string;
+  license_no?: string;
+  invite_code?: string;
+}
+
+export async function registerByEmail(input: RegisterInput): Promise<AuthSession> {
+  return authFetch<AuthSession>("/api/auth/register", {
+    name: "",
+    ...input,
+  });
+}
+
+/** 公开医院列表（医生注册选择所属租户） */
+export async function fetchHospitals(): Promise<{ id: number; name: string }[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/hospitals`, {
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return [];
+    return ((await res.json()) as { hospitals: { id: number; name: string }[] }).hospitals;
+  } catch {
+    return [];
+  }
 }
 
 /** 携带 token 校验当前会话（GET /api/auth/me），失败返回 null */

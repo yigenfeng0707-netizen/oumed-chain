@@ -19,12 +19,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.auth import (  # noqa: E402
     hash_password,
     issue_user_token,
+    parse_token_identity,
     parse_user_token,
     verify_password,
 )
 from app.database import get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Base  # noqa: E402
+from app.models import Base, Hospital  # noqa: E402
 
 
 @pytest_asyncio.fixture
@@ -200,3 +201,136 @@ class TestMe:
     def test_me_token_for_missing_user_401(self, client):
         token = issue_user_token(99999)
         assert client.get("/api/auth/me", headers={"X-User-Token": token}).status_code == 401
+
+
+# ---------------- API：分角色注册 ----------------
+
+@pytest_asyncio.fixture
+async def hospital_client(monkeypatch):
+    """同 client，另预置一所启用医院（医生注册租户归属用）。返回 (client, hospital_id)。"""
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with session_factory() as session:
+        session.add(Hospital(id=7, name="温州医科大学附属第一医院", code="wz-fy1"))
+        await session.commit()
+
+    async def override_get_db():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    monkeypatch.setattr("app.database.async_session", session_factory)
+    yield TestClient(app), 7
+    app.dependency_overrides.clear()
+    await engine.dispose()
+
+
+class TestRoleRegister:
+    """分角色注册：患者自助 / 医生执业信息+邀请码 / 管理者邀请码 / 平台指派角色拒绝。"""
+
+    DOCTOR_BASE = {
+        "email": "chen@oumed.cn", "password": "Passw0rd!", "name": "陈医生",
+        "role": "doctor", "hospital_id": 7,
+        "department": "呼吸与危重症医学科", "title": "主任医师", "license_no": "DEMO-LIC-0001",
+    }
+
+    def test_register_member_default_role(self, client):
+        r = client.post("/api/auth/register", json={
+            "email": "patient@example.com", "password": "Passw0rd!",
+        })
+        assert r.status_code == 201
+        assert r.json()["user"]["role"] == "member"
+
+    def test_register_doctor_success(self, hospital_client):
+        client, _ = hospital_client
+        r = client.post("/api/auth/register", json={
+            **self.DOCTOR_BASE, "invite_code": "OUMED-DOCTOR-2026",
+        })
+        assert r.status_code == 201
+        data = r.json()
+        assert data["user"]["role"] == "doctor"
+        assert data["user"]["department"] == "呼吸与危重症医学科"
+        assert data["user"]["hospital_id"] == 7
+        # token payload 携带角色与租户（parse_token_identity 三元组）
+        assert parse_token_identity(data["token"]) == (data["user"]["id"], "doctor", 7)
+
+    def test_register_doctor_missing_profile_422(self, hospital_client):
+        client, _ = hospital_client
+        r = client.post("/api/auth/register", json={
+            **self.DOCTOR_BASE, "invite_code": "OUMED-DOCTOR-2026",
+            "department": "",  # 缺科室
+        })
+        assert r.status_code == 422
+        assert "科室" in r.json()["detail"]
+
+    def test_register_doctor_wrong_invite_403(self, hospital_client):
+        client, _ = hospital_client
+        r = client.post("/api/auth/register", json={
+            **self.DOCTOR_BASE, "invite_code": "WRONG-CODE",
+        })
+        assert r.status_code == 403
+        assert "邀请码" in r.json()["detail"]
+
+    def test_register_doctor_invalid_hospital_422(self, hospital_client):
+        client, _ = hospital_client
+        r = client.post("/api/auth/register", json={
+            **self.DOCTOR_BASE, "hospital_id": 999,
+            "invite_code": "OUMED-DOCTOR-2026",
+        })
+        assert r.status_code == 422
+        assert "医院" in r.json()["detail"]
+
+    def test_register_admin_with_invite(self, client):
+        r = client.post("/api/auth/register", json={
+            "email": "admin2@oumed.cn", "password": "Passw0rd!", "name": "李院长",
+            "role": "hospital_admin", "invite_code": "OUMED-ADMIN-2026",
+        })
+        assert r.status_code == 201
+        assert r.json()["user"]["role"] == "hospital_admin"
+
+    def test_register_regulator_self_service_403(self, client):
+        r = client.post("/api/auth/register", json={
+            "email": "reg@example.com", "password": "Passw0rd!",
+            "role": "regulator", "invite_code": "anything",
+        })
+        assert r.status_code == 403
+        assert "自助注册" in r.json()["detail"]
+
+    def test_register_unknown_role_422(self, client):
+        r = client.post("/api/auth/register", json={
+            "email": "x@example.com", "password": "Passw0rd!", "role": "root",
+        })
+        assert r.status_code == 422
+
+    def test_doctor_invite_dual_mode(self, hospital_client, monkeypatch):
+        """生产模式：未配置邀请码 → 拒绝；配置后 → 演示码失效、env 码生效。"""
+        from app.config import settings
+
+        client, _ = hospital_client
+        monkeypatch.setattr(settings, "DEMO_MODE", False)
+        monkeypatch.setattr(settings, "YIBAO_DOCTOR_INVITE_CODE", "")
+        r = client.post("/api/auth/register", json={
+            **self.DOCTOR_BASE, "invite_code": "OUMED-DOCTOR-2026",
+        })
+        assert r.status_code == 403
+        assert "未开放" in r.json()["detail"]
+
+        monkeypatch.setattr(settings, "YIBAO_DOCTOR_INVITE_CODE", "PROD-CODE-001")
+        assert client.post("/api/auth/register", json={
+            **self.DOCTOR_BASE, "invite_code": "OUMED-DOCTOR-2026",
+        }).status_code == 403  # 演示码在生产失效
+        r = client.post("/api/auth/register", json={
+            **self.DOCTOR_BASE, "email": "chen2@oumed.cn",
+            "invite_code": "PROD-CODE-001",
+        })
+        assert r.status_code == 201
+        assert r.json()["user"]["role"] == "doctor"
+
+    def test_hospitals_public_list(self, hospital_client):
+        client, hospital_id = hospital_client
+        r = client.get("/api/auth/hospitals")
+        assert r.status_code == 200
+        hospitals = r.json()["hospitals"]
+        assert {"id": hospital_id, "name": "温州医科大学附属第一医院"} in hospitals

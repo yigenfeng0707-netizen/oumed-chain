@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     # 此处声明是为了让 pydantic-settings 解析 .env 时不报 extra_forbidden 错误
     YIBAO_API_KEY: str = ""
     YIBAO_SESSION_SECRET: str = "please-change-this"
+    # 分角色注册邀请码（生产必配；未配置时演示模式启用内置演示码，生产拒绝注册）
+    YIBAO_DOCTOR_INVITE_CODE: str = ""
+    YIBAO_ADMIN_INVITE_CODE: str = ""
     CORS_ORIGINS: str = "*"
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
