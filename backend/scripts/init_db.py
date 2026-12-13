@@ -226,10 +226,14 @@ async def init_database(data_path: str):
         engine, class_=AsyncSession, expire_on_commit=False
     )
 
-    # 建表
+    # 建表 + 轻量迁移（给持久库旧表补新增列，与 app.database.init_db 同口径；
+    # 否则后续种子账号插入新列会报错回滚——2026-12-13 线上实证）
     print("\n📋 创建数据表...")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        from app.database import migrate_sqlite_columns
+
+        await migrate_sqlite_columns(conn)
     print("✅ 数据表创建完成")
 
     # 幂等检查：users 表已有数据则跳过所有插入（防止容器重启时重复写入）

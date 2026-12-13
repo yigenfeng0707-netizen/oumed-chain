@@ -44,6 +44,7 @@ async def ensure_hospital(db) -> int:
     hospital = Hospital(name=SEED_HOSPITAL_NAME, code=SEED_HOSPITAL_CODE)
     db.add(hospital)
     await db.flush()
+    await db.commit()  # 独立提交：医院记录不因后续账号 upsert 失败而一并回滚
     print(f"医院种子已创建: {SEED_HOSPITAL_NAME} (id={hospital.id})")
     return hospital.id
 
