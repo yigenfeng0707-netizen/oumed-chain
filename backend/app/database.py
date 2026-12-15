@@ -1,4 +1,6 @@
 from contextlib import suppress
+from pathlib import Path
+import asyncio
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -58,7 +60,12 @@ MIGRATION_DDLS = (
 
 
 async def migrate_sqlite_columns(conn) -> None:
-    """对已存在的表幂等补齐新增列（conn 须处于未提交事务中）。"""
+    """对已存在的表幂等补齐新增列（conn 须处于未提交事务中）。
+
+    ⚠️ S3 迁移收口后 deprecated：仅作为「早于 Alembic 的古董库」在 stamp
+    前的兜底补列保留一个周期。新列一律走 Alembic revision
+    （migrations/versions/），由 run_schema_migration 统一执行。
+    """
     from sqlalchemy import text
 
     for ddl in MIGRATION_DDLS:
@@ -66,9 +73,53 @@ async def migrate_sqlite_columns(conn) -> None:
             await conn.execute(text(ddl))
 
 
-async def init_db():
+def _alembic(*args: str, url: str | None = None) -> None:
+    """以编程方式执行 Alembic 命令（连接串经 env.py 与应用同源）。
+
+    url 显式传入时写入 sqlalchemy.url——env.py 检测到非占位符即直接采用，
+    保证迁移目标与应用引擎严格同库，不依赖进程环境变量状态。
+    """
+    from alembic import command
+    from alembic.config import Config
+
+    ini = Path(__file__).resolve().parents[1] / "alembic.ini"
+    cfg = Config(str(ini))
+    if url:
+        cfg.set_main_option("sqlalchemy.url", url)
+    getattr(command, args[0])(cfg, *args[1:])
+
+
+async def run_schema_migration(engine) -> None:
+    """S3 迁移收口：Alembic 成为唯一 schema 演进通道（存储演进方案）。
+
+    调用方须已执行 create_all（本函数会补跑，见下）。分支：
+    - 库中已有 alembic_version（常规路径）→ `alembic upgrade head` 增量；
+    - 无 alembic_version（新库 / 早于 Alembic 的古董库）→ 先跑 deprecated
+      MIGRATION_DDLS 幂等补列（古董库兜底），再 `alembic stamp head` 收编，
+      此后走常规增量。
+
+    正确性由 tests/test_schema_consistency.py 门禁保证：alembic head 与
+    create_all 在全新库上逐列一致。
+    """
+    from sqlalchemy import inspect
+
     from app.models import Base
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        await migrate_sqlite_columns(conn)
+
+        def _has_alembic_version(sync_conn) -> bool:
+            return inspect(sync_conn).has_table("alembic_version")
+
+        has_alembic = await conn.run_sync(_has_alembic_version)
+
+    if has_alembic:
+        await asyncio.to_thread(_alembic, "upgrade", "head", url=str(engine.url))
+    else:
+        async with engine.begin() as conn:
+            await migrate_sqlite_columns(conn)
+        await asyncio.to_thread(_alembic, "stamp", "head", url=str(engine.url))
+
+
+async def init_db():
+    await run_schema_migration(engine)
