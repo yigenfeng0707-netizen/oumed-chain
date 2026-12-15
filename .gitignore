@@ -191,3 +191,5 @@ lighthouse_report.json
 # S2 对象存储本地后端（附件密文落盘，不入库；目录本身经 .gitkeep 保留）
 backend/file_store/*
 !backend/file_store/.gitkeep
+backend/yibao.db-shm
+backend/yibao.db-wal
