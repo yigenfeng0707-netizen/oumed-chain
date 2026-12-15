@@ -1,11 +1,33 @@
 from contextlib import suppress
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import settings
 
 engine = create_async_engine(settings.DATABASE_URL, echo=False)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _set_sqlite_pragma(dbapi_conn, _record):
+    """SQLite 连接级调参（存储演进方案 S1）。
+
+    - journal_mode=WAL：读写不互斥，消除多 worker（生产 Dockerfile --workers 2）
+      下的 database is locked；
+    - busy_timeout=10s：写锁等待上限，替代默认 5s；
+    - synchronous=NORMAL：WAL 下的安全折中（掉电最多丢最后事务，不损库）。
+
+    仅对 SQLite 方言生效；PG（asyncpg）直连跳过。WAL 是库级持久属性，
+    每次连接重复设置无害且可自愈（如库文件被拷贝到新环境后退化）。
+    """
+    if engine.dialect.name != "sqlite":
+        return
+    cursor = dbapi_conn.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA busy_timeout=10000")
+    cursor.execute("PRAGMA synchronous=NORMAL")
+    cursor.close()
 
 
 async def get_db():
