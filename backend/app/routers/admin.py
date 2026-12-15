@@ -7,6 +7,7 @@
 - GET  /api/admin/users/{id}/profile  单用户画像详情
 - PUT  /api/admin/users/{id}/role    设置用户 RBAC 角色（P0-1.1 多角色）
 - GET  /api/admin/security/denials    越权访问审计日志（超管或监管/运营角色）
+- GET  /api/admin/backups            备份产物清单（等保三级·日备核验，只读）
 
 鉴权：登录后签发 X-Admin-Token，后续请求携带该校验；RBAC 端点另接受
 携带对应角色的 X-User-Token（见 app.deps.require_roles）。
@@ -777,4 +778,37 @@ async def commissioner_overview(
                                          "version", "rule_id")} for r in rules_catalog["rules"]],
         },
         "note": "委托方（卫健委/平台运营）视角：审批/审计/报表一屏整合；操作端点复用既有 RBAC 接口",
+    }
+
+
+@router.get("/backups")
+async def admin_list_backups(admin: str = Depends(require_admin)):
+    """备份产物清单（等保三级·数据日备核验，只读）。
+
+    列出 BACKUP_DIR 内 GFS 轮转产物（库快照 + 附件目录备），供审计出示
+    「备份已执行」证据；不暴露文件内容，仅元数据。
+    """
+    from pathlib import Path
+
+    backup_dir = Path(settings.BACKUP_DIR)
+    files: list[dict] = []
+    if backup_dir.is_dir():
+        for p in sorted(backup_dir.rglob("*"), key=lambda x: x.stat().st_mtime, reverse=True):
+            if p.is_file():
+                stat = p.stat()
+                rel = p.relative_to(backup_dir)
+                files.append({
+                    "name": str(rel),
+                    "size_bytes": stat.st_size,
+                    "mtime": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
+                    "kind": ("db_snapshot" if p.suffix == ".db"
+                             else "files_backup" if p.suffix == ".zip" else "other"),
+                })
+    return {
+        "backup_dir": str(backup_dir),
+        "interval_hours": settings.BACKUP_INTERVAL_HOURS,
+        "gfs": {"daily": settings.BACKUP_GFS_DAILY, "weekly": settings.BACKUP_GFS_WEEKLY},
+        "file_count": len(files),
+        "files": files[:100],
+        "note": "启动即备份一次，此后每 interval_hours 备份一次；明细见存储演进方案 S4",
     }
