@@ -9,6 +9,13 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+# 最近一次 schema 迁移错误（None = 无；/api/health 暴露，DEMO_MODE 带诊断详情）
+_migration_error: str | None = None
+
+
+def get_migration_error() -> str | None:
+    return _migration_error
+
 engine = create_async_engine(settings.DATABASE_URL, echo=False)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
@@ -68,34 +75,52 @@ def _migrate_legacy_sqlite(url: str) -> None:
     insp = inspect(eng)
     legacy_tables = [t for t in insp.get_table_names() if t != "alembic_version"]
     c = eng.connect()
-    c.execute(text("PRAGMA foreign_keys=off"))  # 事务外设置，连接级生效
-    for t in legacy_tables:
-        # 索引名在 SQLite 中全局唯一且改名后仍挂旧名，必须先 drop 再让 Alembic 重建
-        for idx in insp.get_indexes(t):
-            c.execute(text(f'DROP INDEX IF EXISTS "{idx["name"]}"'))
-        c.execute(text(f'ALTER TABLE "{t}" RENAME TO "_s3legacy_{t}"'))
-    c.commit()
-    c.close()
-    _alembic("upgrade", "head", url=url)
-    c = eng.connect()
     c.execute(text("PRAGMA foreign_keys=off"))
-    new_tables = set(inspect(eng).get_table_names())
-    copied = 0
-    for t in legacy_tables:
-        if t not in new_tables:
-            continue
-        old_cols = {r[1] for r in c.execute(text(f'PRAGMA table_info("_s3legacy_{t}")')).fetchall()}
-        new_cols = [r[1] for r in c.execute(text(f'PRAGMA table_info("{t}")')).fetchall()]
-        common = [col for col in new_cols if col in old_cols]
-        if not common:
-            continue
-        collist = ", ".join(f'"{x}"' for x in common)
-        c.execute(text(f'INSERT INTO "{t}" ({collist}) SELECT {collist} FROM "_s3legacy_{t}"'))
-        copied += 1
-    for t in legacy_tables:
-        c.execute(text(f'DROP TABLE IF EXISTS "_s3legacy_{t}"'))
-    c.commit()
-    c.close()
+    renamed: list[str] = []
+    try:
+        for t in legacy_tables:
+            # 索引名在 SQLite 中全局唯一且改名后仍挂旧名，必须先 drop 再让 Alembic 重建
+            for idx in insp.get_indexes(t):
+                c.execute(text(f'DROP INDEX IF EXISTS "{idx["name"]}"'))
+            c.execute(text(f'ALTER TABLE "{t}" RENAME TO "_s3legacy_{t}"'))
+            renamed.append(t)
+        c.commit()
+        _alembic("upgrade", "head", url=url)
+
+        # 数据拷回：按新旧列交集 INSERT SELECT（加密列原样搬密文）
+        new_tables = set(inspect(eng).get_table_names())
+        copied = 0
+        for t in legacy_tables:
+            if t not in new_tables:
+                continue
+            old_cols = {r[1] for r in c.execute(text(f'PRAGMA table_info("_s3legacy_{t}")')).fetchall()}
+            new_cols = [r[1] for r in c.execute(text(f'PRAGMA table_info("{t}")')).fetchall()]
+            common = [col for col in new_cols if col in old_cols]
+            if not common:
+                continue
+            collist = ", ".join(f'"{x}"' for x in common)
+            c.execute(text(f'INSERT INTO "{t}" ({collist}) SELECT {collist} FROM "_s3legacy_{t}"'))
+            copied += 1
+        for t in legacy_tables:
+            c.execute(text(f'DROP TABLE IF EXISTS "_s3legacy_{t}"'))
+        c.commit()
+    except Exception:
+        if c.in_transaction():
+            c.rollback()
+        # 回滚：drop 收编产生的新表，把改名表全部还原——旧库原状恢复
+        c2 = eng.connect()
+        c2.execute(text("PRAGMA foreign_keys=off"))
+        new_tables = set(inspect(eng).get_table_names())
+        for t in legacy_tables:
+            if t in new_tables:
+                c2.execute(text(f'DROP TABLE IF EXISTS "{t}"'))
+        for t in renamed:
+            c2.execute(text(f'ALTER TABLE "_s3legacy_{t}" RENAME TO "{t}"'))
+        c2.commit()
+        c2.close()
+        raise
+    finally:
+        c.close()
     eng.dispose()
     logger.info("古董库收编完成：重建 %d 张表、拷回 %d 张表数据", len(legacy_tables), copied)
 
@@ -141,7 +166,16 @@ async def run_schema_migration(engine) -> None:
     if has_alembic:
         await asyncio.to_thread(_alembic, "upgrade", "head", url=str(engine.url))
     else:
-        await asyncio.to_thread(_migrate_legacy_sqlite, str(engine.url))
+        global _migration_error
+        try:
+            await asyncio.to_thread(_migrate_legacy_sqlite, str(engine.url))
+        except Exception:
+            # 收编失败已内部回滚（旧库原状恢复）；记录错误供 /api/health 暴露，
+            # 应用降级起在旧 schema 上（部分新列端点 500，其余可用）
+            import traceback
+
+            _migration_error = traceback.format_exc()
+            logger.error("古董库收编失败（已回滚），应用降级运行：%s", _migration_error[-500:])
 
 
 async def init_db():

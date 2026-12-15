@@ -47,7 +47,17 @@ from app.services import orchestrator
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await init_db()
+    # S3 迁移收口：init 失败不炸进程——回滚由 run_schema_migration 内部完成，
+    # 错误暴露到 /api/health（DEMO_MODE 下含诊断详情），应用起在旧 schema 上
+    # 保留部分服务能力，避免整站 5xx（2026-12-15 线上实证）
+    from app.database import get_migration_error
+
+    try:
+        await init_db()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("数据库 schema 迁移失败（应用降级启动）")
     await orchestrator.initialize_services()
     # 存证链定时锚定（周期可配；0 = 关闭仅手动锚定）
     from app.services.anchor_scheduler import start_anchor_task
@@ -191,7 +201,20 @@ if _digital_body_dir.is_dir():
 
 @app.get("/api/health")
 async def health_check():
-    """基础健康检查"""
+    """基础健康检查（schema 迁移失败时返回 degraded + 诊断详情）"""
+    from app.database import get_migration_error
+
+    err = get_migration_error()
+    if err:
+        resp = {
+            "status": "degraded",
+            "service": "浙江电信·医疗数链平台",
+            "version": "1.0.0",
+            "migration_error": err[-2000:],  # 尾部 traceback（含根因）
+        }
+        if settings.DEMO_MODE:
+            return resp  # 演示模式：诊断详情直接可见，便于线上排障
+        return {k: v for k, v in resp.items() if k != "migration_error"} | {"migration_error": "（详见容器日志）"}
     return {"status": "ok", "service": "浙江电信·医疗数链平台", "version": "1.0.0"}
 
 
