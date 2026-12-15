@@ -25,3 +25,4 @@ pandas>=2.0.0
 scikit-learn>=1.4.0
 greenlet>=3.0.0
 python-alipay-sdk>=3.4.0  # 支付宝当面付（沙箱/真实双模，缺省沙箱零配置）
+duckdb>=1.0.0             # P2 湖层：Parquet 直查（data/lake 分析副本）

@@ -28,3 +28,6 @@ cryptography>=42.0.0      # 等保三级·存储加密：敏感字段 AES-256-GC
 # EDF 文件：pip install pyedflib
 # pylsl>=1.16.0          # LSL 协议（Muse/Emotiv/OpenBCI 实时流）
 # pyedflib>=0.1.38       # EDF 文件解析（临床标准格式）
+
+# P2 湖层（存储演进方案）：Parquet + DuckDB 分析查询（data_lake 湖层直查）
+duckdb>=1.0.0

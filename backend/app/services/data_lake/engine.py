@@ -22,6 +22,8 @@ from typing import Any
 
 from sqlalchemy import text
 
+from app.services.data_lake.lake import LAKE_TABLES, execute_lake_query, lake_catalog, lake_tables_in_sql
+
 logger = logging.getLogger(__name__)
 
 # ============================================================
@@ -211,11 +213,22 @@ def validate_sql(sql: str) -> tuple[bool, str, str]:
         if re.search(rf"\b{token}\b", upper):
             return False, "", f"检测到禁止语句: {token}"
 
-    # 表白名单校验（FROM / JOIN 后的表名必须在已知表内）
+    # 表白名单校验（FROM / JOIN 后的表名必须在已知表内：仓层 + 湖层）
     tables = set(re.findall(r"(?:FROM|JOIN)\s+([A-Za-z_][A-Za-z0-9_]*)", upper))
-    unknown = tables - {t.upper() for t in WAREHOUSE_TABLES}
+    known = {t.upper() for t in WAREHOUSE_TABLES} | {t.upper() for t in LAKE_TABLES}
+    unknown = tables - known
     if unknown:
         return False, "", f"涉及未知数据表: {', '.join(sorted(unknown))}"
+
+    # 湖/仓混用拒绝：两层执行引擎不同（DuckDB / SQLAlchemy），跨层 JOIN
+    # 需要联邦查询能力，当前不支持（明确报错优于静默错结果）
+    lake_refs = {t.upper() for t in lake_tables_in_sql(cleaned)}
+    wh_refs = tables - lake_refs
+    if lake_refs and wh_refs & {t.upper() for t in WAREHOUSE_TABLES}:
+        return False, "", (
+            f"湖/仓表不可同查（{', '.join(sorted(lake_refs))} 为湖层，"
+            f"{', '.join(sorted(wh_refs))} 为仓层）：请分开查询"
+        )
 
     # 强制行数上限
     limit_match = re.search(r"\bLIMIT\s+(\d+)", upper)
@@ -229,14 +242,16 @@ def validate_sql(sql: str) -> tuple[bool, str, str]:
 
 def build_nl2sql_prompt(question: str) -> str:
     """构造 NL2SQL 提示词：给定表结构说明，要求只返回一条只读 SQL。"""
-    schema_lines = [f"- {name}: {meta['label']}" for name, meta in WAREHOUSE_TABLES.items()]
+    schema_lines = [f"- {name}: {meta['label']}（仓层）" for name, meta in WAREHOUSE_TABLES.items()]
+    schema_lines += [f"- {name}: {meta['label']}（湖层，Parquet 分析副本）"
+                     for name, meta in LAKE_TABLES.items()]
     return (
         "你是医疗数据仓库的 SQL 专家。请把用户的自然语言问题翻译成一条只读 SQL 查询。\n"
-        "可用数据表（SQLite/PostgreSQL 兼容）：\n"
+        "可用数据表：\n"
         + "\n".join(schema_lines)
         + "\n\n要求："
         "1) 只输出一条 SELECT 语句，不要任何解释、注释或 markdown 代码块标记；"
-        "2) 只能使用上面列出的表；"
+        "2) 只能使用上面列出的表（仓层与湖层表不可在一条 SQL 里混查）；"
         "3) 不要使用数据库方言特有函数，聚合优先用 COUNT/SUM/AVG；"
         "4) 涉及个人数据时按 user_id 过滤（如用户未指定则不过滤）；"
         "5) 无法翻译时只输出: UNSUPPORTED\n\n"
@@ -318,7 +333,16 @@ def _json_safe(value: Any) -> Any:
 
 
 async def execute_query(session, sql: str) -> dict[str, Any]:
-    """执行已校验的只读 SQL，返回结构化结果（列名 + 行数据）。"""
+    """执行已校验的只读 SQL，返回结构化结果（列名 + 行数据）。
+
+    P2 双下推路由：SQL 引用湖层表（lake_*）→ DuckDB 直查 Parquet（线程池，
+    不阻塞事件循环）；否则走仓层 SQLAlchemy 只读执行。混用在 validate_sql
+    已拦截，此处不会出现。
+    """
+    if lake_tables_in_sql(sql):
+        import asyncio
+
+        return await asyncio.to_thread(execute_lake_query, sql)
     result = await session.execute(text(sql))
     columns = list(result.keys()) if result.keys() else []
     rows = [[_json_safe(v) for v in row] for row in result.fetchall()]
@@ -335,7 +359,7 @@ async def _count_rows(session, table: str) -> int | None:
 
 
 async def catalog(session) -> dict[str, Any]:
-    """湖仓一体数据资产目录：仓层表（含实时行数）+ 湖层文件资产 + 血缘说明。"""
+    """湖仓一体数据资产目录：仓层表（含实时行数）+ 湖层 Parquet 资产 + 血缘说明。"""
     warehouse = []
     total_rows = 0
     for name, meta in WAREHOUSE_TABLES.items():
@@ -349,14 +373,18 @@ async def catalog(session) -> dict[str, Any]:
             "row_count": count,
             "lineage": meta["lineage"],
         })
-    lake = scan_lake_assets()
+    lake = lake_catalog()  # P2：湖层 Parquet 资产（行数/大小/血缘）
+    legacy_files = scan_lake_assets()  # 原始文件资产（CSV/JSON 目录扫描）
     return {
         "warehouse": warehouse,
         "lake": lake,
+        "raw_files": legacy_files,
         "summary": {
             "warehouse_tables": len(warehouse),
             "warehouse_total_rows": total_rows,
-            "lake_assets": len(lake),
+            "lake_tables": len(lake),
+            "lake_total_rows": sum((t["rows"] or 0) for t in lake),
+            "raw_file_assets": len(legacy_files),
         },
     }
 
@@ -412,7 +440,8 @@ async def _smart_query_impl(session, message: str, llm=None,
         return {
             "answer_summary": (
                 f"暂未将该问题翻译为查询。湖仓当前共有 {s['warehouse_tables']} 张仓层表"
-                f"（{s['warehouse_total_rows']} 条记录）、{s['lake_assets']} 项湖层资产，"
+                f"（{s['warehouse_total_rows']} 条记录）、{s['lake_tables']} 张湖层表"
+                f"（{s['lake_total_rows']} 条记录），"
                 "可换个说法试试，例如\"帮我汇总就医费用\"或\"用药 TOP10 是哪些\"。"
             ),
             "query": {"natural_language": message, "sql": None, "row_count": 0,
