@@ -163,3 +163,37 @@ def test_consent_stats_endpoint(client):
     # 授权齐备率 95.95%：每类授权 1200 人中约 4% 缺项
     for ctype, d in body["by_type"].items():
         assert d["granted"] + d["revoked"] == 1200
+
+
+def test_real_caliber_endpoint(client):
+    """真实课题样例口径（GV1.0-S2000V2.1）：与平台模拟管线分列的静态快照。"""
+    resp = client.get("/api/hpcv/real-caliber")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["dataset_version"] == "GV1.0-S2000V2.1"
+    assert body["sample_size"] == 2000
+    assert body["dictionary_version"] == "V1.4"
+    # 双标 κ：真实口径 0.9085（门槛 0.85，G5 通过，5/5 仲裁闭环）
+    da = body["double_annotation"]
+    assert da["kappa"] == 0.9085 and da["threshold"] == 0.85 and da["passed"] is True
+    assert da["disagree"] == da["arbitrated"] == 5 and da["closed"] is True
+    # 门禁三态：34 = 28 + 3 + 3
+    g = body["gates"]
+    assert g["total"] == 34
+    assert g["passed"] + g["confirmed_limitations"] + g["failed"] == g["total"]
+    assert (g["passed"], g["confirmed_limitations"], g["failed"]) == (28, 3, 3)
+    assert body["valid_persons"]["count"] == 1879
+    assert body["serum_cutoff"]["actual"] == 15.0
+    assert body["serum_cutoff"]["deprecated_dict"] == 4.0
+    assert "12-13" in body["sources"][0] or "12/13" in body["sources"][0]
+    # 不随平台模拟管线变化：两次请求一致（静态快照）
+    assert client.get("/api/hpcv/real-caliber").json() == body
+
+
+def test_overview_caliber_updated(client):
+    """口径声明已更新：M1 已确认 + 指向 real-caliber 端点。"""
+    resp = client.get("/api/hpcv/overview")
+    assert resp.status_code == 200
+    caliber = resp.json()["caliber"]
+    assert "M1 标准冻结会" in caliber and "已" in caliber
+    assert "real-caliber" in caliber

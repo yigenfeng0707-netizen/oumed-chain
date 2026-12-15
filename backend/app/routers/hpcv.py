@@ -4,8 +4,10 @@
 五源 CSV → 管线加工（主索引 R1-R4 / 有效人份五条件 / S1-S5 / E1-E5 / 双标一裁）
 → G0-G5 门禁 → 一人一档导出 → 数据产品。门禁证书入存证链。
 
-口径声明：演示数据为模拟数据（固定种子可复现），五项口径裁决待医院 M1
-标准冻结会确认；证据透明页（/api/evidence）同步披露。
+口径声明：演示数据为模拟数据（固定种子可复现），门禁阈值已经医院 M1 标准冻结会
+（2026-12-11）书面确认；医院真实样例（GV1.0-S2000V2.1，2000 例）口径见
+GET /api/hpcv/real-caliber（κ=0.9085、门禁三态 34=28+3+3、字典 V1.4，经 12/15 独立核验）。
+证据透明页（/api/evidence）同步披露。
 """
 
 import logging
@@ -29,7 +31,7 @@ from app.models import (
     TriageItem,
 )
 from app.services import triage
-from app.services.hpcv import anonymize, dataset_qa, sources, store
+from app.services.hpcv import anonymize, dataset_qa, real_caliber, sources, store
 from app.services.ontology import propagation
 
 logger = logging.getLogger(__name__)
@@ -112,8 +114,20 @@ async def overview(db: AsyncSession = Depends(get_db)):
         "e_distribution": e_dist,
         "gate": gate,
         "triage_review": {status: n for status, n in triage_rows},
-        "caliber": "模拟数据（固定种子）；门禁阈值取课题建议值，待医院 M1 标准冻结会确认",
+        "caliber": "模拟数据（固定种子）；门禁阈值已按 M1 标准冻结会（2026-12-11）医院书面确认；"
+                   "真实课题样例口径见 GET /api/hpcv/real-caliber",
     }
+
+
+@router.get("/real-caliber")
+async def real_caliber_snapshot():
+    """真实课题样例口径（GV1.0-S2000V2.1，医院真实数据，非平台模拟）。
+
+    κ=0.9085（G5 通过）、门禁三态 34=28+3+3、字典 V1.4（cutoff 4.0→15）——
+    均出自医院 2026-12-13 书面回复件，并经 2026-12-15 副本独立复跑核验零差异。
+    行级数据不出院，本端点仅承载口径陈述。
+    """
+    return real_caliber.real_caliber()
 
 
 @router.post("/pipeline/run")

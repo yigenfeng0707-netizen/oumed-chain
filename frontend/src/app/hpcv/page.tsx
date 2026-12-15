@@ -26,6 +26,7 @@ import {
   Gavel,
   Activity,
   Info,
+  BadgeCheck,
 } from "lucide-react";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import * as echarts from "echarts/core";
@@ -45,7 +46,9 @@ import {
   getHpcvLabels,
   arbitrateHpcvLabel,
   getHpcvRiskSummary,
+  getHpcvRealCaliber,
   type HpcvOverview,
+  type HpcvRealCaliber,
   type HpcvSource,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -71,6 +74,7 @@ interface LabelRow {
 export default function HpcvPage() {
   const [sources, setSources] = useState<HpcvSource[]>([]);
   const [overview, setOverview] = useState<HpcvOverview | null>(null);
+  const [realCaliber, setRealCaliber] = useState<HpcvRealCaliber | null>(null);
   const [merges, setMerges] = useState<{ rule: string; confidence: number; from_key: string; to_resident: string; action: string }[]>([]);
   const [labels, setLabels] = useState<LabelRow[]>([]);
   const [risk, setRisk] = useState<{ total: number; by_level: Record<string, number>; high_risk: { resident_id: string; score: number; factors: { factor: string; points: number }[] }[] } | null>(null);
@@ -78,18 +82,20 @@ export default function HpcvPage() {
   const [arbitrating, setArbitrating] = useState<string>("");
 
   const refresh = useCallback(async () => {
-    const [src, ov, mg, lab, riskSum] = await Promise.all([
+    const [src, ov, mg, lab, riskSum, rc] = await Promise.all([
       getHpcvSources(),
       getHpcvOverview(),
       getHpcvMergeLog(),
       getHpcvLabels({ label_class: "A" }),
       getHpcvRiskSummary().catch(() => null),
+      getHpcvRealCaliber().catch(() => null),
     ]);
     if (src) setSources(src.sources);
     if (ov) setOverview(ov);
     if (mg) setMerges(mg);
     if (lab) setLabels(lab as LabelRow[]);
     if (riskSum) setRisk(riskSum);
+    if (rc) setRealCaliber(rc);
   }, []);
 
   useEffect(() => {
@@ -238,6 +244,82 @@ export default function HpcvPage() {
           </div>
         )}
       </section>
+
+      {/* 真实课题样例口径（医院真实数据，与上方模拟演示分列） */}
+      {realCaliber && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5 shadow-sm">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <BadgeCheck className="h-4 w-4 text-amber-600" />
+            <h2 className="text-base font-bold text-slate-800">
+              真实课题样例口径 · {realCaliber.dataset_version}
+            </h2>
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+              医院真实数据 · 已核验
+            </span>
+          </div>
+          <p className="mb-3 text-[11px] leading-relaxed text-slate-500">
+            {realCaliber.structure}；口径出自医院 2026-12-13 书面回复件，经 2026-12-15
+            副本独立复跑核验零差异。行级数据不出院，本卡仅展示经核验的口径陈述，
+            与上方模拟演示管线分列、勿混用。
+          </p>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-amber-100 bg-white/80 p-3">
+              <div className="text-xs text-slate-500">双标一致性 κ（感染状态）</div>
+              <div className="text-xl font-bold text-slate-800">
+                {realCaliber.double_annotation.kappa.toFixed(4)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-400">
+                门槛 {realCaliber.double_annotation.threshold} · G5 通过 ·
+                {" "}{realCaliber.double_annotation.n_filled}/{realCaliber.double_annotation.n_total} 填写 ·
+                一致率 {realCaliber.double_annotation.agree_rate.toFixed(3)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-amber-100 bg-white/80 p-3">
+              <div className="text-xs text-slate-500">质量门禁（三态）</div>
+              <div className="text-xl font-bold text-slate-800">
+                {realCaliber.gates.passed}+{realCaliber.gates.confirmed_limitations}+{realCaliber.gates.failed}
+                <span className="text-sm font-medium text-slate-400"> / {realCaliber.gates.total}</span>
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-400">
+                通过 {realCaliber.gates.passed} · 已确认局限 {realCaliber.gates.confirmed_limitations}（医院书面）·
+                未通过 {realCaliber.gates.failed}（G4 源数据局限）
+              </div>
+            </div>
+            <div className="rounded-xl border border-amber-100 bg-white/80 p-3">
+              <div className="text-xs text-slate-500">有效人份（纳排口径）</div>
+              <div className="text-xl font-bold text-slate-800">
+                {realCaliber.valid_persons.count}
+                <span className="text-sm font-medium text-slate-400"> / {realCaliber.valid_persons.total}</span>
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-400">医院书面确认 · 双口径披露</div>
+            </div>
+            <div className="rounded-xl border border-amber-100 bg-white/80 p-3">
+              <div className="text-xs text-slate-500">字段字典版本</div>
+              <div className="text-xl font-bold text-slate-800">{realCaliber.dictionary_version}</div>
+              <div className="mt-0.5 text-[10px] text-slate-400">
+                血清 cutoff {realCaliber.serum_cutoff.deprecated_dict}→{realCaliber.serum_cutoff.actual}{" "}
+                {realCaliber.serum_cutoff.unit} · 双轨披露留痕
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2 text-[10px]">
+            {Object.entries(realCaliber.s_distribution).map(([k, v]) => (
+              <span key={k} className="rounded-md bg-white/80 px-2 py-1 text-slate-600">
+                {k} {v}
+              </span>
+            ))}
+            <span className="rounded-md bg-white/80 px-2 py-1 text-slate-600">
+              分歧仲裁 {realCaliber.double_annotation.arbitrated}/{realCaliber.double_annotation.disagree} 闭环
+            </span>
+            <span className="rounded-md bg-white/80 px-2 py-1 text-slate-600">
+              内镜 E1–E5：{realCaliber.endoscopy.gastro_pending} 例待判（启动包就绪，待院方开放调阅后 2 周启动）
+            </span>
+          </div>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+            来源：{realCaliber.sources.join("；")}（更新于 {realCaliber.updated_at}）
+          </p>
+        </section>
+      )}
 
       {/* 分布 */}
       {overview && (

@@ -1794,6 +1794,32 @@ export async function getHpcvGates(): Promise<HpcvGateRun | null> {
   return apiFetch("/api/hpcv/gates");
 }
 
+export interface HpcvRealCaliber {
+  dataset_version: string;
+  sample_size: number;
+  structure: string;
+  dictionary_version: string;
+  dictionary_note: string;
+  double_annotation: {
+    n_filled: number; n_total: number; agree_rate: number; kappa: number;
+    threshold: number; passed: boolean; disagree: number; arbitrated: number;
+    closed: boolean; note: string;
+  };
+  gates: { total: number; passed: number; confirmed_limitations: number; failed: number; note: string };
+  valid_persons: { count: number; total: number; note: string };
+  s_distribution: Record<string, number>;
+  endoscopy: { gastro_pending: number; colon: number; status: string };
+  serum_cutoff: { actual: number; deprecated_dict: number; unit: string };
+  sources: string[];
+  updated_at: string;
+  disclaimer: string;
+}
+
+/** 真实课题样例口径（医院真实数据 GV1.0-S2000V2.1，非平台模拟；经 12/15 独立核验） */
+export async function getHpcvRealCaliber(): Promise<HpcvRealCaliber | null> {
+  return apiFetch("/api/hpcv/real-caliber");
+}
+
 /** 主索引合并日志 */
 export async function getHpcvMergeLog(): Promise<{ id: number; rule: string; confidence: number; from_key: string; to_resident: string; action: string }[] | null> {
   return apiFetch("/api/hpcv/merge-log");
