@@ -211,7 +211,8 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "category": {"category": "其他", "level": 1},
         "note": {"category": "健康状况", "level": 3, "note": "用户备注"},
         "size_bytes": {"category": "其他", "level": 1},
-        "content": {"category": "健康状况", "level": 4, "encrypted": True, "note": "原始医疗附件二进制；EncryptedBinary（迁对象存储沿用同款信封）"},
+        "storage_uri": {"category": "其他", "level": 1, "note": "对象存储 URI（指向密文附件的引用，不含附件内容）"},
+        "content": {"category": "健康状况", "level": 4, "encrypted": True, "note": "原始医疗附件二进制（S2 起历史行兼容；原件密文落对象存储）"},
         "uploaded_at": {"category": "其他", "level": 1},
     },
     "federation_jobs": {
