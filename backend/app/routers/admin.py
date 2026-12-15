@@ -797,12 +797,18 @@ async def admin_list_backups(admin: str = Depends(require_admin)):
             if p.is_file():
                 stat = p.stat()
                 rel = p.relative_to(backup_dir)
+                rel_posix = rel.as_posix()
+                if p.suffix == ".db":
+                    kind = "db_snapshot"
+                elif rel_posix.startswith("file_store/"):
+                    kind = "files_backup"  # 附件随备目录树（run_backup._backup_files 拷贝）
+                else:
+                    kind = "other"
                 files.append({
-                    "name": str(rel),
+                    "name": rel_posix,
                     "size_bytes": stat.st_size,
                     "mtime": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
-                    "kind": ("db_snapshot" if p.suffix == ".db"
-                             else "files_backup" if p.suffix == ".zip" else "other"),
+                    "kind": kind,
                 })
     return {
         "backup_dir": str(backup_dir),

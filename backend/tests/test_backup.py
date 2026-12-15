@@ -186,7 +186,10 @@ def test_admin_backups_lists_files(client, monkeypatch, tmp_path):
     backup_dir = tmp_path / "backups"
     backup_dir.mkdir()
     (backup_dir / "yibao_20261215_205400_000001.db").write_bytes(b"x" * 1024)
-    (backup_dir / "file_store.zip").write_bytes(b"y" * 2048)
+    fs_dir = backup_dir / "file_store" / "archive" / "14"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "att1.bin").write_bytes(b"y" * 2048)
+    (backup_dir / "manifest.txt").write_bytes(b"z")
     monkeypatch.setattr(settings, "BACKUP_DIR", str(backup_dir))
     monkeypatch.setattr(settings, "BACKUP_INTERVAL_HOURS", 24)
 
@@ -196,10 +199,11 @@ def test_admin_backups_lists_files(client, monkeypatch, tmp_path):
     body = r.json()
     assert body["backup_dir"] == str(backup_dir)
     assert body["interval_hours"] == 24
-    assert body["file_count"] == 2
+    assert body["file_count"] == 3
     kinds = {f["name"]: f["kind"] for f in body["files"]}
     assert kinds["yibao_20261215_205400_000001.db"] == "db_snapshot"
-    assert kinds["file_store.zip"] == "files_backup"
+    assert kinds["file_store/archive/14/att1.bin"] == "files_backup"
+    assert kinds["manifest.txt"] == "other"
     assert body["files"][0]["mtime"]  # 按时间倒序，最新在前
 
 
