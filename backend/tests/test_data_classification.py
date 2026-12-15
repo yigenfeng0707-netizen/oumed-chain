@@ -72,6 +72,7 @@ def test_identity_fields_are_level_3():
     """一般个人信息抽查：身份标识/财产类 3 级。"""
     assert dc.get_field_level("users", "email") == 3
     assert dc.get_field_level("users", "name") == 3
+    assert dc.get_field_level("users", "license_no") == 3  # 医师执业证号（角色注册）
     assert dc.get_field_level("insurance_records", "base_amount") == 3
     assert dc.get_field_level("access_denial_logs", "client_ip") == 3
 

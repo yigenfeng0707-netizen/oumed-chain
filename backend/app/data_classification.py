@@ -60,6 +60,10 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "role": {"category": "其他", "level": 1, "note": "RBAC 角色"},
         "hospital_id": {"category": "其他", "level": 1,
                         "note": "医院租户归属（P2.3 多租户，内部标识；NULL=平台/患者侧）"},
+        "department": {"category": "个人属性", "level": 2, "note": "所属科室（医师角色注册）"},
+        "title": {"category": "个人属性", "level": 2, "note": "职称（医师角色注册）"},
+        "license_no": {"category": "个人属性", "level": 3,
+                       "note": "医师执业证号（角色注册）；身份标识，展示脱敏"},
         "created_at": {"category": "其他", "level": 1},
     },
     "hospitals": {
