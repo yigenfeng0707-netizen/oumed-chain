@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 # 等保三级存储加密自定义类型（DeterministicString/EncryptedString/EncryptedText）
-import app.crypto  # noqa: F401
+from app import crypto  # noqa: F401（勿用 app.crypto 限定引用：CI 组包 sed 只重写 import 行，限定引用打包后 NameError）
 
 
 # revision identifiers, used by Alembic.
@@ -162,7 +162,7 @@ def upgrade() -> None:
     sa.Column('city', sa.String(length=50), nullable=False),
     sa.Column('insurance_type', sa.String(length=50), nullable=False),
     sa.Column('employee_status', sa.String(length=30), nullable=False),
-    sa.Column('email', app.crypto.DeterministicString(length=500), nullable=True),
+    sa.Column('email', crypto.DeterministicString(length=500), nullable=True),
     sa.Column('password_hash', sa.String(length=255), nullable=True),
     sa.Column('role', sa.String(length=30), server_default='member', nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=True),
@@ -179,7 +179,7 @@ def upgrade() -> None:
     sa.Column('category', sa.String(length=40), nullable=True),
     sa.Column('note', sa.String(length=200), nullable=True),
     sa.Column('size_bytes', sa.Integer(), nullable=False),
-    sa.Column('content', app.crypto.EncryptedBinary(), nullable=False),
+    sa.Column('content', crypto.EncryptedBinary(), nullable=False),
     sa.Column('uploaded_at', sa.DateTime(), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -192,7 +192,7 @@ def upgrade() -> None:
     sa.Column('filename', sa.String(length=200), nullable=False),
     sa.Column('mime_type', sa.String(length=80), nullable=True),
     sa.Column('doc_kind', sa.String(length=30), nullable=True),
-    sa.Column('extracted_text', app.crypto.EncryptedText(), nullable=True),
+    sa.Column('extracted_text', crypto.EncryptedText(), nullable=True),
     sa.Column('uploaded_at', sa.DateTime(), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -206,7 +206,7 @@ def upgrade() -> None:
     sa.Column('engine', sa.String(length=40), nullable=True),
     sa.Column('mode', sa.String(length=20), nullable=True),
     sa.Column('source', sa.String(length=30), nullable=True),
-    sa.Column('result', app.crypto.EncryptedText(), nullable=False),
+    sa.Column('result', crypto.EncryptedText(), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -215,7 +215,7 @@ def upgrade() -> None:
     op.create_table('chat_conversations',
     sa.Column('id', sa.String(length=36), nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
-    sa.Column('title', app.crypto.EncryptedString(length=500), nullable=False),
+    sa.Column('title', crypto.EncryptedString(length=500), nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('updated_at', sa.DateTime(), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
@@ -258,13 +258,13 @@ def upgrade() -> None:
     sa.Column('session_id', sa.String(length=80), nullable=False),
     sa.Column('recorded_at', sa.DateTime(), nullable=False),
     sa.Column('duration_seconds', sa.Integer(), nullable=False),
-    sa.Column('mental_state', app.crypto.EncryptedString(length=500), nullable=False),
-    sa.Column('mental_state_label', app.crypto.EncryptedString(length=500), nullable=False),
-    sa.Column('avg_band_powers', app.crypto.EncryptedText(), nullable=False),
-    sa.Column('metrics', app.crypto.EncryptedText(), nullable=False),
+    sa.Column('mental_state', crypto.EncryptedString(length=500), nullable=False),
+    sa.Column('mental_state_label', crypto.EncryptedString(length=500), nullable=False),
+    sa.Column('avg_band_powers', crypto.EncryptedText(), nullable=False),
+    sa.Column('metrics', crypto.EncryptedText(), nullable=False),
     sa.Column('alert_count', sa.Integer(), nullable=True),
     sa.Column('policy_link_count', sa.Integer(), nullable=True),
-    sa.Column('summary', app.crypto.EncryptedText(), nullable=True),
+    sa.Column('summary', crypto.EncryptedText(), nullable=True),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -277,10 +277,10 @@ def upgrade() -> None:
     sa.Column('study_type', sa.String(length=30), nullable=False),
     sa.Column('seed', sa.Integer(), nullable=False),
     sa.Column('recorded_at', sa.DateTime(), nullable=False),
-    sa.Column('findings', app.crypto.EncryptedText(), nullable=False),
-    sa.Column('final_findings', app.crypto.EncryptedText(), nullable=True),
-    sa.Column('report', app.crypto.EncryptedText(), nullable=True),
-    sa.Column('risk_level', app.crypto.EncryptedString(length=500), nullable=True),
+    sa.Column('findings', crypto.EncryptedText(), nullable=False),
+    sa.Column('final_findings', crypto.EncryptedText(), nullable=True),
+    sa.Column('report', crypto.EncryptedText(), nullable=True),
+    sa.Column('risk_level', crypto.EncryptedString(length=500), nullable=True),
     sa.Column('policy_link_count', sa.Integer(), nullable=True),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -305,7 +305,7 @@ def upgrade() -> None:
     sa.Column('date', sa.DateTime(), nullable=False),
     sa.Column('hospital', sa.String(length=100), nullable=False),
     sa.Column('department', sa.String(length=50), nullable=False),
-    sa.Column('diagnosis', app.crypto.EncryptedString(length=500), nullable=False),
+    sa.Column('diagnosis', crypto.EncryptedString(length=500), nullable=False),
     sa.Column('visit_type', sa.String(length=30), nullable=False),
     sa.Column('total_cost', sa.Float(), nullable=False),
     sa.Column('reimbursed_amount', sa.Float(), nullable=False),
@@ -317,11 +317,11 @@ def upgrade() -> None:
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('date', sa.DateTime(), nullable=False),
-    sa.Column('medication_name', app.crypto.EncryptedString(length=500), nullable=False),
+    sa.Column('medication_name', crypto.EncryptedString(length=500), nullable=False),
     sa.Column('category', sa.String(length=50), nullable=False),
     sa.Column('quantity', sa.Integer(), nullable=False),
     sa.Column('unit_price', sa.Float(), nullable=False),
-    sa.Column('is_chronic', app.crypto.EncryptedBoolean(), nullable=True),
+    sa.Column('is_chronic', crypto.EncryptedBoolean(), nullable=True),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -329,9 +329,9 @@ def upgrade() -> None:
     op.create_table('body_records',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
-    sa.Column('organ', app.crypto.DeterministicString(length=500), nullable=False),
-    sa.Column('description', app.crypto.EncryptedText(), nullable=False),
-    sa.Column('raw_excerpt', app.crypto.EncryptedText(), nullable=True),
+    sa.Column('organ', crypto.DeterministicString(length=500), nullable=False),
+    sa.Column('description', crypto.EncryptedText(), nullable=False),
+    sa.Column('raw_excerpt', crypto.EncryptedText(), nullable=True),
     sa.Column('event_date', sa.String(length=10), nullable=True),
     sa.Column('source_type', sa.String(length=10), nullable=False),
     sa.Column('source_label', sa.String(length=30), nullable=False),
@@ -351,7 +351,7 @@ def upgrade() -> None:
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('conversation_id', sa.String(length=36), nullable=False),
     sa.Column('role', sa.String(length=20), nullable=False),
-    sa.Column('content', app.crypto.EncryptedText(), nullable=False),
+    sa.Column('content', crypto.EncryptedText(), nullable=False),
     sa.Column('agent_type', sa.String(length=50), nullable=True),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.ForeignKeyConstraint(['conversation_id'], ['chat_conversations.id'], ),
