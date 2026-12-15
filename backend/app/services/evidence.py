@@ -302,13 +302,13 @@ async def evidence_report(db: AsyncSession) -> dict:
                       f"感染状态 {dist_txt}"),
             "caliber": ("一主五源、三层六门、双标一裁：五源 CSV → mapper 写法归一 → 主索引 R1-R4 → "
                         "有效人份五条件 → S1-S5/E1-E5 规则预标 → 双标一裁（A 类/分歧进人工复核）→ "
-                        "G0-G5 门禁（阈值取课题建议值，待医院 M1 标准冻结会确认）；"
+                        "G0-G5 门禁（阈值已经 M1 标准冻结会 2026-12-11 医院书面确认）；"
                         "导出层 k≥10 匿名 + 最小单元格抑制"),
             "sample": ("五源演示数据（固定种子 42，与燎原课题演示逐项可对账："
                        "Kappa 0.963 / 灰区闭环 93.02% / 有效人份 96.17%）；"
                        "种子脚本 scripts/seed_hpcv.py 一条命令复现"),
             "limitations": ("演示数据为模拟数据（不含真实居民信息），仅验证机制与口径，"
-                            "不代表真实队列质量水平；五项口径裁决待医院确认；"
+                            "不代表真实队列质量水平；五项口径裁决已经 M1 冻结会书面确认（2026-12-11）；"
                             "数据产品按授权服务费口径（只建不卖）"),
             "source": "GET /api/hpcv/overview；门禁 GET /api/hpcv/gates；队列 GET /api/hpcv/cohort",
             "reproducible": True,

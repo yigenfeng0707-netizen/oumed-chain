@@ -40,5 +40,5 @@ def k_anonymize(rows: list[dict], group_field: str = "community_code",
         "suppressed_groups": sorted(small),
         "group_counts": dict(sorted(counts.items())),
         "min_k": min_k,
-        "caliber": f"k≥{min_k} 匿名 + 最小单元格抑制（社区代码分组；阈值待医院 M1 确认）",
+        "caliber": f"k≥{min_k} 匿名 + 最小单元格抑制（社区代码分组；阈值已经 M1 冻结会 2026-12-11 确认）",
     }

@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-# ── 判定阈值（课题建议值，待医院 M1 标准冻结会确认；P3 登记为可演化规则） ──
+# ── 判定阈值（已经 M1 标准冻结会 2026-12-11 医院书面确认；P3 登记为可演化规则） ──
 GREY_DOB = (3.8, 4.2)    # C13 灰区半开区间 [3.8, 4.2)
 GREY_DPM = (90, 110)     # C14 灰区半开区间 [90, 110)
 DOB_EQ_RATIO = 25.0      # C14 → DOB 当量折算系数（严重程度分级用）

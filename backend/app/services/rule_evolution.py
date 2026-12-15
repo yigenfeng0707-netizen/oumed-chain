@@ -102,7 +102,7 @@ RULE_CATALOG: dict[str, RuleSpec] = {s.key: s for s in (
               "grey_closure": 0.90, "agree_rate": 0.95,
               "kappa_infection": 0.85, "kappa_endoscopy": 0.75},
              "G1 唯一率/待核率、G2 完整率、G4 灰区闭环、G5 一致率与 Kappa 分层门槛"
-             "（课题建议值，待医院 M1 标准冻结会确认；下一批管线运行起生效，证书按批留痕）"),
+             "（已经 M1 标准冻结会 2026-12-11 医院书面确认；下一批管线运行起生效，证书按批留痕）"),
     RuleSpec("dataset.anonymity_k", "HPCV 导出最小匿名单元", "dataset_qa", "apply", "reject",
              {"min_k": 10},
              "导出视图 k≥10 匿名 + 最小单元格抑制（社区代码分组；医院标准 V1.1 口径，"
