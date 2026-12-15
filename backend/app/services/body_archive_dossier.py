@@ -462,6 +462,11 @@ async def seed_demo_archive(db: AsyncSession) -> dict:
                 ),
             ]
             for prefix, filename, mime, category, content in blobs:
+                # S2：种子附件同样走对象存储（密文出库），库内只留 URI。
+                # content=b"" 兼容存量库的 NOT NULL 约束（见 body_archive.py 上传注释）。
+                from app.services.object_store import save_attachment
+
+                uri = save_attachment(user.id, f"{patient_ref(user.id)}-{prefix}", content)
                 db.add(
                     BodyArchiveFile(
                         user_id=user.id,
@@ -471,7 +476,8 @@ async def seed_demo_archive(db: AsyncSession) -> dict:
                         category=category,
                         note="合成测试原始资料",
                         size_bytes=len(content),
-                        content=content,
+                        storage_uri=uri,
+                        content=b"",
                     )
                 )
                 added_files += 1

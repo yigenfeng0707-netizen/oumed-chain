@@ -34,6 +34,16 @@ class Settings(BaseSettings):
 
     CHROMA_PERSIST_DIR: str = "./chroma_data"
 
+    # S2 对象存储（存储演进方案）：附件原件出库，库内只留 storage_uri + 元数据。
+    # backend=local 时用 OBJECT_STORE_DIR（密文落盘，信封同 YIBAO_DATA_KEY）；
+    # backend=s3 时走 S3 协议（MinIO / 天翼云 ZOS），boto3 为可选依赖。
+    OBJECT_STORE_BACKEND: str = "local"  # local | s3
+    OBJECT_STORE_DIR: str = "./file_store"
+    OBJECT_STORE_S3_BUCKET: str = ""
+    OBJECT_STORE_S3_ENDPOINT: str = ""
+    OBJECT_STORE_S3_ACCESS_KEY: str = ""
+    OBJECT_STORE_S3_SECRET_KEY: str = ""
+
     # 路演离线模式：跳过 LLM/知识库初始化，全程使用关键词+mock降级（无网络依赖）
     DEMO_OFFLINE: bool = False
 

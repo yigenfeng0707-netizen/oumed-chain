@@ -338,8 +338,10 @@ class BodyRecord(Base):
 class BodyArchiveFile(Base):
     """数字人体档案原始附件。
 
-    测试阶段直接存入数据库，确保图片、PDF、CSV 可按用户隔离预览和下载；
-    生产环境应迁移到受控对象存储并保留本表元数据与审计关联。
+    S2 起（存储演进方案）原件出库：密文落对象存储
+    （app/services/object_store.py，信封同 YIBAO_DATA_KEY），本表只留
+    storage_uri + 元数据 + 审计关联。content 保留为历史 BLOB 兼容读
+    （storage_uri 为空的旧行），新写入一律 storage_uri。
     """
 
     __tablename__ = "body_archive_files"
@@ -352,8 +354,11 @@ class BodyArchiveFile(Base):
     category = Column(String(40), default="原始资料")
     note = Column(String(200), default="")
     size_bytes = Column(Integer, nullable=False)
-    # 等保三级·存储加密：原始医疗附件二进制（4 级；生产迁对象存储时沿用同款信封）
-    content = Column(EncryptedBinary, nullable=False)
+    # 对象存储 URI（local://archive/{uid}/{name} | s3://{bucket}/{key}）；
+    # 新写入必填，历史行可为空（回落读 content）
+    storage_uri = Column(String(500), nullable=True)
+    # 等保三级·存储加密：历史 BLOB（S2 前的存量行；迁移脚本迁空后仅作兼容）
+    content = Column(EncryptedBinary, nullable=True)
     uploaded_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     user = relationship("User", back_populates="body_archive_files")

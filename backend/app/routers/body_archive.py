@@ -9,6 +9,7 @@
 - POST /api/body-archive/patients/{user_id}/materials  登记资料文件名（不存文件本体）
 """
 
+import asyncio
 import io
 import json
 import re
@@ -34,6 +35,7 @@ from app.services.body_archive_dossier import (
     csv_bytes,
     government_row,
 )
+from app.services.object_store import load_attachment, save_attachment
 
 router = APIRouter(prefix="/api/body-archive", tags=["档案管家·数字人体"])
 
@@ -227,8 +229,13 @@ async def get_file(user_id: str, stored_name: str, download: bool = False, db: A
     if file is None:
         raise HTTPException(status_code=404, detail="附件不存在")
     disposition = "attachment" if download else "inline"
+    # S2：新行从对象存储取（密文出库后解密）；旧行（storage_uri 为空）回落历史 BLOB
+    if file.storage_uri:
+        data = await asyncio.to_thread(load_attachment, file.storage_uri)
+    else:
+        data = file.content
     return Response(
-        file.content,
+        data,
         media_type=file.mime_type,
         headers={
             "Content-Disposition": f'{disposition}; filename="{file.stored_name}"',
@@ -266,6 +273,10 @@ async def upload_file(
         raise HTTPException(status_code=400, detail="仅支持 PDF、PNG、JPG、SVG、CSV、JSON、TXT")
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", file.filename or "upload.bin")[:100]
     stored = f"user_{user.id:03d}-{int(__import__('time').time())}-{safe}"
+    # S2：原件信封加密后落对象存储，库内只留 storage_uri（content 不再入库）。
+    # content 写 b"" 而非 None：存量库该列仍为 NOT NULL（SQLite 无法在线改可空，
+    # P1 切 PG 时随 Alembic 链收敛），b"" 对新旧两态都合法；读取永远走 storage_uri。
+    uri = await asyncio.to_thread(save_attachment, user.id, stored, content)
     row = BodyArchiveFile(
         user_id=user.id,
         stored_name=stored,
@@ -274,7 +285,8 @@ async def upload_file(
         category=category[:40],
         note=note[:200],
         size_bytes=len(content),
-        content=content,
+        storage_uri=uri,
+        content=b"",
     )
     db.add(row)
     await db.commit()
@@ -299,7 +311,12 @@ async def _archive_bytes(db: AsyncSession, dossiers: list[dict]) -> bytes:
                 (await db.execute(select(BodyArchiveFile).where(BodyArchiveFile.user_id == user.id))).scalars()
             )
             for f in files:
-                archive.writestr(f"patients/{d['patient_id']}/original-files/{f.stored_name}", f.content)
+                # S2：新行从对象存储取，旧行回落历史 BLOB
+                if f.storage_uri:
+                    data = await asyncio.to_thread(load_attachment, f.storage_uri)
+                else:
+                    data = f.content
+                archive.writestr(f"patients/{d['patient_id']}/original-files/{f.stored_name}", data)
     return output.getvalue()
 
 
