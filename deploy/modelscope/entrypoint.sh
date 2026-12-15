@@ -32,6 +32,7 @@ fi
 export DATABASE_URL="${DATABASE_URL:-sqlite+aiosqlite:///$PERSIST_DIR/data/yibao.db}"
 export CHROMA_PERSIST_DIR="${CHROMA_PERSIST_DIR:-$PERSIST_DIR/chroma_data}"
 export OBJECT_STORE_DIR="${OBJECT_STORE_DIR:-$PERSIST_DIR/file_store}"
+export BACKUP_DIR="${BACKUP_DIR:-$PERSIST_DIR/backups}"
 
 # 知识库索引播种：workspace 索引无数据时从镜像 seed 拷贝（幂等，重启不重复拷贝）
 # ⚠️ 判定不能用“chroma.sqlite3 是否存在”（PersistentClient 初始化即建库文件），

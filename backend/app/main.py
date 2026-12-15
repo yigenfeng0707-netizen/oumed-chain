@@ -65,8 +65,11 @@ async def lifespan(app: FastAPI):
     # 等保三级·安全审计留存（超期归档清理；周期可配；0 = 关闭仅手动）
     from app.services.audit_retention import start_retention_task
     retention_task = start_retention_task()
+    # S4 定时备份（等保三级·数据备份；周期可配；0 = 关闭仅手动）
+    from app.services.backup_scheduler import start_backup_task
+    backup_task = start_backup_task()
     yield
-    for task in (anchor_task, retention_task):
+    for task in (anchor_task, retention_task, backup_task):
         if task is not None:
             task.cancel()
             try:

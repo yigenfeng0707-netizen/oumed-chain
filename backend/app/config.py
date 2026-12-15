@@ -58,11 +58,17 @@ class Settings(BaseSettings):
     CHAIN_ANCHOR_INTERVAL_HOURS: int = 24
 
     # 等保三级·安全审计留存：库内保留天数（等保 2.0 三级要求 ≥6 个月，超期先归档库外再清理）
-    AUDIT_RETENTION_DAYS: int = 180
-    # 审计留存清理周期（小时；0 = 关闭，仅管理端/脚本手动归档）
+    AUDIT_RETENTION_DAYS: int = 180    # 审计留存清理周期（小时；0 = 关闭，仅管理端/脚本手动归档）
     AUDIT_CLEANUP_INTERVAL_HOURS: int = 24
     # 审计归档目录（JSONL append-only，超期记录删除前的库外留存）
     AUDIT_ARCHIVE_DIR: str = "./audit_archive"
+
+    # S4 定时备份（等保三级·数据备份）：进程内每日调度（魔搭无 crontab），
+    # GFS 轮转（近 N 天日备全留 + 历史周各留最新 1 份，最多 W 周）。
+    BACKUP_INTERVAL_HOURS: int = 24  # 0 = 关闭仅手动
+    BACKUP_DIR: str = "./backups"
+    BACKUP_GFS_DAILY: int = 7
+    BACKUP_GFS_WEEKLY: int = 4
 
     # 等保三级·存储加密：敏感字段 AES-256-GCM 数据密钥（32 字节，base64/hex；留空 = 明文兼容模式）
     YIBAO_DATA_KEY: str = ""
