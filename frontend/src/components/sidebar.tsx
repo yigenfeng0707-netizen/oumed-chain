@@ -25,6 +25,7 @@ import {
   Waypoints,
   Microscope,
   LogIn,
+  BarChart3,
 } from "lucide-react";
 
 const navItems = [
@@ -33,6 +34,7 @@ const navItems = [
   { href: "/federation", label: "联邦协作网络", icon: Share2 },
   { href: "/ontology", label: "CDM本体", icon: Waypoints },
   { href: "/hpcv", label: "幽螺专病队列", icon: Microscope },
+  { href: "/dashboard", label: "可视化大屏", icon: BarChart3 },
   { href: "/governance", label: "AI病历治理", icon: FileSearch },
   { href: "/marketplace", label: "数据要素市场", icon: ShoppingBag },
   { href: "/coverage", label: "权益全景", icon: Shield },
