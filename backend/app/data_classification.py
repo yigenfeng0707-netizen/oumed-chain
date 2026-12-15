@@ -641,6 +641,39 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "dataset_version": {"category": "其他", "level": 1, "note": "GV1.0"},
         "created_at": {"category": "其他", "level": 1},
     },
+    # ---- P3 本体落库：术语四表（公开医学术语，非个人数据，全 1 级） ----
+    "concepts": {
+        "id": {"category": "其他", "level": 1},
+        "system": {"category": "其他", "level": 1, "note": "编码系统（ICD-10/LOINC/SNOMED/自建）"},
+        "code": {"category": "其他", "level": 1, "note": "编码"},
+        "display": {"category": "其他", "level": 1, "note": "规范名"},
+        "definition": {"category": "其他", "level": 1, "note": "定义"},
+        "effective_time": {"category": "其他", "level": 1},
+        "obsolete_time": {"category": "其他", "level": 1},
+    },
+    "concept_synonyms": {
+        "id": {"category": "其他", "level": 1},
+        "concept_id": {"category": "其他", "level": 1},
+        "synonym": {"category": "其他", "level": 1, "note": "同义词/简称"},
+        "lang": {"category": "其他", "level": 1},
+        "type": {"category": "其他", "level": 1},
+    },
+    "concept_relationships": {
+        "id": {"category": "其他", "level": 1},
+        "source_id": {"category": "其他", "level": 1},
+        "target_id": {"category": "其他", "level": 1},
+        "relationship_id": {"category": "其他", "level": 1, "note": "关系类型（is-a/part-of 等）"},
+        "effective_time": {"category": "其他", "level": 1},
+        "obsolete_time": {"category": "其他", "level": 1},
+    },
+    "concept_maps": {
+        "id": {"category": "其他", "level": 1},
+        "source_concept_id": {"category": "其他", "level": 1},
+        "target_concept_id": {"category": "其他", "level": 1},
+        "map_type": {"category": "其他", "level": 1, "note": "映射类型（等价/宽窄）"},
+        "effective_time": {"category": "其他", "level": 1},
+        "obsolete_time": {"category": "其他", "level": 1},
+    },
 }
 
 

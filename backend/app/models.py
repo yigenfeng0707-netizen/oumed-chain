@@ -1066,3 +1066,68 @@ class HpcvCohortRecord(Base):
     valid_person = Column(String(4), nullable=False, default="否")
     dataset_version = Column(String(20), nullable=False, default="GV1.0")
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class Concept(Base):
+    """术语概念（P3 本体落库）：跨编码系统的最小语义单位。
+
+    双时态（effective_time/obsolete_time）：可回答「某概念在 T 时刻的定义/
+    映射」，版本化不再依赖代码常量。system = ICD-10 / LOINC / SNOMED / 自建。
+    """
+
+    __tablename__ = "concepts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    system = Column(String(30), nullable=False, index=True)  # ICD-10/LOINC/SNOMED/自建
+    code = Column(String(50), nullable=False, index=True)
+    display = Column(String(200), nullable=False, index=True)  # 规范名（中文）
+    definition = Column(String(500), default="")
+    effective_time = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    obsolete_time = Column(DateTime, nullable=True)  # 废弃时刻（双时态）
+
+    synonyms = relationship("ConceptSynonym", back_populates="concept")
+
+
+class ConceptSynonym(Base):
+    """术语同义词：同义词缺失会直接降低 Ask-数链意图命中率（ask.py 子串
+    硬匹配升级为查表匹配的数据源）。"""
+
+    __tablename__ = "concept_synonyms"
+
+    id = Column(Integer, primary_key=True, index=True)
+    concept_id = Column(Integer, ForeignKey("concepts.id"), nullable=False, index=True)
+    synonym = Column(String(200), nullable=False, index=True)  # 同义词/简称/别名
+    lang = Column(String(10), default="zh")
+    type = Column(String(20), default="同义词")  # 同义词/简称/别名/历史名
+
+    concept = relationship("Concept", back_populates="synonyms")
+
+
+class ConceptRelationship(Base):
+    """术语关系边（is-a / part-of / 诱发 / 禁忌等），本体的图骨架。
+
+    双时态同 Concept；图查询（多跳/子图）由 P4 图存储承接，本表先承载
+    存储与单跳查询。
+    """
+
+    __tablename__ = "concept_relationships"
+
+    id = Column(Integer, primary_key=True, index=True)
+    source_id = Column(Integer, ForeignKey("concepts.id"), nullable=False, index=True)
+    target_id = Column(Integer, ForeignKey("concepts.id"), nullable=False, index=True)
+    relationship_id = Column(String(40), nullable=False, index=True)  # is-a/part-of/...
+    effective_time = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    obsolete_time = Column(DateTime, nullable=True)
+
+
+class ConceptMap(Base):
+    """术语映射（concept_map）：跨编码系统对齐（如 自建症状 ↔ LOINC/ICD）。"""
+
+    __tablename__ = "concept_maps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    source_concept_id = Column(Integer, ForeignKey("concepts.id"), nullable=False, index=True)
+    target_concept_id = Column(Integer, ForeignKey("concepts.id"), nullable=False, index=True)
+    map_type = Column(String(20), default="等价")  # 等价/宽到窄/窄到宽
+    effective_time = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    obsolete_time = Column(DateTime, nullable=True)

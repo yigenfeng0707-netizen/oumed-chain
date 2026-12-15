@@ -534,6 +534,25 @@ CDM_OBJECTS: dict[str, CDMObject] = {
           CDMAttribute("dataset_version", "数据集版本", "string", "GV1.0",
                        "ads_hpcv_gv10.dataset_version")],
          ("ads_hpcv_gv10",)),
+    # ---- P3 本体落库：术语域（公开医学术语，非个人数据） ----
+    "terminology": _obj("terminology", "术语",
+         "跨编码系统的医学术语概念及同义词/关系/映射（双时态版本化）。"
+         "Ask-数链同义词展开与跨院特征对齐（LOINC 锚）的数据源。",
+         [CDMAttribute("concept_id", "概念ID", "int", "", "concepts.id"),
+          CDMAttribute("system", "编码系统", "string", "ICD-10/LOINC/SNOMED/自建",
+                       "concepts.system"),
+          CDMAttribute("code", "术语编码", "string", "", "concepts.code"),
+          CDMAttribute("display", "规范名", "string", "", "concepts.display"),
+          CDMAttribute("synonym", "同义词", "string", "", "concept_synonyms.synonym"),
+          CDMAttribute("relationship_id", "关系类型", "string", "is-a/part-of 等",
+                       "concept_relationships.relationship_id"),
+          CDMAttribute("map_type", "映射类型", "string", "等价/宽到窄/窄到宽",
+                       "concept_maps.map_type"),
+          CDMAttribute("effective_time", "生效时刻", "datetime", "双时态",
+                       "concepts.effective_time"),
+          CDMAttribute("obsolete_time", "废弃时刻", "datetime", "双时态",
+                       "concepts.obsolete_time")],
+         ("concepts", "concept_synonyms", "concept_relationships", "concept_maps")),
 }
 
 

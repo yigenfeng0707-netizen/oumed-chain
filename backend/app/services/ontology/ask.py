@@ -509,6 +509,17 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
     q, mode = None, "fallback"
     router_info: dict | None = None
 
+    # 0. 术语同义词展开（P3 本体落库）：消息里的同义词追加规范名后再做关键词
+    #    命中——解决「同义词缺失直接降低意图命中率」。表为空/异常时零副作用。
+    try:
+        from app.services.ontology.terminology import synonym_expansion
+
+        expanded = await synonym_expansion(message, session)
+        if expanded != message:
+            message = expanded
+    except Exception as e:  # noqa: BLE001
+        logger.warning("同义词展开层异常: %s，跳过", e)
+
     # 1. 确定性关键词匹配
     q, score = match_ontology_query(message)
     if q is not None and score > 0:

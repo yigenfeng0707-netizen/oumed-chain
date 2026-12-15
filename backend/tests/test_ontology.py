@@ -311,7 +311,7 @@ def test_router_mappings(client):
     resp = client.get("/api/ontology/mappings")
     assert resp.status_code == 200
     body = resp.json()
-    assert len(body["mappings"]) == 42
+    assert len(body["mappings"]) == 46  # P3 术语四表入册
     assert body["validation"] == {}
     assert "federation_ehr" in body["external_sources"]
 
