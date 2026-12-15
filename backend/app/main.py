@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import metrics as app_metrics
 from app.config import settings
-from app.database import init_db
+from app.database import async_session, init_db
 from app.routers import (
     admin,
     agents,
@@ -54,6 +54,11 @@ async def lifespan(app: FastAPI):
 
     try:
         await init_db()
+        # P3 本体落库：术语种子幂等写入（同义词表供 Ask-数链展开用）
+        from app.services.ontology.terminology import seed_terminology
+
+        async with async_session() as session:
+            await seed_terminology(session)
     except Exception:
         import logging
 
