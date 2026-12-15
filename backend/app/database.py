@@ -1,11 +1,13 @@
-from contextlib import suppress
 from pathlib import Path
 import asyncio
+import logging
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 engine = create_async_engine(settings.DATABASE_URL, echo=False)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
@@ -37,40 +39,65 @@ async def get_db():
         yield session
 
 
-# SQLite 轻量迁移 DDL：给已有表补新增列
-# （create_all 只建新表不改旧表；重复执行时忽略 DuplicateColumn）
-# ⚠️ scripts/init_db.py 必须共用本清单：平台入口先跑 init_db.py 再跑种子账号，
-#    持久库旧 schema 缺新列会导致种子插入失败回滚（2026-12-13 线上实证：
-#    医生账号种子因 users 表缺 department 列报错，连带医院记录一起回滚）
-MIGRATION_DDLS = (
-    "ALTER TABLE users ADD COLUMN email VARCHAR(255)",
-    "ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)",
-    "ALTER TABLE users ADD COLUMN role VARCHAR(30) NOT NULL DEFAULT 'member'",
-    # P1.3 节点存活可见性：最后活跃时间（可空，历史节点未上报前为 NULL）
-    "ALTER TABLE federated_nodes ADD COLUMN last_seen_at DATETIME",
-    # P2.3 多租户：医院级租户归属（可空，历史数据 NULL=平台直管）
-    "ALTER TABLE users ADD COLUMN hospital_id INTEGER",
-    "ALTER TABLE federated_nodes ADD COLUMN hospital_id INTEGER",
-    "ALTER TABLE distributed_federation_jobs ADD COLUMN hospital_id INTEGER",
-    # 分角色注册：医生执业信息（可空，member/管理者为 NULL）
-    "ALTER TABLE users ADD COLUMN department VARCHAR(50)",
-    "ALTER TABLE users ADD COLUMN title VARCHAR(50)",
-    "ALTER TABLE users ADD COLUMN license_no VARCHAR(50)",
-)
+def _migrate_legacy_sqlite(url: str) -> None:
+    """古董库收编（S3）：改名旧表 → Alembic 全新建 head schema → 数据拷回。
 
+    为什么不能只补缺失列：古董库与 head 的漂移不止「缺列」——还有 Alembic
+    revision 里的非空列（带默认/回填逻辑，如 ads_hpcv_gv10.symptom_score）、
+    可空性变更（SQLite 无法在线 ALTER，如 body_archive_files.content）等，
+    泛型 ADD COLUMN 覆盖不了（2026-12-15 双双实证）。唯一正确做法是让真正
+    的 Alembic 链重建 schema，再把数据按列交集拷回。
 
-async def migrate_sqlite_columns(conn) -> None:
-    """对已存在的表幂等补齐新增列（conn 须处于未提交事务中）。
+    步骤（foreign_keys=off 须在事务外设置于同一连接）：
+    1. 所有业务表改名 _s3legacy_<name>；
+    2. alembic upgrade head（全新建表，含 alembic_version）；
+    3. 逐表按列交集 INSERT SELECT 拷回（加密列原样搬密文）；
+    4. DROP _s3legacy_*（旧表已不在 models 中的同样清除，数据留在改名副本
+       已随 DROP 丢弃——如需保留请先备份库文件）。
 
-    ⚠️ S3 迁移收口后 deprecated：仅作为「早于 Alembic 的古董库」在 stamp
-    前的兜底补列保留一个周期。新列一律走 Alembic revision
-    （migrations/versions/），由 run_schema_migration 统一执行。
+    仅支持 SQLite；PG 古董库走 P1 的专用数据迁移（本机无同步 PG 驱动）。
     """
-    from sqlalchemy import text
+    from sqlalchemy import create_engine, inspect, text
 
-    for ddl in MIGRATION_DDLS:
-        with suppress(Exception):  # 列已存在
-            await conn.execute(text(ddl))
+    if not url.startswith("sqlite"):
+        raise RuntimeError(
+            "PG 古董库（无 alembic_version）暂不支持自动收编——"
+            "请在 P1 切 PG 时按《存储架构演进方案》走专用数据迁移"
+        )
+    eng = create_engine(url.replace("sqlite+aiosqlite", "sqlite"))
+    insp = inspect(eng)
+    legacy_tables = [t for t in insp.get_table_names() if t != "alembic_version"]
+    c = eng.connect()
+    c.execute(text("PRAGMA foreign_keys=off"))  # 事务外设置，连接级生效
+    for t in legacy_tables:
+        # 索引名在 SQLite 中全局唯一且改名后仍挂旧名，必须先 drop 再让 Alembic 重建
+        for idx in insp.get_indexes(t):
+            c.execute(text(f'DROP INDEX IF EXISTS "{idx["name"]}"'))
+        c.execute(text(f'ALTER TABLE "{t}" RENAME TO "_s3legacy_{t}"'))
+    c.commit()
+    c.close()
+    _alembic("upgrade", "head", url=url)
+    c = eng.connect()
+    c.execute(text("PRAGMA foreign_keys=off"))
+    new_tables = set(inspect(eng).get_table_names())
+    copied = 0
+    for t in legacy_tables:
+        if t not in new_tables:
+            continue
+        old_cols = {r[1] for r in c.execute(text(f'PRAGMA table_info("_s3legacy_{t}")')).fetchall()}
+        new_cols = [r[1] for r in c.execute(text(f'PRAGMA table_info("{t}")')).fetchall()]
+        common = [col for col in new_cols if col in old_cols]
+        if not common:
+            continue
+        collist = ", ".join(f'"{x}"' for x in common)
+        c.execute(text(f'INSERT INTO "{t}" ({collist}) SELECT {collist} FROM "_s3legacy_{t}"'))
+        copied += 1
+    for t in legacy_tables:
+        c.execute(text(f'DROP TABLE IF EXISTS "_s3legacy_{t}"'))
+    c.commit()
+    c.close()
+    eng.dispose()
+    logger.info("古董库收编完成：重建 %d 张表、拷回 %d 张表数据", len(legacy_tables), copied)
 
 
 def _alembic(*args: str, url: str | None = None) -> None:
@@ -92,33 +119,29 @@ def _alembic(*args: str, url: str | None = None) -> None:
 async def run_schema_migration(engine) -> None:
     """S3 迁移收口：Alembic 成为唯一 schema 演进通道（存储演进方案）。
 
-    调用方须已执行 create_all（本函数会补跑，见下）。分支：
-    - 库中已有 alembic_version（常规路径）→ `alembic upgrade head` 增量；
-    - 无 alembic_version（新库 / 早于 Alembic 的古董库）→ 先跑 deprecated
-      MIGRATION_DDLS 幂等补列（古董库兜底），再 `alembic stamp head` 收编，
-      此后走常规增量。
-
-    正确性由 tests/test_schema_consistency.py 门禁保证：alembic head 与
-    create_all 在全新库上逐列一致。
+    不再先 create_all——门禁（tests/test_schema_consistency.py）保证
+    alembic head 与 models 完全一致，Alembic 即完整 schema 来源；先
+    create_all 反而会让落后库上的 revision create_table 撞「已存在」。分支：
+    - 库中 alembic_version 有行（常规路径）→ `alembic upgrade head` 增量；
+    - 无/为空（新库 / 古董库）→ _migrate_legacy_sqlite 收编（改名旧表 →
+      全量重建 → 数据拷回），此后走常规增量。
     """
-    from sqlalchemy import inspect
+    from sqlalchemy import inspect, text
 
-    from app.models import Base
+    def _has_alembic_version(sync_conn) -> bool:
+        # 判断「已纳管」要看行数而非表存在：空表（从未真正迁移/被清空）
+        # 走收编分支，避免对存量库重放全量 baseline
+        if not inspect(sync_conn).has_table("alembic_version"):
+            return False
+        return sync_conn.execute(text("SELECT COUNT(*) FROM alembic_version")).scalar() > 0
 
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-        def _has_alembic_version(sync_conn) -> bool:
-            return inspect(sync_conn).has_table("alembic_version")
-
         has_alembic = await conn.run_sync(_has_alembic_version)
 
     if has_alembic:
         await asyncio.to_thread(_alembic, "upgrade", "head", url=str(engine.url))
     else:
-        async with engine.begin() as conn:
-            await migrate_sqlite_columns(conn)
-        await asyncio.to_thread(_alembic, "stamp", "head", url=str(engine.url))
+        await asyncio.to_thread(_migrate_legacy_sqlite, str(engine.url))
 
 
 async def init_db():

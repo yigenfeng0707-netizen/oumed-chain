@@ -187,3 +187,7 @@ docs/superpowers/
 # old demo videos (webm, re-renderable)
 docs/演示视频/*.webm
 lighthouse_report.json
+
+# S2 对象存储本地后端（附件密文落盘，不入库；目录本身经 .gitkeep 保留）
+backend/file_store/*
+!backend/file_store/.gitkeep

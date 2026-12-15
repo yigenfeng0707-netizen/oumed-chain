@@ -17,6 +17,7 @@ openai>=1.35.0
 Pillow==10.4.0
 python-multipart==0.0.9
 aiosqlite==0.20.0
+alembic>=1.13.0           # S3 迁移收口：init_db 单轨迁移必需（古董库收编/增量都走 Alembic）
 numpy>=1.26.0
 
 # 浙江电信·医疗数链平台新增模块依赖（联邦学习/治理/市场）

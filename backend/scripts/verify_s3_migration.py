@@ -27,9 +27,26 @@ def scenario(kind: str, db: str) -> bool:
     os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{db}"
 
     if kind == "legacy":
+        # 古董库模拟：按当前 models 全量结构建 users，再剔除「后来新增」的列
+        # （真实古董库 = 某个历史时点的 create_all 产物，非空列都在，缺的只是
+        # 之后新增的可空列——故意造缺 age 的稀疏表不是真实场景）
+        from app.models import Base
+
+        late = {"department", "title", "license_no", "storage_uri"}
+        users_tbl = Base.metadata.tables["users"]
+        kept = [c for c in users_tbl.columns if c.name not in late]
+        cols_sql = ", ".join(
+            f'"{c.name}" {c.type.compile()}'
+            + ("" if c.nullable else " NOT NULL")
+            for c in kept
+        ) + ', PRIMARY KEY ("id")'
         eng = create_engine(f"sqlite:///{db}")
         with eng.begin() as c:
-            c.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, name VARCHAR(255))"))
+            c.execute(text(f'CREATE TABLE "users" ({cols_sql})'))
+            c.execute(text(
+                "INSERT INTO users (id, name, age, gender, city, insurance_type, employee_status, role) "
+                "VALUES (1, '古董用户', 60, '女', '温州', '居民医保', '退休', 'member')"
+            ))
         eng.dispose()
 
     async def run_init():
