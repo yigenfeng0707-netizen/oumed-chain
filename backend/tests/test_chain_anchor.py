@@ -153,6 +153,49 @@ class TestAnchorService:
         assert len(anchor.tip_hash) == 64  # 链尖仍留痕
 
     @pytest.mark.asyncio
+    async def test_offline_triggers_alert(self, client, monkeypatch):
+        """迭代一·D3：锚定降级 offline 必须告警（外部时间证明缺失需人工补锚）。"""
+        from app.services import alerting
+
+        _, session_factory = client
+        captured = {}
+
+        def boom(url, body, timeout=15.0):
+            raise OSError("network unreachable")
+
+        def fake_alert(key, title, detail, cooldown=600):
+            captured.update(key=key, title=title, detail=detail)
+            return True
+
+        monkeypatch.setattr(chain_anchor, "tsa_post", boom)
+        monkeypatch.setattr(alerting, "send_alert", fake_alert)
+        async with session_factory() as session:
+            anchor = await chain_anchor.create_anchor(session, tsa_url="https://tsa.test/tsr")
+
+        assert anchor.status == "offline"
+        assert captured["key"] == "tsa_offline"
+        assert "network unreachable" in captured["detail"]
+
+    @pytest.mark.asyncio
+    async def test_offline_alert_failure_never_blocks(self, client, monkeypatch):
+        """告警通道挂掉不能影响锚定降级主流程（offline 留痕照常落库）。"""
+        from app.services import alerting
+
+        _, session_factory = client
+
+        def boom(url, body, timeout=15.0):
+            raise OSError("network unreachable")
+
+        def broken_alert(key, title, detail, cooldown=600):
+            raise RuntimeError("webhook down")
+
+        monkeypatch.setattr(chain_anchor, "tsa_post", boom)
+        monkeypatch.setattr(alerting, "send_alert", broken_alert)
+        async with session_factory() as session:
+            anchor = await chain_anchor.create_anchor(session, tsa_url="https://tsa.test/tsr")
+        assert anchor.status == "offline"
+
+    @pytest.mark.asyncio
     async def test_offline_when_no_tsa_url(self, client):
         _, session_factory = client
         async with session_factory() as session:

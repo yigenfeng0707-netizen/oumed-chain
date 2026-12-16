@@ -46,3 +46,19 @@ jobs:
           NEXT_PUBLIC_API_URL: ''
           ENABLE_API_PROXY: '1'
         run: pnpm build
+
+  smoke-test:
+    # 迭代一·D5：69 项端到端冒烟接入 CI——此前是纯手工脚本（grep 全仓零引用），
+    # routers/main/crud 接入层只有它覆盖（pytest 覆盖引擎与算法层）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run smoke test (in-process ASGI, dev SQLite auto-provisioned)
+        run: cd backend && python scripts/smoke_test.py

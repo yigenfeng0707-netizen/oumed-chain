@@ -30,10 +30,39 @@ jobs:
   deploy:
     name: Build & push demo to ModelScope Space
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 迭代一·D1/D2：前置等 CI（约 12min）+ 部署后健康轮询（最长 15min），原 15min 不够
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # 迭代一·D1：部署前置门禁——同一 commit 的 CI（pytest + 前端构建）必须绿。
+      # 2026-12-16 勘查实锤：deploy 与 ci.yml 完全解耦，push 即部署、CI 红了照样部署，
+      # 12-08/12-12 两次全站宕机都是带病代码上了平台才暴露。
+      - name: Wait for CI (same commit) to pass
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # 等待本 commit 的 CI run 出现（同一次 push 同时触发两个工作流，CI 可能有几秒延迟）
+          RUN_ID=""
+          for i in $(seq 1 30); do
+            RUN_ID=$(gh run list --workflow=ci.yml --commit "${GITHUB_SHA}" \
+              --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
+            if [ -n "${RUN_ID}" ] && [ "${RUN_ID}" != "null" ]; then break; fi
+            sleep 10
+          done
+          if [ -z "${RUN_ID}" ] || [ "${RUN_ID}" = "null" ]; then
+            echo "::warning::5 分钟内未找到本 commit 的 CI run（可能 CI 被禁用），跳过门禁继续部署"
+            exit 0
+          fi
+          echo "等待 CI run ${RUN_ID} 完成（pytest + 前端构建）..."
+          if ! gh run watch "${RUN_ID}" --exit-status --interval 30; then
+            echo "::error::CI 未通过（测试红或前端构建失败），中止部署——带病代码不上平台"
+            exit 1
+          fi
+          echo "::notice::CI 已通过，继续部署"
 
       - name: Assemble deploy package
         shell: bash
@@ -291,4 +320,55 @@ jobs:
             echo "::error::deploy API 调用失败（HTTP ${HTTP_CODE}），请检查 MODELSCOPE_TOKEN 有效性"
             exit 1
           fi
-          echo "::notice::已触发构建，可在创空间控制台查看构建日志（Docker 构建约 3-5 分钟）"
+          echo "::notice::已触发构建，开始部署后健康门禁..."
+
+      # 迭代一·D2：部署后健康门禁——「deploy API 200」只是触发构建，不代表构建成功、
+      # 更不代表应用健康（2026-12-12/12-15 两次「工作流 success 但全站 500/BuildFailed」
+      # 的教训）。此步轮询平台 status 到 Running，再验 /api/health 返回 ok，任一失败
+      # 让本工作流变红 + 可接告警。
+      - name: Post-deploy health gate (platform status + /api/health)
+        shell: bash
+        env:
+          MSCORE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+          SPACE_OWNER: ${{ secrets.MODELSCOPE_USERNAME }}
+          SPACE_NAME: ${{ vars.MODELSCOPE_SPACE_NAME }}
+        run: |
+          set -euo pipefail
+          OPENAPI="https://modelscope.cn/openapi/v1/studios/${SPACE_OWNER}/${SPACE_NAME}"
+          AUTH="Authorization: Bearer ${MSCORE_TOKEN}"
+          # ms.show 浏览器面：curl 必须带浏览器 UA（默认 UA 被当 SDK Token 访问拒 403）
+          DEMO_URL="https://${SPACE_OWNER}-${SPACE_NAME}.ms.show"
+
+          # 阶段 1：等平台构建完成（Building/Deploying → Running），最长 15 分钟
+          STATUS=""
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -m 20 -H "${AUTH}" "${OPENAPI}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['status'])" 2>/dev/null || echo "unknown")
+            echo "[$i] 平台 status: ${STATUS}"
+            case "${STATUS}" in
+              Running) break ;;
+              BuildFailed|Stopped|Sleeping)
+                echo "::error::平台构建失败或实例停止（status=${STATUS}），部署判定失败"
+                exit 1 ;;
+            esac
+            sleep 20
+          done
+          if [ "${STATUS}" != "Running" ]; then
+            echo "::error::15 分钟内平台未进入 Running（最后 status=${STATUS}）"
+            exit 1
+          fi
+
+          # 阶段 2：等应用健康（/api/health 返回 ok），最长 5 分钟
+          # 过渡态刚结束时实例可能还在启动，403/502 属正常，继续等
+          HEALTH=""
+          for i in $(seq 1 15); do
+            HEALTH=$(curl -s -m 20 -A "Mozilla/5.0" "${DEMO_URL}/api/health" || true)
+            echo "[$i] /api/health: ${HEALTH}"
+            if echo "${HEALTH}" | grep -q '"ok"'; then
+              echo "::notice::✅ 部署验证通过：平台 Running + 应用健康 ok"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::应用健康检查未通过（最后响应: ${HEALTH}），部署判定失败"
+          exit 1

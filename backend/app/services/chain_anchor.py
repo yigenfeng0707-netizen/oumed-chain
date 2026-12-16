@@ -161,11 +161,30 @@ async def create_anchor(
             logger.warning("链锚定降级为离线留痕：%s", exc)
             anchor.status = "offline"
             anchor.error = str(exc)[:255]
+            await _alert_offline(exc)
 
     db.add(anchor)
     await db.commit()
     await db.refresh(anchor)
     return anchor
+
+
+async def _alert_offline(exc: Exception) -> None:
+    """锚定降级 offline 时告警（外部时间证明缺失，审计需人工补锚）。
+
+    复制 admin.py 登录撞库的告警模式：线程池 + 吞异常，触达失败不影响主链路。
+    """
+    try:
+        from app.services import alerting
+
+        await asyncio.to_thread(
+            alerting.send_alert,
+            "tsa_offline",
+            "存证链锚定降级 offline",
+            f"TSA 不可达，本时间点外部时间证明缺失（需人工补锚）：{exc}",
+        )
+    except Exception:  # noqa: BLE001
+        pass  # 告警触达失败不影响锚定降级主流程
 
 
 def anchor_to_dict(a: ChainAnchor, include_token: bool = False) -> dict:

@@ -52,6 +52,19 @@ async def backup_loop(interval_hours: float) -> None:
             logger.info("定时备份完成：%s", p)
         except Exception as exc:  # 任何异常都不能杀死调度循环
             logger.warning("定时备份失败（下周期重试）：%s", exc)
+            # 迭代一·D3：备份失败必须有人知道（等保要求「备份成功可确认」，
+            # 静默重试等于没保障）。告警模式复制 admin.py：线程池 + 吞异常。
+            try:
+                from app.services import alerting
+
+                await asyncio.to_thread(
+                    alerting.send_alert,
+                    "backup_failure",
+                    "定时数据库备份失败",
+                    f"本周期备份失败（下周期自动重试）：{exc}",
+                )
+            except Exception:  # noqa: BLE001
+                pass  # 告警触达失败不影响调度循环
         await asyncio.sleep(interval)
 
 

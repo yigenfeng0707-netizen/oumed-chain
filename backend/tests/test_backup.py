@@ -115,7 +115,7 @@ def test_run_backup_gfs_rotation(tmp_path):
     # 用合法日期序列构造历史文件名（D-20 .. D-1，每天 1 份，避免手算跨月）
     from datetime import date, timedelta
 
-    base = date(2026, 12, 15)
+    base = date.today()  # run_backup 以当天时间戳命名，基准必须随日期走（跨天不红）
     for d in range(20, 0, -1):
         day = (base - timedelta(days=d)).strftime("%Y%m%d")
         (out_dir / f"yibao_{day}_000000_000000.db").write_bytes(b"old")
@@ -172,6 +172,60 @@ async def test_scheduled_backup_once_non_sqlite_returns_none(monkeypatch):
 def test_start_backup_task_disabled(monkeypatch):
     monkeypatch.setattr(settings, "BACKUP_INTERVAL_HOURS", 0)
     assert start_backup_task() is None
+
+
+async def test_backup_loop_failure_alerts(monkeypatch):
+    """迭代一·D3：备份失败必须告警（等保要求「备份成功可确认」，静默重试=没保障）。"""
+    import asyncio
+
+    import app.services.backup_scheduler as sched
+    from app.services import alerting
+
+    captured = {}
+
+    def fake_alert(key, title, detail, cooldown=600):
+        captured.update(key=key, title=title, detail=detail)
+        return True
+
+    async def boom():
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(alerting, "send_alert", fake_alert)
+    monkeypatch.setattr(sched, "scheduled_backup_once", boom)
+
+    task = asyncio.create_task(sched.backup_loop(24))  # 第一轮立即失败并告警，随后长睡眠
+    await asyncio.sleep(0.5)
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    assert captured["key"] == "backup_failure"
+    assert "disk full" in captured["detail"]
+
+
+async def test_backup_loop_alert_failure_never_kills_loop(monkeypatch):
+    """告警通道挂掉不能杀死调度循环（下周期照常重试）。"""
+    import asyncio
+
+    import app.services.backup_scheduler as sched
+    from app.services import alerting
+
+    monkeypatch.setattr(alerting, "send_alert",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("webhook down")))
+
+    async def boom():
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(sched, "scheduled_backup_once", boom)
+
+    task = asyncio.create_task(sched.backup_loop(24))
+    await asyncio.sleep(0.5)
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass  # 循环活到了被我们 cancel 的那一刻 = 告警异常没杀死它
 
 
 # ------------------------------------------------------------------
