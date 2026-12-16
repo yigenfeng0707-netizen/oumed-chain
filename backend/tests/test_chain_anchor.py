@@ -72,14 +72,14 @@ async def _seed_chain_events(session_factory):
     async with session_factory() as session:
         session.add(FederationJob(
             id=str(uuid.uuid4()), task="hf_readmission", rounds=3,
-            status="done", prev_hash="0" * 64, event_hash="f" * 64,
+            status="done", prev_hash="0" * 64, event_hash="f" * 64, seq=1,
         ))
         session.add(DataProduct(id="p1", name="脱敏数据集", provider="测试医院",
                                 data_type="数据集"))
         session.add(DataTransaction(
             id=str(uuid.uuid4()), product_id="p1", product_name="脱敏数据集",
             buyer="应用A", amount=100, status="已成交",
-            prev_hash="0" * 64, event_hash="a" * 64,
+            prev_hash="0" * 64, event_hash="a" * 64, seq=1,
         ))
         await session.commit()
 

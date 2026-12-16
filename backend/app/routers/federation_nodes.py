@@ -183,15 +183,10 @@ def _event_digest(job: DistributedJob) -> str:
 
 
 async def _append_chain(db: AsyncSession, job: DistributedJob):
-    last = (await db.execute(
-        select(DistributedJob)
-        .where(DistributedJob.event_hash.isnot(None))
-        .order_by(DistributedJob.created_at.desc())
-        .limit(1)
-    )).scalar_one_or_none()
-    job.prev_hash = last.event_hash if last else "0" * 64
-    job.event_hash = hashlib.sha256(
-        (job.prev_hash + _event_digest(job)).encode("utf-8")).hexdigest()
+    """迭代二·C1：链序由 seq 单调序决定（hash_chain 统一取号，并发安全）。"""
+    from app.services import hash_chain
+
+    await hash_chain.append_to_chain(db, job, _event_digest(job))
 
 
 def _job_to_dict(job: DistributedJob, include_result: bool = True) -> dict:

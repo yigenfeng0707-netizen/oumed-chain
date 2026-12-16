@@ -170,13 +170,6 @@ async def run_detection(db: AsyncSession) -> dict:
     existing = (await db.execute(select(GovernanceConflict))).scalars().all()
     seen_keys = {(c.conflict_type, c.subject_key) for c in existing}
 
-    last = (await db.execute(
-        select(GovernanceConflict)
-        .where(GovernanceConflict.event_hash.isnot(None))
-        .order_by(GovernanceConflict.created_at.desc())
-        .limit(1))).scalar_one_or_none()
-    prev = last.event_hash if last else "0" * 64
-
     created = 0
     for d in drafts:
         key = (d["conflict_type"], d["subject_key"])
@@ -189,13 +182,13 @@ async def run_detection(db: AsyncSession) -> dict:
             payload_a=json.dumps(d["payload_a"], ensure_ascii=False),
             payload_b=json.dumps(d["payload_b"], ensure_ascii=False),
             detail=d["detail"], status="open",
-            prev_hash=prev,
         )
-        c.event_hash = hashlib.sha256(
-            (c.prev_hash + hashlib.sha256(
-                _conflict_digest(c).encode()).hexdigest()).encode()).hexdigest()
-        prev = c.event_hash
-        db.add(c)
+        # 迭代二·C1：链序由 seq 单调序决定（hash_chain 统一取号，并发安全）；
+        # 同批多条冲突逐一入链，SAVEPOINT flush 使后一条能看到前一条
+        from app.services import hash_chain
+
+        await hash_chain.append_to_chain(
+            db, c, hashlib.sha256(_conflict_digest(c).encode()).hexdigest())
         created += 1
     await db.commit()
 

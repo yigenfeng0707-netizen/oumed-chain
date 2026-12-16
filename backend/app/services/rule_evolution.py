@@ -31,7 +31,7 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -430,26 +430,16 @@ def _rule_digest(r: GovernanceRule) -> str:
 
 
 async def _append_chain(db: AsyncSession, row: GovernanceRule) -> None:
-    """版本行入存证链：event_hash = sha256(prev_hash + 本版本行摘要)。
+    """版本行入存证链：event_hash = sha256(prev_hash + 本版本行摘要）。
 
-    created_at 显式赋值并保证严格递增：链按时间取前驱，而 Windows 时钟粒度粗，
-    同一时刻的两条提案否则可能取错前驱。
+    迭代二·C1：链序由 seq 单调序决定（hash_chain 统一取号，并发安全），
+    created_at 仅作展示——Windows 粗时钟粒度下的微秒递增补丁就此退役。
     """
-    last = (await db.execute(
-        select(GovernanceRule)
-        .where(GovernanceRule.event_hash.isnot(None))
-        .order_by(GovernanceRule.created_at.desc()).limit(1))).scalar_one_or_none()
+    from app.services import hash_chain
+
     row.created_at = datetime.now(UTC)
-    if last is not None and last.created_at is not None:
-        # 库中读回的时间戳不带时区（存的是 UTC 墙钟），统一成 aware 再比较
-        last_created = (last.created_at if last.created_at.tzinfo is not None
-                        else last.created_at.replace(tzinfo=UTC))
-        if row.created_at <= last_created:
-            row.created_at = last_created + timedelta(microseconds=1)
-    row.prev_hash = last.event_hash if last else "0" * 64
-    row.event_hash = hashlib.sha256(
-        (row.prev_hash + hashlib.sha256(_rule_digest(row).encode()).hexdigest()).encode()
-    ).hexdigest()
+    digest = hashlib.sha256(_rule_digest(row).encode()).hexdigest()
+    await hash_chain.append_to_chain(db, row, digest)
 
 
 async def propose(db: AsyncSession, *, rule_key: str, raw_params: dict, note: str,

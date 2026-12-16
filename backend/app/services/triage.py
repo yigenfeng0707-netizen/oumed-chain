@@ -247,28 +247,19 @@ async def review(db: AsyncSession, item_id: str, action: str, note: str,
     if not affected:
         raise ValueError("triage_not_pending")
 
-    last = (await db.execute(
-        select(TriageItem)
-        .where(TriageItem.review_hash.isnot(None))
-        .order_by(TriageItem.reviewed_at.desc()).limit(1))).scalar_one_or_none()
     reviewed_at = datetime.now(UTC)
-    # 复核时间严格递增：链按复核时间串联，粗粒度时钟下连续两次复核不得同刻。
-    # 库中读回的时间戳不带时区（存的是 UTC 墙钟），统一成 aware 再比较。
-    if last is not None and last.reviewed_at is not None:
-        last_reviewed = (last.reviewed_at if last.reviewed_at.tzinfo is not None
-                         else last.reviewed_at.replace(tzinfo=UTC))
-        if reviewed_at <= last_reviewed:
-            reviewed_at = last_reviewed + timedelta(microseconds=1)
-    prev = last.review_hash if last else "0" * 64
     # 先写复核字段（未提交），由 execute_event 的提交与状态更新一并落库
     item.reviewer_id = reviewer_id
     item.review_note = note or ""
     item.reviewed_at = reviewed_at
-    item.review_prev_hash = prev
-    item.review_hash = hashlib.sha256(
-        (prev + hashlib.sha256(_review_digest(
-            item, action, note or "", reviewer_id, reviewed_at).encode()).hexdigest()).encode()
-    ).hexdigest()
+    # 复核存证链：链序由 seq 单调序决定（hash_chain 统一取号，并发安全），
+    # reviewed_at 仅作展示——粗粒度时钟的微秒递增补丁退役（迭代二·C1）
+    from app.services import hash_chain
+
+    digest = hashlib.sha256(_review_digest(
+        item, action, note or "", reviewer_id, reviewed_at).encode()).hexdigest()
+    await hash_chain.append_to_chain(
+        db, item, digest, hash_attr="review_hash", prev_attr="review_prev_hash")
     event = await propagation.execute_event(
         db, "triage.reviewed", item_id,
         {"action": action, "note": note, "reviewer": reviewer_id})

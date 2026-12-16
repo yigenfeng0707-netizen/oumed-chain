@@ -384,6 +384,7 @@ class FederationJob(Base):
     duration_ms = Column(Integer, nullable=True)
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 
@@ -422,6 +423,7 @@ class DataTransaction(Base):
     purpose = Column(String(200), default="")  # 用途限定
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 
@@ -537,6 +539,7 @@ class DistributedJob(Base):
     duration_ms = Column(Integer, nullable=True)
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 
@@ -604,6 +607,7 @@ class PropagationEvent(Base):
     status = Column(String(20), nullable=False, default="executed")  # executed/failed
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 
@@ -630,6 +634,7 @@ class ExchangeApplication(Base):
     product_id = Column(String(36), default="")  # 自动上架的数据产品 id
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
     reviewed_at = Column(DateTime, nullable=True)
 
@@ -675,6 +680,7 @@ class GovernedRecord(Base):
     status = Column(String(20), default="ready")  # ready / referenced / withdrawn
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     @property
@@ -709,6 +715,7 @@ class GovernanceConflict(Base):
     adjudicated_at = Column(DateTime, nullable=True)
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     @property
@@ -765,6 +772,7 @@ class TriageItem(Base):
     reviewed_at = Column(DateTime, nullable=True)
     review_prev_hash = Column(String(64), nullable=True)
     review_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 
@@ -798,6 +806,7 @@ class GovernanceRule(Base):
     proposed_by = Column(String(50), default="")
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
     activated_at = Column(DateTime, nullable=True)
     retired_at = Column(DateTime, nullable=True)
@@ -1015,6 +1024,7 @@ class HpcvGateRun(Base):
     certificate_hash = Column(String(64), nullable=False, default="")
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
+    seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     @property

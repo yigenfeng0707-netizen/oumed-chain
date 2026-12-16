@@ -230,12 +230,11 @@ def certificate_hash(batch_id: str, results: list[dict], metrics: dict,
 
 async def persist_gate_run(db: AsyncSession, batch_id: str, results: list[dict],
                            metrics: dict) -> HpcvGateRun:
-    """门禁结果入库并签发证书（sha256 串联存证链）。"""
+    """门禁结果入库并签发证书（sha256 串联存证链，seq 单调序并发安全）。"""
+    from app.services import hash_chain
+
     now = datetime.now(UTC)
     passed = sum(1 for r in results if r["passed"])
-    last = (await db.execute(
-        select(HpcvGateRun).where(HpcvGateRun.event_hash.isnot(None))
-        .order_by(HpcvGateRun.created_at.desc()).limit(1))).scalar_one_or_none()
     cert = certificate_hash(batch_id, results, metrics, now)
     run = HpcvGateRun(
         id=str(uuid.uuid4()), batch_id=batch_id,
@@ -243,11 +242,8 @@ async def persist_gate_run(db: AsyncSession, batch_id: str, results: list[dict],
         passed_count=passed, total_count=len(results),
         metrics=json.dumps(metrics, ensure_ascii=False),
         certificate_hash=cert,
-        prev_hash=last.event_hash if last else "0" * 64,
     )
-    run.event_hash = hashlib.sha256(
-        (run.prev_hash + cert).encode()).hexdigest()
-    db.add(run)
+    await hash_chain.append_to_chain(db, run, cert)
     await db.commit()
     return run
 

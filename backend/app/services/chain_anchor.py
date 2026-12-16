@@ -111,11 +111,14 @@ def request_timestamp(digest: bytes, tsa_url: str, timeout: float = 15.0) -> byt
 # ============================================================
 
 async def _chain_tip(db: AsyncSession, model) -> tuple[str, int]:
-    """取指定存证链的最新 event_hash 与已存证事件数。"""
+    """取指定存证链的最新 event_hash 与已存证事件数。
+
+    迭代二·C1：链尖按 seq 单调序取（与 hash_chain.append_to_chain 同一语义）。
+    """
     latest = (await db.execute(
         select(model.event_hash)
         .where(model.event_hash.isnot(None))
-        .order_by(model.created_at.desc())
+        .order_by(model.seq.desc())
         .limit(1)
     )).scalar_one_or_none()
     count = await db.scalar(

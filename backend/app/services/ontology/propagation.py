@@ -265,12 +265,9 @@ async def execute_event(db: AsyncSession, event_type: str, source_ref: str,
         affected_count=len(affected), status="executed",
     )
     # 存证链：sha256(prev_hash + 本事件摘要)
-    last = (await db.execute(
-        select(PropagationEvent)
-        .where(PropagationEvent.event_hash.isnot(None))
-        .order_by(PropagationEvent.created_at.desc())
-        .limit(1))).scalar_one_or_none()
-    event.prev_hash = last.event_hash if last else "0" * 64
+    # 迭代二·C1：链序由 seq 单调序决定（hash_chain 统一取号，并发安全）
+    from app.services import hash_chain
+
     digest = json.dumps({
         "id": event.id, "event_type": event.event_type,
         "source_object": event.source_object, "payload": event.payload,
@@ -278,9 +275,8 @@ async def execute_event(db: AsyncSession, event_type: str, source_ref: str,
         "created_at": event.created_at.isoformat() if event.created_at else
         datetime.now(UTC).isoformat(),
     }, ensure_ascii=False, sort_keys=True)
-    event.event_hash = hashlib.sha256(
-        (event.prev_hash + hashlib.sha256(digest.encode()).hexdigest()).encode()
-    ).hexdigest()
+    await hash_chain.append_to_chain(
+        db, event, hashlib.sha256(digest.encode()).hexdigest())
 
     db.add(event)
     await db.commit()

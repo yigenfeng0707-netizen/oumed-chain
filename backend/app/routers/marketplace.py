@@ -68,21 +68,16 @@ async def _seed_if_empty(db: AsyncSession):
 
 
 async def _append_chain(db: AsyncSession, tx: DataTransaction):
-    last = (await db.execute(
-        select(DataTransaction)
-        .where(DataTransaction.event_hash.isnot(None))
-        .order_by(DataTransaction.created_at.desc())
-        .limit(1)
-    )).scalar_one_or_none()
-    tx.prev_hash = last.event_hash if last else "0" * 64
+    """迭代二·C1：链序由 seq 单调序决定（hash_chain 统一取号，并发安全）。"""
+    from app.services import hash_chain
+
     payload = json.dumps({
         "id": tx.id, "product": tx.product_name, "buyer": tx.buyer,
         "amount": tx.amount, "status": tx.status,
         "created_at": tx.created_at.isoformat() if tx.created_at else "",
     }, ensure_ascii=False, sort_keys=True)
-    tx.event_hash = hashlib.sha256(
-        (tx.prev_hash + hashlib.sha256(payload.encode()).hexdigest()).encode()
-    ).hexdigest()
+    await hash_chain.append_to_chain(
+        db, tx, hashlib.sha256(payload.encode()).hexdigest())
 
 
 class ProductRequest(BaseModel):

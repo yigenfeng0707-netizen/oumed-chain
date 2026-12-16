@@ -59,21 +59,15 @@ async def govern_endpoint(req: NoteRequest, db: AsyncSession = Depends(get_db),
         entity_count=int(result.get("deid", {}).get("entity_count", 0)),
         engine="llm" if extractor.startswith("llm") else "rule",
     )
-    # 存证链
-    last = (await db.execute(
-        select(GovernedRecord)
-        .where(GovernedRecord.event_hash.isnot(None))
-        .order_by(GovernedRecord.created_at.desc())
-        .limit(1))).scalar_one_or_none()
-    record.prev_hash = last.event_hash if last else "0" * 64
+    # 存证链（迭代二·C1：seq 单调序并发安全）
+    from app.services import hash_chain
+
     digest = json.dumps({
         "id": record.id, "source_note_hash": record.source_note_hash,
         "entity_count": record.entity_count, "engine": record.engine,
     }, ensure_ascii=False, sort_keys=True)
-    record.event_hash = hashlib.sha256(
-        (record.prev_hash + hashlib.sha256(digest.encode()).hexdigest()).encode()
-    ).hexdigest()
-    db.add(record)
+    await hash_chain.append_to_chain(
+        db, record, hashlib.sha256(digest.encode()).hexdigest())
     await db.commit()
     return {
         **result,

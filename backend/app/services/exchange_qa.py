@@ -159,21 +159,19 @@ def certificate_hash_for(app: ExchangeApplication) -> str:
 
 
 async def _append_chain(db: AsyncSession, app: ExchangeApplication):
-    """申请记录入存证链：event_hash = sha256(prev_hash + 本申请摘要)。"""
-    last = (await db.execute(
-        select(ExchangeApplication)
-        .where(ExchangeApplication.event_hash.isnot(None))
-        .order_by(ExchangeApplication.created_at.desc())
-        .limit(1))).scalar_one_or_none()
-    app.prev_hash = last.event_hash if last else "0" * 64
+    """申请记录入存证链：event_hash = sha256(prev_hash + 本申请摘要）。
+
+    迭代二·C1：链序由 seq 单调序决定（hash_chain 统一取号，并发安全）。
+    """
+    from app.services import hash_chain
+
     payload = json.dumps({
         "id": app.id, "app_name": app.app_name, "provider": app.provider,
         "status": app.status, "certificate_hash": app.certificate_hash,
         "created_at": app.created_at.isoformat() if app.created_at else "",
     }, ensure_ascii=False, sort_keys=True)
-    app.event_hash = hashlib.sha256(
-        (app.prev_hash + hashlib.sha256(payload.encode()).hexdigest()).encode()
-    ).hexdigest()
+    await hash_chain.append_to_chain(
+        db, app, hashlib.sha256(payload.encode()).hexdigest())
 
 
 async def submit_application(db: AsyncSession, *, app_name: str, provider: str,
