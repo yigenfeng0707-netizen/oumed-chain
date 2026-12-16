@@ -60,5 +60,7 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
-      - name: Run smoke test (in-process ASGI, dev SQLite auto-provisioned)
+      - name: Seed dev database (mock_data.json, idempotent)
+        run: cd backend && python scripts/init_db.py
+      - name: Run smoke test (in-process ASGI)
         run: cd backend && python scripts/smoke_test.py
