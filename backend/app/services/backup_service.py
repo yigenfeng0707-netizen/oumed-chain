@@ -17,7 +17,7 @@ import logging
 import os
 import shutil
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -44,7 +44,9 @@ def run_backup(db_path: Path, out_dir: Path, keep: int = 0, verify: bool = True,
 
     wal_checkpoint(db_path)
     out_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    # UTC 命名（迭代二·C6）：GFS 周轮转按文件名 strptime 分桶，本地时间在
+    # 时区切换/漂移时会错桶；库内时间语义全是 UTC 墙钟，命名与之对齐
+    stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
     backup_path = out_dir / f"{db_path.stem}_{stamp}.db"
 
     src = sqlite3.connect(str(db_path))

@@ -227,6 +227,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "duration_ms": {"category": "其他", "level": 1},
         "prev_hash": {"category": "其他", "level": 1, "note": "存证链哈希"},
         "event_hash": {"category": "其他", "level": 1},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "federated_nodes": {
@@ -261,6 +262,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "duration_ms": {"category": "其他", "level": 1},
         "prev_hash": {"category": "其他", "level": 1, "note": "存证链哈希"},
         "event_hash": {"category": "其他", "level": 1},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "distributed_job_updates": {
@@ -294,6 +296,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "status": {"category": "其他", "level": 1},
         "prev_hash": {"category": "其他", "level": 1, "note": "存证链前一哈希"},
         "event_hash": {"category": "其他", "level": 1, "note": "本事件存证哈希"},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "exchange_applications": {
@@ -311,6 +314,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "product_id": {"category": "其他", "level": 1, "note": "自动上架的数据产品 id"},
         "prev_hash": {"category": "其他", "level": 1},
         "event_hash": {"category": "其他", "level": 1},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
         "reviewed_at": {"category": "其他", "level": 1},
     },
@@ -334,6 +338,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "status": {"category": "其他", "level": 1},
         "prev_hash": {"category": "其他", "level": 1},
         "event_hash": {"category": "其他", "level": 1},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "governance_conflicts": {
@@ -353,6 +358,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "adjudicated_at": {"category": "其他", "level": 1},
         "prev_hash": {"category": "其他", "level": 1},
         "event_hash": {"category": "其他", "level": 1},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "data_products": {
@@ -381,6 +387,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "purpose": {"category": "其他", "level": 2, "note": "用途限定"},
         "prev_hash": {"category": "其他", "level": 1},
         "event_hash": {"category": "其他", "level": 1},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "payment_orders": {
@@ -449,6 +456,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "reviewed_at": {"category": "其他", "level": 1},
         "review_prev_hash": {"category": "其他", "level": 1, "note": "复核存证链前一哈希"},
         "review_hash": {"category": "其他", "level": 1, "note": "复核存证哈希"},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "governance_rules": {
@@ -468,6 +476,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "proposed_by": {"category": "其他", "level": 1, "note": "提案人内部标识"},
         "prev_hash": {"category": "其他", "level": 1, "note": "存证链前一哈希"},
         "event_hash": {"category": "其他", "level": 1, "note": "版本行存证哈希"},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
         "activated_at": {"category": "其他", "level": 1},
         "retired_at": {"category": "其他", "level": 1},
@@ -601,6 +610,7 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "certificate_hash": {"category": "其他", "level": 1, "note": "门禁证书哈希"},
         "prev_hash": {"category": "其他", "level": 1, "note": "存证链前一哈希"},
         "event_hash": {"category": "其他", "level": 1, "note": "证书行存证哈希"},
+        "seq": {"category": "其他", "level": 1, "note": "存证链单调序"},
         "created_at": {"category": "其他", "level": 1},
     },
     "ads_hpcv_gv10": {

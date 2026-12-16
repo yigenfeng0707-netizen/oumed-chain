@@ -15,6 +15,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -108,6 +109,38 @@ async def scheduled_retention_once() -> dict:
         return await archive_and_purge(db)
 
 
+def verify_archives() -> dict:
+    """复验归档完整性（迭代二·C4）：逐文件重算 sha256 + 行数对账。
+
+    写时生成 .sha256 伴随文件（sha256(文件字节)  文件名）且文件名内嵌行数；
+    本函数在留存循环每周期复验一次——归档被篡改/损坏/截断时立即发现并告警。
+    返回 {"checked", "ok", "bad": [文件名…]}。
+    """
+    archive_dir = _archive_dir()
+    if not archive_dir.is_dir():
+        return {"checked": 0, "ok": 0, "bad": []}
+    ok, bad = 0, []
+    for sha_file in sorted(archive_dir.glob("*.jsonl.sha256")):
+        jsonl = sha_file.with_suffix("")  # X.jsonl.sha256 → X.jsonl
+        try:
+            expected = sha_file.read_text(encoding="ascii").split()[0]
+            data = jsonl.read_bytes()
+            actual = hashlib.sha256(data).hexdigest()
+            # 行数对账：文件名内嵌 _Nrows
+            m = re.search(r"_(\d+)rows", jsonl.name)
+            declared = int(m.group(1)) if m else None
+            lines = len([ln for ln in data.decode("utf-8").splitlines() if ln.strip()])
+            if actual == expected and (declared is None or declared == lines):
+                ok += 1
+            else:
+                bad.append(jsonl.name)
+        except Exception as exc:  # noqa: BLE001
+            bad.append(f"{jsonl.name}（读取失败: {exc}）")
+    if bad:
+        logger.error("审计归档完整性复验失败 %d 个文件: %s", len(bad), bad)
+    return {"checked": ok + len(bad), "ok": ok, "bad": bad}
+
+
 async def retention_loop(interval_hours: float) -> None:
     """留存循环：启动后先执行一次，随后按周期重复（取消即退出）。"""
     interval = max(interval_hours, 0.01) * 3600
@@ -116,6 +149,21 @@ async def retention_loop(interval_hours: float) -> None:
             info = await scheduled_retention_once()
             if info.get("purged"):
                 logger.info("定时审计留存完成：%s", info)
+            # 迭代二·C4：每周期复验既有归档完整性，损坏即告警
+            report = verify_archives()
+            if report["bad"]:
+                try:
+                    from app.services import alerting
+
+                    await asyncio.to_thread(
+                        alerting.send_alert,
+                        "audit_archive_corrupt",
+                        "审计归档完整性损坏",
+                        f"{len(report['bad'])} 个归档文件校验失败（疑似篡改/损坏）: "
+                        + "、".join(report["bad"][:5]),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass  # 告警触达失败不杀循环
         except Exception as exc:  # 任何异常都不能杀死调度循环
             logger.warning("定时审计留存失败（下周期重试）：%s", exc)
         await asyncio.sleep(interval)

@@ -118,3 +118,62 @@ async def test_scheduler_loop_recovers_from_error(session_factory, monkeypatch):
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+# ---------------- 迭代二·C4：归档完整性复验 ----------------
+
+@pytest.mark.asyncio
+async def test_verify_archives_pass_on_intact(session_factory):
+    """正常归档：sha256 与行数对账全过。"""
+    async with session_factory() as db:
+        _add_log(db, days_ago=200)
+        await db.commit()
+    async with session_factory() as db:
+        await audit_retention.archive_and_purge(db, retention_days=180)
+
+    report = audit_retention.verify_archives()
+    assert report["checked"] == 1 and report["ok"] == 1 and report["bad"] == []
+
+
+@pytest.mark.asyncio
+async def test_verify_archives_detects_tamper(session_factory):
+    """归档被篡改：复验必须发现（sha256 不匹配）。"""
+    async with session_factory() as db:
+        _add_log(db, days_ago=200)
+        await db.commit()
+    async with session_factory() as db:
+        await audit_retention.archive_and_purge(db, retention_days=180)
+
+    archive_dir = Path(settings.AUDIT_ARCHIVE_DIR)
+    jsonl = next(archive_dir.glob("*.jsonl"))
+    jsonl.write_bytes(jsonl.read_bytes() + b'{"tampered": true}\n')
+
+    report = audit_retention.verify_archives()
+    assert report["bad"], "篡改未被检出"
+    assert report["checked"] == 1
+
+
+@pytest.mark.asyncio
+async def test_verify_archives_detects_truncation(session_factory):
+    """归档被截断（行数少于文件名声明）：复验必须发现。"""
+    async with session_factory() as db:
+        _add_log(db, days_ago=200)
+        _add_log(db, days_ago=300)
+        await db.commit()
+    async with session_factory() as db:
+        await audit_retention.archive_and_purge(db, retention_days=180)
+
+    archive_dir = Path(settings.AUDIT_ARCHIVE_DIR)
+    jsonl = next(archive_dir.glob("*.jsonl"))
+    lines = jsonl.read_text(encoding="utf-8").splitlines()
+    jsonl.write_text(lines[0] + "\n", encoding="utf-8")  # 2 行截成 1 行
+
+    report = audit_retention.verify_archives()
+    assert report["bad"], "截断未被检出"
+
+
+@pytest.mark.asyncio
+async def test_verify_archives_empty_dir(session_factory):
+    """无归档目录：checked=0，不报错。"""
+    report = audit_retention.verify_archives()
+    assert report == {"checked": 0, "ok": 0, "bad": []}
