@@ -1,0 +1,100 @@
+"""知识库文档仓测试（医疗知识库一期，app/services/knowledge_store.py）：
+
+- 重建入库：docs/chunks/FTS 行数一致
+- FTS 检索：中文词/同义词扩展命中；短词 LIKE 兜底
+- 回读原文：chunk 定位 → 整篇 content
+- 分类过滤与空查询
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.services.knowledge_store import KnowledgeStore  # noqa: E402
+
+DOCS = [
+    {
+        "id": "policy_001", "title": "跨省异地就医直接结算与备案政策",
+        "category": "异地就医政策", "source": "国家医保局",
+        "publish_date": "2026-01-15", "effective_date": "2026-03-01",
+        "content": "一、备案流程\n跨省异地就医前需完成备案。\n二、结算范围\n住院与门诊费用可直接结算。",
+        "summary": "跨省异地就医需先备案", "key_points": ["备案后可直接结算", "支持线上备案"],
+    },
+    {
+        "id": "policy_002", "title": "基本医疗保险门诊慢特病保障政策",
+        "category": "门诊慢病政策", "source": "温州市医保局",
+        "publish_date": "2026-02-01", "effective_date": "2026-04-01",
+        "content": "慢特病待遇：高血压、糖尿病等门诊用药纳入统筹。",
+        "summary": "门诊慢特病保障", "key_points": ["高血压糖尿病门诊用药纳入统筹"],
+    },
+]
+
+
+def _split(doc: dict) -> list[dict]:
+    """与 KnowledgeBase._split_document 输出对齐的最小切分。"""
+    out = []
+    for i, kp in enumerate(doc.get("key_points", [])):
+        out.append({"id": f"{doc['id']}_kp_{i}",
+                    "content": f"【要点】{doc['title']}\n{kp}",
+                    "metadata": {"doc_id": doc["id"], "title": doc["title"],
+                                 "chunk_type": "key_point"}})
+    out.append({"id": f"{doc['id']}_content_0",
+                "content": f"【正文】{doc['title']}\n{doc['content']}",
+                "metadata": {"doc_id": doc["id"], "title": doc["title"],
+                             "chunk_type": "content"}})
+    return out
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = KnowledgeStore(tmp_path / "knowledge.db")
+    s.rebuild(DOCS, _split)
+    yield s
+    s.close()
+
+
+def test_rebuild_counts(store):
+    assert store.doc_count() == 2
+    assert store.chunk_count() == 5  # policy_001: 2kp+1content；policy_002: 1kp+1content
+
+
+def test_fts_search_chinese(store):
+    rows = store.fts_search("异地就医 备案", limit=5)
+    assert rows, "中文检索无命中"
+    assert rows[0]["doc_id"] == "policy_001"
+    assert "备案" in rows[0]["text"] or "异地" in rows[0]["text"]
+
+
+def test_fts_search_synonym_expansion(store):
+    """同义词扩展：问题里出现「胃痛」，规范名「上腹痛」也参与召回。"""
+    store.set_synonyms({"胃痛": "上腹痛", "慢特病": "门诊慢特病"})
+    rows = store.fts_search("慢特病待遇", limit=5)
+    assert any(r["doc_id"] == "policy_002" for r in rows)
+
+
+def test_fts_search_category_filter(store):
+    rows = store.fts_search("备案", limit=5, category="门诊慢病政策")
+    assert all(r["category"] == "门诊慢病政策" for r in rows)
+
+
+def test_fts_search_short_query_fallback(store):
+    """2 字短词走 LIKE 兜底（trigram 需 ≥3 字符）。"""
+    rows = store.fts_search("备案", limit=5)
+    assert rows, "短词兜底无命中"
+
+
+def test_read_original(store):
+    doc = store.read_original("policy_001")
+    assert doc is not None
+    assert doc["title"] == "跨省异地就医直接结算与备案政策"
+    assert "备案流程" in doc["content"]
+    assert store.read_original("nope") is None
+
+
+def test_rebuild_idempotent(store):
+    store.rebuild(DOCS, _split)  # 重建不报错、行数不翻倍
+    assert store.doc_count() == 2
+    assert store.chunk_count() == 5

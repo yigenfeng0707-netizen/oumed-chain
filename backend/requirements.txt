@@ -31,3 +31,6 @@ cryptography>=42.0.0      # 等保三级·存储加密：敏感字段 AES-256-GC
 
 # P2 湖层（存储演进方案）：Parquet + DuckDB 分析查询（data_lake 湖层直查）
 duckdb>=1.0.0
+
+# 医疗知识库一期：FTS5 中文分词（索引与查询共用同一分词器）
+jieba>=0.42.1

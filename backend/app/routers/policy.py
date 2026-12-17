@@ -40,7 +40,7 @@ async def search_policies(request: PolicySearchRequest):
     category = request.category
 
     results = []
-    # 优先向量检索
+    # 优先知识库三路检索（FTS5 + 向量 + 关键词，RRF 融合）
     kb = orchestrator._kb
     if kb is not None:
         try:
@@ -49,22 +49,48 @@ async def search_policies(request: PolicySearchRequest):
                 {
                     "policy_id": i + 1,
                     "title": r.title,
-                    "category": category or "综合",
-                    "publish_date": "",
+                    "category": category or r.category or "综合",
+                    "publish_date": r.metadata.get("publish_date", ""),
                     "summary": r.content[:200] if r.content else "",
                     "source": r.source,
                     "score": round(r.score, 4),
+                    # 迭代（医疗知识库一期）：引用溯源 + 回读原文入口
+                    "citation": _format_citation(r),
+                    "doc_id": r.metadata.get("doc_id", ""),
+                    "chunk_id": r.metadata.get("chunk_id", ""),
                 }
                 for i, r in enumerate(search_results)
             ]
         except Exception as e:
-            logger.error("政策向量检索失败: %s，降级关键词搜索", e)
+            logger.error("政策知识库检索失败: %s，降级关键词搜索", e)
 
     # 降级：关键词搜索
     if not results:
         results = policy_matcher.search(query, category=category, top_k=10)
 
     return {"keyword": query, "results": results, "total": len(results)}
+
+
+def _format_citation(r) -> str:
+    """引用溯源格式：来源《标题》· 发布日期（医疗回答必须可溯源）。"""
+    citation = f"《{r.title}》"
+    if r.metadata.get("publish_date"):
+        citation += f"（{r.metadata['publish_date']}）"
+    if r.source:
+        citation += f" · {r.source}"
+    return citation
+
+
+@router.get("/doc/{doc_id}")
+async def read_policy_original(doc_id: str):
+    """回读政策原文整篇（医疗知识库一期：检索命中后必须回原文补读）。"""
+    kb = orchestrator._kb
+    if kb is None:
+        raise HTTPException(status_code=503, detail="知识库不可用")
+    doc = await kb.read_original(doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail=f"政策文档 {doc_id} 不存在")
+    return doc
 
 
 @router.get("/{policy_id}")

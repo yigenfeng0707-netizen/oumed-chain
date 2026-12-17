@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     ONCOFORMER_COHORT_JSON: str = ""
 
     CHROMA_PERSIST_DIR: str = "./chroma_data"
+    # 医疗知识库一期：FTS5 文档仓（独立 knowledge.db；空=跟随 Chroma 持久目录父级）
+    KNOWLEDGE_DB_PATH: str = ""
 
     # S2 对象存储（存储演进方案）：附件原件出库，库内只留 storage_uri + 元数据。
     # backend=local 时用 OBJECT_STORE_DIR（密文落盘，信封同 YIBAO_DATA_KEY）；

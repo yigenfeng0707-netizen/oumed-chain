@@ -19,6 +19,8 @@ from pathlib import Path
 import chromadb
 from chromadb.config import Settings as ChromaSettings
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -68,6 +70,8 @@ class KnowledgeBase:
         self._collection = None
         self._openai_client = None
         self._initialized = False
+        # 迭代（医疗知识库一期）：FTS5 文档仓（独立 knowledge.db，与业务库分离）
+        self._store = None
 
     # ------------------------------------------------------------------
     # 初始化
@@ -109,6 +113,72 @@ class KnowledgeBase:
         except Exception as e:
             logger.error("知识库初始化失败: %s", e)
             raise
+
+        # 迭代（医疗知识库一期）：FTS5 文档仓初始化 + 空库播种 + 同义词加载。
+        # 失败不阻断（检索降级为纯向量），与 Chroma 主路径解耦。
+        try:
+            await self._init_store()
+        except Exception as e:
+            logger.warning("FTS5 文档仓初始化失败（检索降级为纯向量）: %s", e)
+            self._store = None
+
+    def _knowledge_db_path(self) -> Path:
+        """knowledge.db 路径：显式配置优先；否则跟随 Chroma 持久目录的父级
+        （平台上 Chroma 在 /mnt/workspace/chroma_data，knowledge.db 落持久卷）。"""
+        explicit = getattr(settings, "KNOWLEDGE_DB_PATH", "")
+        if explicit:
+            return Path(explicit)
+        if settings.CHROMA_PERSIST_DIR:
+            return Path(settings.CHROMA_PERSIST_DIR).parent / "knowledge.db"
+        return Path("./knowledge.db")
+
+    async def _init_store(self) -> None:
+        from app.services.knowledge_store import KnowledgeStore
+
+        self._store = await asyncio.to_thread(KnowledgeStore, self._knowledge_db_path())
+        if await asyncio.to_thread(self._store.doc_count) == 0:
+            seed = self._find_seed_json()
+            if seed:
+                documents = json.loads(Path(seed).read_text(encoding="utf-8"))
+                await asyncio.to_thread(self._store.rebuild, documents, self._split_document)
+                logger.info("知识库文档仓已从 %s 播种（%d 篇）", seed, len(documents))
+        await self._load_synonyms()
+
+    @staticmethod
+    def _find_seed_json() -> str | None:
+        candidates = [
+            "../data/policy_knowledge.json",       # 开发：backend/ 运行
+            "/app/data/policy_knowledge.json",     # 容器：Dockerfile COPY data/
+            "data/policy_knowledge.json",
+        ]
+        for c in candidates:
+            if Path(c).exists():
+                return c
+        return None
+
+    async def _load_synonyms(self) -> None:
+        """加载 P3 术语同义词表（synonym -> 规范名），查询扩展用。失败跳过。"""
+        try:
+            from sqlalchemy import select
+
+            from app.database import async_session
+            from app.models import Concept, ConceptSynonym
+
+            async with async_session() as db:
+                rows = (await db.execute(
+                    select(ConceptSynonym.synonym, Concept.display)
+                    .join(Concept, Concept.id == ConceptSynonym.concept_id)
+                )).all()
+            await asyncio.to_thread(self._store.set_synonyms, dict(rows))
+            logger.info("知识库同义词扩展已启用（%d 条）", len(rows))
+        except Exception as e:  # noqa: BLE001
+            logger.warning("同义词加载失败（查询扩展跳过）: %s", e)
+
+    async def read_original(self, doc_id: str) -> dict | None:
+        """回读原文整篇（文章最大教训：检索命中后必须回原文补读）。"""
+        if self._store is None:
+            return None
+        return await asyncio.to_thread(self._store.read_original, doc_id)
 
     def _init_openai_client(self):
         """懒加载 OpenAI 客户端"""
@@ -337,6 +407,15 @@ class KnowledgeBase:
                         logger.error("单条索引失败 (%s): %s", chunk["id"], inner_e)
 
         logger.info("文档索引完成，共索引 %d 个文本块", total_indexed)
+
+        # 迭代（医疗知识库一期）：双写 FTS5 文档仓（全量重建语义——
+        # index_documents 只被全量语料调用）。失败不影响 Chroma 主路径。
+        if self._store is not None:
+            try:
+                await asyncio.to_thread(self._store.rebuild, documents, self._split_document)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("FTS5 文档仓写入失败（检索降级纯向量）: %s", e)
+
         return total_indexed
 
     # ------------------------------------------------------------------
@@ -350,7 +429,7 @@ class KnowledgeBase:
         category: str = None,
         min_score: float = 0.5,
     ) -> list[SearchResult]:
-        """混合检索：向量相似度 + 关键词匹配
+        """混合检索：FTS5 全文（同义词扩展）+ 向量相似度 + 关键词，RRF 三路融合
 
         Args:
             query: 用户查询文本
@@ -359,29 +438,98 @@ class KnowledgeBase:
             min_score: 最低相关度阈值（0-1），低于此值的结果被过滤
 
         Returns:
-            按相关度降序排列的 SearchResult 列表
+            按 RRF 融合序排列的 SearchResult 列表（metadata 带 chunk_id/doc_id，
+            供回读原文与引用溯源）
         """
         if not self._initialized:
             raise RuntimeError("知识库未初始化，请先调用 initialize()")
 
-        # 1. 向量相似度检索。
+        # 1. FTS5 全文检索（医疗知识库一期）：同义词扩展 + trigram 中文匹配。
         # 嵌入生成（首次含 ONNX 模型下载）是重同步 IO，必须放线程池，
         # 否则会阻塞事件循环（曾引发线上 chat 504）。
+        fts_results: list[SearchResult] = []
+        if self._store is not None:
+            try:
+                raw = await asyncio.to_thread(
+                    self._store.fts_search, query, top_k * 2, category
+                )
+                fts_results = [self._store_row_to_result(r) for r in raw]
+            except Exception as e:  # noqa: BLE001
+                logger.warning("FTS5 检索失败（降级纯向量）: %s", e)
+
+        # 2. 向量相似度检索
         vector_results = await asyncio.to_thread(
             self._vector_search, query, top_k * 2, category
         )
 
-        # 2. 关键词检索
+        # 3. 关键词检索
         keyword_results = self._keyword_search(query, top_k * 2, category)
 
-        # 3. 合并去重，融合排序
-        merged = self._merge_results(vector_results, keyword_results, query)
+        # 4. RRF 三路融合（Reciprocal Rank Fusion：各路名次倒数求和，
+        #    无需把异构分数拉到同一量纲——文章 SAG 同款融合思路）
+        merged = self._rrf_fuse([fts_results, vector_results, keyword_results])
 
-        # 4. 按 score 降序排列，过滤低分结果
-        merged.sort(key=lambda x: x.score, reverse=True)
-        final = [r for r in merged if r.score >= min_score]
+        # 5. 过滤低分结果（score 保留各路原始 0-1 分）
+        candidates = [r for r in merged if r.score >= min_score]
 
-        return final[:top_k]
+        # 6. 文档分散：同一文档最多 2 个 chunk 进 top-k——避免单文档多段
+        #    占满名额（SAG-Wiki 教训：R@K 是文档级指标，chunk 级堆叠会假性
+        #    挤掉其他相关文档）
+        final: list[SearchResult] = []
+        per_doc: dict[str, int] = {}
+        for r in candidates:
+            doc_id = r.metadata.get("doc_id", r.title)
+            if per_doc.get(doc_id, 0) >= 2:
+                continue
+            per_doc[doc_id] = per_doc.get(doc_id, 0) + 1
+            final.append(r)
+            if len(final) >= top_k:
+                break
+
+        return final
+
+    @staticmethod
+    def _store_row_to_result(r: dict) -> SearchResult:
+        """文档仓段落 → SearchResult（metadata 带 chunk_id 供回读原文）。"""
+        return SearchResult(
+            content=r.get("text", ""),
+            source=r.get("source", ""),
+            title=r.get("title", ""),
+            category=r.get("category", ""),
+            score=r.get("score", 0.5),
+            metadata={
+                "doc_id": r.get("doc_id", ""),
+                "chunk_id": r.get("chunk_id", ""),
+                "heading": r.get("heading", ""),
+                "publish_date": r.get("publish_date", ""),
+                "effective_date": r.get("effective_date", ""),
+                "score_type": "fts",
+            },
+        )
+
+    @staticmethod
+    def _rrf_fuse(result_lists: list[list[SearchResult]], k: int = 60) -> list[SearchResult]:
+        """Reciprocal Rank Fusion：score = Σ 1/(k + rank_i)。
+
+        各路检索的分数量纲不同（bm25 / 余弦距离 / 关键词加分），RRF 只用
+        名次融合，鲁棒且无需调参。同条结果以分量分最高者作代表（min_score
+        过滤仍按原始分语义）。
+        """
+        rrf_scores: dict[str, float] = {}
+        best: dict[str, SearchResult] = {}
+        for results in result_lists:
+            for rank, r in enumerate(results, start=1):
+                key = r.metadata.get("chunk_id") or f"{r.title}:{r.content[:50]}"
+                rrf_scores[key] = rrf_scores.get(key, 0.0) + 1.0 / (k + rank)
+                if key not in best or r.score > best[key].score:
+                    best[key] = r
+        ordered = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
+        out: list[SearchResult] = []
+        for key, rrf in ordered:
+            r = best[key]
+            r.metadata["rrf"] = round(rrf, 6)
+            out.append(r)
+        return out
 
     async def prewarm(self) -> bool:
         """冷启动预热：强制完成嵌入模型的下载/加载（P2.5 生产化）。
