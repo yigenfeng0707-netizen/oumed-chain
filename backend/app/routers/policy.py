@@ -40,11 +40,17 @@ async def search_policies(request: PolicySearchRequest):
     category = request.category
 
     results = []
-    # 优先知识库三路检索（FTS5 + 向量 + 关键词，RRF 融合）
+    # 优先知识库检索：evidence=True 走慢路（决策模型判证据 + 多跳），
+    # 默认快路（FTS5 + 向量 + 关键词，RRF 融合）
     kb = orchestrator._kb
     if kb is not None:
         try:
-            search_results = await kb.search(query, top_k=10, min_score=0.2, category=category)
+            if getattr(request, "evidence", False):
+                ev = await kb.search_evidence(
+                    query, top_k=10, category=category, llm=orchestrator._llm)
+                search_results = ev["results"]
+            else:
+                search_results = await kb.search(query, top_k=10, min_score=0.2, category=category)
             results = [
                 {
                     "policy_id": i + 1,

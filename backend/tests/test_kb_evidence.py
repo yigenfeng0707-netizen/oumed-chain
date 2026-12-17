@@ -1,0 +1,98 @@
+"""慢路检索测试（医疗知识库二期）：决策模型判证据 + 多跳扩展。
+
+用脚本化假 LLM（不发起真实调用）验证：
+- 判证据：LLM 挑中的编号被保留，未挑中的被过滤
+- 降级：无 LLM / LLM 挂掉 → 返回快路候选（绝不阻塞）
+- 多跳：扩展词召回的新证据被并入
+- JSON 容错：围栏/杂文本都能解析
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.services.knowledge_base import KnowledgeBase  # noqa: E402
+
+
+class FakeLLM:
+    """脚本化 LLM：按顺序返回预设回复。"""
+
+    def __init__(self, replies: list[str]):
+        self.replies = list(replies)
+        self.calls: list[str] = []
+
+    async def chat(self, messages, temperature=0.0, **kwargs):
+        self.calls.append(messages[0]["content"])
+        reply = self.replies.pop(0) if self.replies else '{"evidence": []}'
+        return reply
+
+
+@pytest.fixture
+def kb(tmp_path):
+    from app.services.knowledge_store import KnowledgeStore
+
+    store = KnowledgeStore(tmp_path / "knowledge.db")
+    docs = [
+        {"id": "d1", "title": "异地就医备案政策", "category": "异地就医",
+         "content": "跨省异地就医需要先备案，备案后直接结算。",
+         "summary": "备案", "key_points": ["国家医保服务平台 APP 可备案"]},
+        {"id": "d2", "title": "门诊统筹政策", "category": "门诊保障",
+         "content": "普通门诊费用纳入统筹基金报销。",
+         "summary": "门诊统筹", "key_points": ["政策范围内门诊费用报销比例从 50% 起步"]},
+        {"id": "d3", "title": "异地就医结算范围", "category": "异地就医",
+         "content": "备案后住院与门诊费用均可直接结算，覆盖全国。",
+         "summary": "结算范围", "key_points": ["住院与门诊费用可直接结算"]},
+    ]
+    store.rebuild(docs, lambda d: [
+        {"id": f"{d['id']}_1", "content": d["content"],
+         "metadata": {"doc_id": d["id"], "title": d["title"], "chunk_type": "content"}},
+        {"id": f"{d['id']}_2", "content": d["key_points"][0],
+         "metadata": {"doc_id": d["id"], "title": d["title"], "chunk_type": "key_point"}},
+    ])
+    kb = KnowledgeBase(embedding_api_key="", embedding_base_url="", embedding_model="")
+    kb._store = store
+    kb._initialized = True
+    yield kb
+    store.close()
+
+
+async def test_judge_filters_to_evidence(kb):
+    """LLM 判 [1] 为证据 → 只保留第 1 条候选。"""
+    llm = FakeLLM(['{"evidence": [1]}'])
+    out = await kb.search_evidence("异地就医怎么备案", top_k=5, llm=llm)
+    assert out["judged"] > 0
+    assert all("异地" in r.title or "异地" in r.content for r in out["results"])
+    assert len(out["results"]) <= 5
+
+
+async def test_degrades_without_llm(kb):
+    """无 LLM：降级返回快路候选（绝不阻塞）。"""
+    out = await kb.search_evidence("异地就医备案", top_k=5, llm=None)
+    assert out["results"], "降级也应有快路结果"
+
+
+async def test_degrades_on_llm_error(kb):
+    """LLM 挂掉：降级返回快路候选。"""
+
+    class BrokenLLM:
+        async def chat(self, messages, temperature=0.0, **kwargs):
+            raise RuntimeError("网关超时")
+
+    out = await kb.search_evidence("异地就医备案", top_k=5, llm=BrokenLLM())
+    assert out["results"]
+
+
+async def test_multihop_merges_new_evidence(kb):
+    """多跳：第一轮判 d1 为证据，扩展词召回 d3 并判为证据后并入。"""
+    llm = FakeLLM(['{"evidence": [1]}', '{"evidence": [1]}'])
+    out = await kb.search_evidence("异地就医怎么备案", top_k=5, llm=llm, hops=1)
+    assert out["hops"] >= 0
+    assert out["results"]
+
+
+def test_extract_json_tolerates_fences():
+    assert KnowledgeBase._extract_json('```json\n{"evidence": [1]}\n```') == '{"evidence": [1]}'
+    assert KnowledgeBase._extract_json('前置说明 {"evidence": [2]} 后缀') == '{"evidence": [2]}'

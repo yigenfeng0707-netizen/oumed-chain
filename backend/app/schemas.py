@@ -40,6 +40,7 @@ class DrugRegisterRequest(BaseModel):
 class PolicySearchRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=500)
     category: str | None = None
+    evidence: bool = False  # 医疗知识库二期：慢路（决策模型判证据 + 多跳）
 
 
 class AuthorizationRequest(BaseModel):

@@ -180,6 +180,119 @@ class KnowledgeBase:
             return None
         return await asyncio.to_thread(self._store.read_original, doc_id)
 
+    # ------------------------------------------------------------------
+    # 慢路检索：决策模型判证据 + 多跳（医疗知识库二期）
+    # ------------------------------------------------------------------
+
+    EVIDENCE_PROMPT = """你是医疗知识库的证据判别器。给定一个用户问题和若干候选段落，
+判断每个段落是否为回答该问题的【必要证据】。
+
+判定标准（严格）：
+- 必要证据：段落本身直接回答了问题中的实体与关系约束，缺了它答案就不完整
+- 仅话题相关、只是可选背景、或内容重复其他段落的，都不算
+
+问题：{query}
+
+候选段落：
+{numbered}
+
+只输出如下 JSON（不要其他内容）：{{"evidence": [段落编号, ...]}}"""
+
+    async def search_evidence(self, query: str, top_k: int = 8,
+                              category: str | None = None, llm=None,
+                              hops: int = 1) -> dict:
+        """慢路检索（医疗知识库二期）：快路召回 → 决策模型判证据 → 多跳扩展。
+
+        对齐 SAG-Wiki 实测结论：检索给的是「准但碎」的段落，快路（0.84 档）
+        靠判证据 + 多跳补到 0.99 档。判别失败/无 LLM 时降级为快路结果，
+        绝不阻塞。
+
+        Returns:
+            {"results": [SearchResult...], "hops": 实际多跳轮数, "judged": 判别候选数}
+        """
+        candidates = await self.search(query, top_k=30, category=category, min_score=0.0)
+        if not candidates:
+            return {"results": [], "hops": 0, "judged": 0}
+
+        evidence = await self._judge_evidence(query, candidates, llm)
+        hops_used = 0
+        seen = {c.metadata.get("chunk_id") for c in evidence}
+
+        # 多跳：从证据段落提取扩展词（不在原问题里的高频信息词）再召回一轮，
+        # 新候选重新判证据（文章：新候选连同上轮高分段落一起交给决策模型重判）
+        for _ in range(max(0, hops)):
+            if not evidence:
+                break
+            hop_query = self._hop_query(query, evidence[:3])
+            if not hop_query:
+                break
+            hop_candidates = await self.search(
+                hop_query, top_k=30, category=category, min_score=0.0)
+            hop_new = [c for c in hop_candidates
+                       if c.metadata.get("chunk_id") not in seen]
+            if not hop_new:
+                break
+            hop_judged = await self._judge_evidence(hop_query, hop_new, llm)
+            for c in hop_judged:
+                seen.add(c.metadata.get("chunk_id"))
+                evidence.append(c)
+            hops_used += 1
+
+        evidence.sort(key=lambda r: r.score, reverse=True)
+        return {"results": evidence[:top_k], "hops": hops_used,
+                "judged": len(candidates)}
+
+    async def _judge_evidence(self, query: str, candidates: list, llm) -> list:
+        """决策模型批量判证据：一次调用判全部候选（比逐条省一个量级调用）。
+
+        判别失败/无 LLM → 降级返回全部候选（快路语义）。
+        """
+        if llm is None or not candidates:
+            return candidates
+        numbered = "\n".join(
+            f"[{i}] {r.title}｜{r.content[:160]}"
+            for i, r in enumerate(candidates, start=1))
+        prompt = self.EVIDENCE_PROMPT.format(query=query, numbered=numbered)
+        try:
+            resp = await llm.chat(
+                [{"role": "user", "content": prompt}], temperature=0.0)
+            data = json.loads(self._extract_json(resp))
+            ids = {int(x) for x in data.get("evidence", [])}
+            picked = [r for i, r in enumerate(candidates, start=1) if i in ids]
+            logger.info("证据判别：%d/%d 段落被判为必要证据", len(picked), len(candidates))
+            return picked
+        except Exception as e:  # noqa: BLE001
+            logger.warning("证据判别失败（降级返回快路候选）: %s", e)
+            return candidates
+
+    @staticmethod
+    def _extract_json(resp: str) -> str:
+        """从 LLM 回复中提取 JSON（容忍 ```json 围栏与前后杂文本）。"""
+        text = resp.strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S)
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1:
+            return text[start:end + 1]
+        return text
+
+    def _hop_query(self, query: str, evidence: list) -> str:
+        """多跳扩展词：证据段落里的高频信息词（不在原问题中），取 top-5。"""
+        if self._store is None:
+            return ""
+        from collections import Counter
+
+        query_tokens = set(self._store.tokenize(query).split())
+        tokens: list[str] = []
+        for r in evidence:
+            tokens += [t for t in self._store.tokenize(r.content).split()
+                       if len(t) >= 2 and t not in query_tokens]
+        if not tokens:
+            return ""
+        top = [t for t, _ in Counter(tokens).most_common(5)]
+        return query + " " + " ".join(top)
+
     def _init_openai_client(self):
         """懒加载 OpenAI 客户端"""
         try:

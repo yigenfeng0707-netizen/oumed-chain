@@ -142,11 +142,14 @@ class KnowledgeStore:
         """注入同义词表（synonym -> 规范名），来自 P3 术语表。"""
         self._synonyms = dict(mapping or {})
 
-    def _tokenize(self, text: str) -> str:
-        """jieba 预分词（索引与查询共用同一分词器，这是中文召回的前提）。"""
+    def tokenize(self, text: str) -> str:
+        """jieba 预分词（公开给调用方：索引与查询必须共用同一分词器）。"""
         import jieba
 
         return " ".join(w for w in jieba.cut(text) if w.strip())
+
+    def _tokenize(self, text: str) -> str:
+        return self.tokenize(text)
 
     def expand_terms(self, query: str) -> list[str]:
         """查询词扩展：原词分词 + 命中同义词的规范名。
