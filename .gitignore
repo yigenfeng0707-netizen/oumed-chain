@@ -193,3 +193,9 @@ backend/file_store/*
 !backend/file_store/.gitkeep
 backend/yibao.db-shm
 backend/yibao.db-wal
+
+# 医疗知识库一期：FTS5 文档仓 + 本地 Chroma 索引（衍生物，可重建）
+backend/knowledge.db
+backend/knowledge.db-wal
+backend/knowledge.db-shm
+backend/chroma_data/
