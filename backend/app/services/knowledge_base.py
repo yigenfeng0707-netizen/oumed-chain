@@ -226,12 +226,24 @@ class KnowledgeBase:
     # 慢路检索：决策模型判证据 + 多跳（医疗知识库二期）
     # ------------------------------------------------------------------
 
-    EVIDENCE_PROMPT = """你是医疗知识库的证据判别器。给定一个用户问题和若干候选段落，
+    # 慢路候选池上限（文档块数，按 RRF 排序截断后整体交决策模型一次批量判别）：
+    # 实测换说法题的证据段常排在快路第 31–60 名（如「转移接续期间看病报销」
+    # 对应要点排第 47），30 条候选会把真正证据挡在池外；80 条覆盖全库约六成，
+    # 判别提示词约 8K 字符，关闭思考后单次判别 1–2s，延迟可控。
+    EVIDENCE_CANDIDATE_POOL = 80
+
+    EVIDENCE_PROMPT = """你是医疗知识库的证据判别器。给定一个用户问题和若干候选段落（编号），
 判断每个段落是否为回答该问题的【必要证据】。
 
-判定标准（严格）：
-- 必要证据：段落本身直接回答了问题中的实体与关系约束，缺了它答案就不完整
-- 仅话题相关、只是可选背景、或内容重复其他段落的，都不算
+判定标准：
+- 必要证据：段落本身提供了回答问题所需的关键信息（政策规定、办理流程、待遇标准、
+  适用条件等），缺了它答案就不完整；
+- 用户可能用口语或近义说法提问（如「瘫痪在床、照护费用」对应「失能人员、长期护理保险」，
+  「药店买药」对应「定点零售药店」，「来不及备案」对应「急诊抢救视同已备案」），
+  请按语义判断，不要因为段落没有出现问题原词就排除；
+- 仅话题相关、只是背景介绍、或与其他段落重复的，不算必要证据；
+- 多个段落都提供所需信息时（如要点段落与正文段落）一并选出；
+  确实没有能回答问题的段落时返回空数组。
 
 问题：{query}
 
@@ -256,8 +268,9 @@ class KnowledgeBase:
         # 坑（已修）：候选池不能套快路的「同文档最多 2 chunk」分散约束——
         # 同一政策的申请流程/报销比例等证据段会被挡在候选池外，决策模型
         # 只看得到背景段，判不出必要证据。候选池 per_doc_limit=0。
-        candidates = await self.search(query, top_k=30, category=category, min_score=0.0,
-                                       per_doc_limit=0)
+        candidates = await self.search(
+            query, top_k=self.EVIDENCE_CANDIDATE_POOL, category=category,
+            min_score=0.0, per_doc_limit=0)
         if not candidates:
             return {"results": [], "hops": 0, "judged": 0, "degraded": False}
 
@@ -273,8 +286,11 @@ class KnowledgeBase:
             hop_query = self._hop_query(query, evidence[:3])
             if not hop_query:
                 break
+            # 多跳候选只取前 30：扩展词召回是「补充证据」，不需要全池重判，
+            # 控制第二轮判别提示词体积与延迟（P95 ≤ 10s 预算）
             hop_candidates = await self.search(
-                hop_query, top_k=30, category=category, min_score=0.0, per_doc_limit=0)
+                hop_query, top_k=30, category=category,
+                min_score=0.0, per_doc_limit=0)
             hop_new = [c for c in hop_candidates
                        if c.metadata.get("chunk_id") not in seen]
             if not hop_new:
@@ -310,9 +326,15 @@ class KnowledgeBase:
             f"[{i}] {r.title}｜{r.content[:320]}"
             for i, r in enumerate(candidates, start=1))
         prompt = self.EVIDENCE_PROMPT.format(query=query, numbered=numbered)
+        # 证据判别是分类任务，不需要推理模型的长思考：TeleAI xing4.1-preview
+        # 默认思考会让单次判别 4s→60s 波动，还可能耗尽 max_tokens 返回空内容
+        # 触发降级；通过 extra_body 关闭思考（不支持该参数的网关自动去掉重试）
+        from app.services.llm_service import disable_thinking_kwargs
+
+        chat_kwargs = disable_thinking_kwargs(llm.chat, temperature=0.0)
         try:
             resp = await llm.chat(
-                [{"role": "user", "content": prompt}], temperature=0.0)
+                [{"role": "user", "content": prompt}], **chat_kwargs)
             data = json.loads(self._extract_json(resp))
             ids = {int(x) for x in data.get("evidence", [])}
             picked = [r for i, r in enumerate(candidates, start=1) if i in ids]

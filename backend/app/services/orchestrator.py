@@ -924,11 +924,16 @@ class Orchestrator:
                         "请优先匹配该用户能享受的政策。"
                     )
 
-                # 使用 RAG 生成回答
+                # 使用 RAG 生成回答（知识库场景关闭推理模型长思考：约束已有资料原文，
+                # 避免 20-60s 延迟波动与思考耗尽 max_tokens 导致空正文/漏引用）
+                from app.services.llm_service import disable_thinking_kwargs
+
                 answer = await self._llm.chat_with_rag(
-                    system_prompt=sys_prompt,
-                    user_message=message,
-                    context=context,
+                    **disable_thinking_kwargs(
+                        self._llm.chat_with_rag,
+                        system_prompt=sys_prompt, user_message=message,
+                        context=context,
+                    )
                 )
                 # 免责声明固化（模型漏写时兜底追加）
                 answer = ensure_disclaimer(answer)

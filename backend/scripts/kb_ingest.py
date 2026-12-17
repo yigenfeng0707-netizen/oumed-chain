@@ -20,6 +20,7 @@
 import argparse
 import asyncio
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -36,6 +37,8 @@ from app.services.kb_corpus import (  # noqa: E402
     render_pdf_pages,
 )
 from app.services.knowledge_base import KnowledgeBase  # noqa: E402
+
+logger = logging.getLogger(__name__)
 
 
 def _collect_files(targets: list[str]) -> list[Path]:
@@ -112,7 +115,11 @@ async def run(args) -> int:
         except ScannedPDFError as e:
             if args.ocr:
                 print(f"📷 扫描版 PDF 前置 OCR: {path.name}")
-                doc = await _ocr_pdf(path, defaults)
+                try:
+                    doc = await _ocr_pdf(path, defaults)
+                except Exception as ocr_e:  # noqa: BLE001 —— OCR 失败同样只隔离该文件
+                    logger.warning("扫描版 PDF 前置 OCR 失败 %s: %s", path.name, ocr_e)
+                    doc = None
                 if doc is not None:
                     doc["source_path"] = str(path)
                     docs.append(doc)

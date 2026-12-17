@@ -525,7 +525,12 @@ async def _knowledge_answer(message: str, kb, llm) -> dict[str, Any] | None:
             "每个结论用《标题》标注引用，不得编造资料中没有的条款或数字。\n\n"
             f"{context}\n\n用户问题：{message}")
         try:
-            answer = await llm.chat([{"role": "user", "content": prompt}], temperature=0.0)
+            from app.services.llm_service import disable_thinking_kwargs
+
+            # 知识库兜底回答有关键资料约束：关闭推理模型长思考，避免延迟波动
+            answer = await llm.chat(
+                [{"role": "user", "content": prompt}],
+                **disable_thinking_kwargs(llm.chat, temperature=0.0))
         except Exception as e:  # noqa: BLE001
             logger.warning("Ask-数链知识回答 LLM 生成失败，降级证据拼接: %s", e)
     if not answer:

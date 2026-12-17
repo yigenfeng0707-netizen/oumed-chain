@@ -72,6 +72,35 @@ async def test_fallback_path_also_limited():
     assert tracker["max_inflight"] <= 2
 
 
+async def test_chat_extra_body_retries_without_when_gateway_rejects():
+    """网关不支持 extra_body 扩展参数时报错 → 自动去掉 extra_body 重试成功。"""
+    tracker = {"inflight": 0, "max_inflight": 0}
+    calls = []
+
+    class _RejectExtra:
+        def create(self, **kwargs):
+            calls.append(sorted(kwargs.keys()))
+            if "extra_body" in kwargs:
+                raise RuntimeError("400 unknown field enable_thinking")
+            return type("R", (), {"choices": [type(
+                "C", (), {"message": type("M", (), {"content": "ok", "reasoning": None})()})()]})()
+
+    class _RejectClient:
+        def __init__(self):
+            self.chat = type("Chat", (), {})()
+            self.chat.completions = _RejectExtra()
+
+    svc = LLMService(api_key="k", base_url="https://example.com", model="m",
+                     max_concurrency=2)
+    svc._client = _RejectClient()
+    out = await svc.chat([{"role": "user", "content": "q"}],
+                         extra_body={"enable_thinking": False})
+    assert out == "ok"
+    assert len(calls) == 2
+    assert "extra_body" in calls[0]
+    assert "extra_body" not in calls[1]
+
+
 async def test_chat_raises_when_both_disabled():
     svc = LLMService(api_key="k", base_url="https://example.com", model="m",
                      max_concurrency=2)

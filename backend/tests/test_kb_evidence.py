@@ -96,3 +96,26 @@ async def test_multihop_merges_new_evidence(kb):
 def test_extract_json_tolerates_fences():
     assert KnowledgeBase._extract_json('```json\n{"evidence": [1]}\n```') == '{"evidence": [1]}'
     assert KnowledgeBase._extract_json('前置说明 {"evidence": [2]} 后缀') == '{"evidence": [2]}'
+
+
+async def test_judge_passes_disable_thinking_for_reasoning_models(kb):
+    """推理模型判别关闭思考：chat 支持 extra_body 时传 enable_thinking=False。"""
+
+    class RecordingLLM:
+        def __init__(self):
+            self.extra_body = None
+
+        async def chat(self, messages, temperature=0.0, extra_body=None):
+            self.extra_body = extra_body
+            return '{"evidence": [1]}'
+
+    llm = RecordingLLM()
+    await kb.search_evidence("异地就医怎么备案", top_k=5, llm=llm)
+    assert llm.extra_body == {"enable_thinking": False}
+
+
+def test_evidence_prompt_covers_paraphrase_guidance():
+    """判别提示词需包含口语/近义说法按语义判断的说明（换说法题召回保障）。"""
+    prompt = KnowledgeBase.EVIDENCE_PROMPT
+    assert "近义说法" in prompt or "口语" in prompt
+    assert "空数组" in prompt

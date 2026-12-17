@@ -10,10 +10,30 @@
 """
 
 import asyncio
+import inspect
 import json
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def disable_thinking_kwargs(func, **base_kwargs) -> dict:
+    """推理模型调用关闭思考的扩展参数（按被调函数签名自动注入）。
+
+    证据判别 / 基于资料原文的 RAG 回答都是「有材料约束」的任务：TeleAI
+    xing4.1-preview 等推理模型默认开启长思考，单次调用 4s→60s 波动，且
+    思考与正文共用 max_tokens 会偶发耗尽额度返回空（或把 reasoning 当正文）。
+    若 func（如 LLMService.chat / chat_with_rag）支持 extra_body 参数，则注入
+    {"enable_thinking": False}；测试桩/旧实现不接受则原样返回，保持兼容。
+    不支持的网关会由 LLMService._create_completion 去掉 extra_body 自动重试。
+    """
+    kwargs = dict(base_kwargs)
+    try:
+        if "extra_body" in inspect.signature(func).parameters:
+            kwargs["extra_body"] = {"enable_thinking": False}
+    except (TypeError, ValueError):
+        pass
+    return kwargs
 
 
 class LLMService:
@@ -182,12 +202,38 @@ class LLMService:
     # 核心对话方法
     # ------------------------------------------------------------------
 
-    async def chat(self, messages: list[dict], temperature: float = 0.7) -> str:
+    @staticmethod
+    def _create_completion(client, *, model: str, messages: list[dict],
+                           temperature: float, max_tokens: int,
+                           extra_body: dict | None = None):
+        """同步调用 OpenAI 兼容 chat.completions（由调用方放进线程池）。
+
+        extra_body 用于网关扩展参数（如推理模型 enable_thinking=False 关闭思考）：
+        部分网关不识别扩展字段会直接 400，此时去掉 extra_body 自动重试一次，
+        避免判别/对话因扩展参数不被支持而误降级。
+        """
+        kwargs = dict(model=model, messages=messages, temperature=temperature,
+                      max_tokens=max_tokens)
+        if extra_body:
+            kwargs["extra_body"] = extra_body
+        try:
+            return client.chat.completions.create(**kwargs)
+        except Exception as e:  # noqa: BLE001 —— 带扩展参数失败统一回退
+            if not extra_body:
+                raise
+            logger.warning("LLM 带扩展参数调用失败，去掉 extra_body 重试: %s", e)
+            kwargs.pop("extra_body", None)
+            return client.chat.completions.create(**kwargs)
+
+    async def chat(self, messages: list[dict], temperature: float = 0.7,
+                   extra_body: dict | None = None) -> str:
         """通用对话接口，支持主力/备选模型自动切换
 
         Args:
             messages: 消息列表，格式 [{"role": "user", "content": "..."}]
             temperature: 生成温度，越高越随机
+            extra_body: 透传给网关的扩展参数（如 {"enable_thinking": False}
+                关闭推理模型思考；不支持该参数的网关会自动去掉重试）
 
         Returns:
             模型生成的回复文本
@@ -204,11 +250,12 @@ class LLMService:
                 if self._initialized:
                     try:
                         response = await asyncio.to_thread(
-                            self._client.chat.completions.create,
+                            self._create_completion, self._client,
                             model=self._model,
                             messages=messages,
                             temperature=temperature,
                             max_tokens=4096,
+                            extra_body=extra_body,
                         )
                         choice = response.choices[0]
                         # 推理模型：content 可能为空，reasoning 字段包含思考过程
@@ -227,11 +274,12 @@ class LLMService:
                 if self._fallback_initialized:
                     try:
                         response = await asyncio.to_thread(
-                            self._fallback_client.chat.completions.create,
+                            self._create_completion, self._fallback_client,
                             model=self._fallback_model,
                             messages=messages,
                             temperature=temperature,
                             max_tokens=2048,
+                            extra_body=extra_body,
                         )
                         content = response.choices[0].message.content
                         if content:
@@ -283,6 +331,7 @@ class LLMService:
         system_prompt: str,
         user_message: str,
         context: list[str],
+        extra_body: dict | None = None,
     ) -> str:
         """RAG 增强对话
 
@@ -292,6 +341,7 @@ class LLMService:
             system_prompt: 基础系统提示词
             user_message: 用户消息
             context: 检索到的上下文片段列表
+            extra_body: 透传网关扩展参数（知识库场景关闭推理模型思考）
 
         Returns:
             包含来源引用的回答
@@ -318,7 +368,8 @@ class LLMService:
             {"role": "user", "content": user_message},
         ]
 
-        return await self.chat(messages, temperature=0.3)  # RAG 场景用较低温度保证准确性
+        return await self.chat(messages, temperature=0.3,
+                               extra_body=extra_body)  # RAG 场景用较低温度保证准确性
 
     # ------------------------------------------------------------------
     # 意图识别
