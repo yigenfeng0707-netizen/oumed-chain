@@ -38,10 +38,12 @@ RESULT = SearchResult(
 
 
 class StubKB:
-    def __init__(self, evidence=None, search=None, slow_exc=None):
+    def __init__(self, evidence=None, search=None, slow_exc=None, originals=None):
         self.evidence = evidence
         self.fast = search or []
         self.slow_exc = slow_exc
+        self.originals = originals or {}
+        self.read_calls: list[str] = []
 
     async def search_evidence(self, query, top_k=5, llm=None, **kwargs):
         if self.slow_exc:
@@ -50,6 +52,12 @@ class StubKB:
 
     async def search(self, query, top_k=5, min_score=0.3, **kwargs):
         return self.fast
+
+    async def read_original(self, doc_id):
+        self.read_calls.append(doc_id)
+        if doc_id in self.originals:
+            return {"doc_id": doc_id, "content": self.originals[doc_id]}
+        return None
 
 
 class StubLLM:
@@ -114,6 +122,31 @@ async def test_policy_agent_fast_empty_falls_back_mock():
     llm = StubLLM()
     result = await _orch(kb, llm).route_to_agent("policy", "随便问问", "1", None)
     assert result["response"]
+
+
+async def test_policy_agent_reads_original_and_traces_steps():
+    """三期 Agent 化：命中证据后回读原文整段进上下文，并输出 agent_trace 步骤。"""
+    original = ("一、适用病种\n高血压、糖尿病等。\n二、申请流程\n携带病历资料到定点医院医保办申请。\n"
+                "三、报销比例\n职工医保门诊慢病报销比例 70%-85%。")
+    kb = StubKB(
+        evidence={"results": [RESULT], "hops": 1, "judged": 30, "degraded": False},
+        originals={"d1": original},
+    )
+    llm = StubLLM()
+    result = await _orch(kb, llm).route_to_agent("policy", "高血压门诊怎么申请", "1", PROFILE)
+
+    assert kb.read_calls == ["d1"]
+    call = llm.rag_calls[0]
+    assert "回读原文" in call["context"][0]
+    assert "三、报销比例" in call["context"][0]  # 原文整段（chunk 里没有的条款）
+    # 命中段落不在原文截取内容里时保留为【命中段落】，防止长文截断丢证据
+    assert "【命中段落】" in call["context"][0]
+    assert "报销比例 70%" in call["context"][0]
+    trace = result["data"]["agent_trace"]
+    assert trace["steps"][:2] == ["search_kb:slow", "read_original"]
+    assert trace["hops"] == 1
+    assert trace["originals_read"] == 1
+    assert "回读原文" in call["system_prompt"]
 
 
 def test_citation_and_disclaimer_helpers():

@@ -814,6 +814,8 @@ class Orchestrator:
         #    再失败降级为无 RAG 上下文——慢路绝不阻塞交互）
         search_results: list[SearchResult] = []
         slow_done = False
+        search_mode = "none"
+        slow_hops = 0
         if self._kb is not None:
             try:
                 ev = await asyncio.wait_for(
@@ -822,6 +824,8 @@ class Orchestrator:
                 )
                 search_results = ev["results"]
                 slow_done = True  # 慢路正常返回（含「判别成功但无证据」的空结果）
+                search_mode = "slow"
+                slow_hops = int(ev.get("hops", 0) or 0)
                 if ev.get("degraded"):
                     logger.info("政策参谋：慢路证据判别降级（无 LLM/调用失败），使用快路候选")
                 logger.info("政策参谋：知识库慢路检索到 %d 条证据", len(search_results))
@@ -835,29 +839,82 @@ class Orchestrator:
                         self._kb.search(search_query, top_k=5, min_score=0.3),
                         timeout=10.0,
                     )
+                    search_mode = "fast"
                     logger.info("政策参谋：知识库快路检索到 %d 条相关结果", len(search_results))
                 except TimeoutError:
                     logger.warning("知识库快路检索超时(10s)，本次降级为无 RAG 上下文")
                 except Exception as e:
                     logger.error("知识库快路检索失败: %s", e)
 
+        # 1.5 回原文补读（Agent 化 · 三期，对齐方案 §2.4「search → read 原文」）：
+        # 检索给的是「准但碎」的段落，对 top 证据按 doc_id 回读原文整段再交模型
+        # 作答（最多 3 篇，单篇截断 3000 字）；回读失败不阻断，退回检索段落。
+        originals: dict[str, str] = {}
+        if search_results and self._kb is not None:
+            read_original = getattr(self._kb, "read_original", None)
+            if callable(read_original):
+                for r in search_results:
+                    doc_id = r.metadata.get("doc_id", "")
+                    if not doc_id or doc_id in originals:
+                        continue
+                    if len(originals) >= 3:
+                        break
+                    try:
+                        orig = await asyncio.wait_for(read_original(doc_id), timeout=3.0)
+                    except Exception as e:  # noqa: BLE001
+                        logger.info("回读原文失败 (doc_id=%s): %s，使用检索段落", doc_id, e)
+                        continue
+                    content = ((orig or {}).get("content") or "").strip()
+                    if content:
+                        originals[doc_id] = content[:3000]
+
         # 2. 如果有检索结果，使用 RAG 生成回答
         if search_results and self._llm is not None:
             try:
-                # 构建上下文：带引用溯源（《标题》（发布日期）· 来源）
-                context = [
-                    f"[资料 {i}] {format_citation(r)}\n{r.content}"
-                    for i, r in enumerate(search_results, 1)
-                ]
+                # 构建上下文：带引用溯源（《标题》（发布日期）· 来源）；
+                # 同一文档命中多段时，首段用回读原文整段（附命中段落防长文截断），
+                # 其余证据段作为补充资料保留
+                context: list[str] = []
+                context_docs: set[str] = set()
+                originals_read = 0
+                for i, r in enumerate(search_results, 1):
+                    doc_id = r.metadata.get("doc_id", "")
+                    if doc_id and doc_id in originals:
+                        if doc_id not in context_docs:
+                            original = originals[doc_id]
+                            chunk = r.content.strip()
+                            body = original if chunk in original else (
+                                f"{original}\n\n【命中段落】{chunk}")
+                            context.append(
+                                f"[资料 {i}] {format_citation(r)}（回读原文）\n{body}")
+                            context_docs.add(doc_id)
+                            originals_read += 1
+                        else:
+                            if r.content.strip() not in originals[doc_id]:
+                                context.append(
+                                    f"[补充资料 {i}] {format_citation(r)}\n{r.content}")
+                        continue
+                    context.append(f"[资料 {i}] {format_citation(r)}\n{r.content}")
+                    if doc_id:
+                        context_docs.add(doc_id)
+
+                traces = [f"search_kb:{search_mode}", "read_original" if originals_read else "read_original:miss"]
+                if slow_hops:
+                    traces.append(f"multi_hop:{slow_hops}")
 
                 # 个性化系统提示 + 医疗知识库三约束（可溯源/不确定明说/免责声明）
+                # + Agent 工具化流程提示（完整问题 / search→read 原文 / 多跳）
                 sys_prompt = (
-                    "你是浙江电信·医疗数链平台的政策参谋。请仅基于提供的政策资料准确回答，"
+                    "你是浙江电信·医疗数链平台的政策参谋（Agent 化流程：先检索证据、"
+                    "再回读原文整段、最后带引用作答）。请仅基于提供的政策资料原文准确回答，"
                     "结合用户实际情况给出可享受的政策建议。\n"
                     "回答要求：\n"
                     "1) 每个政策结论后用《标题》标注引用来源，不得编造资料中没有的条款或数字；\n"
-                    f"2) 资料不足以回答时明确说明「{KB_NOT_COVERED}」，不要猜测；\n"
-                    f"3) 结尾固定附上免责声明：{KB_DISCLAIMER}"
+                    f"2) 资料不足以回答时明确说明「{KB_NOT_COVERED}」，不要猜测，"
+                    "也不要用资料之外的知识补全；\n"
+                    f"3) 结尾固定附上免责声明：{KB_DISCLAIMER}\n"
+                    "4) 优先依据标注「回读原文」的完整条款作答；若答案链不完整"
+                    "（如只查到申请条件、缺报销比例），说明缺失部分并建议咨询经办机构。"
                 )
                 if user_profile and user_profile.get("found"):
                     sys_prompt += (
@@ -890,6 +947,12 @@ class Orchestrator:
                         "citations": citations,
                         "top_policy": search_results[0].title if search_results else "",
                         "scores": [round(r.score, 4) for r in search_results[:5]],
+                        "agent_trace": {
+                            "steps": traces,
+                            "hops": slow_hops,
+                            "originals_read": originals_read,
+                            "evidence_count": len(search_results),
+                        },
                     },
                     "evidence": [
                         {"type": "policy_source", "title": r.title, "source": r.source,
