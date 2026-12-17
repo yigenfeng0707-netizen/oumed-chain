@@ -498,11 +498,69 @@ def _trace(q: OntologyQuery | None, mode: str) -> dict:
     }
 
 
+async def _knowledge_answer(message: str, kb, llm) -> dict[str, Any] | None:
+    """Ask-数链知识类问题兜底（医疗知识库二期慢路）：判证据 + 多跳 + 引用。
+
+    NL2SQL 未能把问题翻译成 SQL（source=fallback）时尝试：命中证据则带引用作答，
+    无证据返回 None（调用方保留原目录兜底，不编造）。
+    """
+    try:
+        ev = await kb.search_evidence(message, top_k=5, llm=llm)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Ask-数链知识库慢路检索失败: %s", e)
+        return None
+    results = (ev or {}).get("results") or []
+    if not results:
+        return None
+
+    from app.services.knowledge_base import ensure_disclaimer, format_citation
+
+    context = "\n\n".join(
+        f"[资料 {i}] {format_citation(r)}\n{r.content}"
+        for i, r in enumerate(results, 1))
+    answer = ""
+    if llm is not None:
+        prompt = (
+            "你是医疗数据平台的知识问答助手。仅根据以下资料回答用户问题，"
+            "每个结论用《标题》标注引用，不得编造资料中没有的条款或数字。\n\n"
+            f"{context}\n\n用户问题：{message}")
+        try:
+            answer = await llm.chat([{"role": "user", "content": prompt}], temperature=0.0)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Ask-数链知识回答 LLM 生成失败，降级证据拼接: %s", e)
+    if not answer:
+        answer = "\n\n".join(
+            f"{i}. {format_citation(r)}\n{r.content[:200]}"
+            for i, r in enumerate(results[:3], 1))
+    answer = ensure_disclaimer(answer)
+
+    trace = _trace(None, "fallback_to_knowledge_kb")
+    trace["degraded"] = bool(ev.get("degraded"))
+    trace["hops"] = ev.get("hops", 0)
+    degraded_note = "；判别降级为快路候选" if ev.get("degraded") else ""
+    return {
+        "answer_summary": answer,
+        "query": {"natural_language": message, "sql": None,
+                  "row_count": len(results), "time_range": "", "filters": [],
+                  "source": "knowledge_kb"},
+        "result_table": {
+            "columns": ["引用", "内容"],
+            "rows": [[format_citation(r), r.content[:200]] for r in results],
+            "row_count": len(results),
+        },
+        "data_source": {"layer": "knowledge", "datasets": ["policy_knowledge"]},
+        "quality_notes": [f"医疗知识库慢路（决策模型判证据 + 多跳）{degraded_note}"],
+        "citations": [format_citation(r) for r in results],
+        "ontology_trace": trace,
+    }
+
+
 async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
-                    fallback=None, elevated: bool = False) -> dict[str, Any]:
+                    fallback=None, elevated: bool = False, kb=None) -> dict[str, Any]:
     """Ask-数链入口：本体语义查询（关键词/LLM 意图）→ 执行 → 带 trace 的回答。
 
-    未命中本体查询时回退 fallback（物理表级 NL2SQL，由调用方注入避免递归）。
+    未命中本体查询时回退 fallback（物理表级 NL2SQL，由调用方注入避免递归）；
+    NL2SQL 也翻译不出 SQL 时，若注入 kb 则走医疗知识库慢路兜底知识类问题。
     elevated=False（生产模式普通用户）时患者级查询强制自 scope（仅本人数据）。
     """
     message = (message or "").strip()
@@ -570,6 +628,14 @@ async def ask_chain(session, message: str, llm=None, user_id: str | None = None,
         if router_info:
             trace["router"] = _router_trace(router_info)
         result["ontology_trace"] = trace
+
+        # 知识类问题兜底（医疗知识库二期慢路）：仅当 NL2SQL 未产出 SQL 时尝试
+        if kb is not None and (result.get("query") or {}).get("source") == "fallback":
+            kb_result = await _knowledge_answer(message, kb, llm)
+            if kb_result is not None:
+                if router_info:
+                    kb_result["ontology_trace"]["router"] = _router_trace(router_info)
+                return kb_result
         return result
 
     # 执行

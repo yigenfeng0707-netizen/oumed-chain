@@ -390,7 +390,7 @@ async def catalog(session) -> dict[str, Any]:
 
 
 async def smart_query(session, message: str, llm=None, user_id: str | None = None,
-                      elevated: bool = False) -> dict[str, Any]:
+                      elevated: bool = False, kb=None) -> dict[str, Any]:
     """智能数据查询（P0-4 起的前门）：先走 Ask-数链本体语义查询，
     未命中时回退到物理表级 NL2SQL（_smart_query_impl）。
 
@@ -402,7 +402,7 @@ async def smart_query(session, message: str, llm=None, user_id: str | None = Non
     from app.services.ontology.ask import ask_chain
 
     return await ask_chain(session, message, llm=llm, user_id=user_id,
-                           elevated=elevated, fallback=_smart_query_impl)
+                           elevated=elevated, fallback=_smart_query_impl, kb=kb)
 
 
 async def _smart_query_impl(session, message: str, llm=None,

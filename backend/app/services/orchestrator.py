@@ -1723,7 +1723,8 @@ class Orchestrator:
         from app.services.data_lake import engine as data_engine
 
         async def _run(session) -> dict:
-            return await data_engine.smart_query(session, message, llm=self._llm, user_id=user_id)
+            return await data_engine.smart_query(session, message, llm=self._llm,
+                                                 user_id=user_id, kb=self._kb)
 
         if db is not None:
             result = await _run(db)

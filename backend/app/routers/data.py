@@ -46,7 +46,8 @@ async def data_query(request: DataQueryRequest, db: AsyncSession = Depends(get_d
     try:
         result = await asyncio.wait_for(
             engine.smart_query(db, request.question, llm=orchestrator._llm,
-                               user_id=effective_user_id, elevated=elevated),
+                               user_id=effective_user_id, elevated=elevated,
+                               kb=orchestrator._kb),
             timeout=45.0,
         )
     except TimeoutError:
