@@ -59,8 +59,12 @@ async def scan_drug(
             timeout=45.0,
         )
     except TimeoutError:
-        logger.warning("药品识别超时(45s)，降级 mock")
-        drug, source = drug_engine.mock_drug_result(), "mock"
+        logger.warning("药品识别超时(45s)")
+        # 迭代三·安全红线：超时也显式失败，绝不返回 mock 假药名
+        drug, source = {
+            "recognition_failed": True,
+            "reason": "识别超时（45 秒），请重试或手动输入药品名",
+        }, "failed"
 
     result = drug_engine.build_scan_result(drug, existing, source)
     return {**result, "chat_response": drug_engine.format_chat_response(result)}

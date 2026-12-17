@@ -98,10 +98,23 @@ class TestParseDrugJson:
 # ---------------- 识别降级 ----------------
 
 class TestRecognizeFallback:
-    async def test_no_llm_returns_mock(self):
+    async def test_no_llm_returns_explicit_failure(self):
+        """迭代三·安全红线：识别失败必须显式可感知，绝不返回 mock 假药名。"""
         drug, source = await de.recognize_drug(b"fake-image-bytes", llm=None)
-        assert source == "mock"
-        assert drug["generic_name"] == "二甲双胍片"
+        assert source == "failed"
+        assert drug["recognition_failed"] is True
+        assert drug.get("reason")
+        assert "generic_name" not in drug  # 无假药名
+
+    async def test_failed_result_never_enters_enrichment(self):
+        drug, source = await de.recognize_drug(b"fake-image-bytes", llm=None)
+        result = de.build_scan_result(drug, ["华法林"], source)
+        assert result["recognition_failed"] is True
+        assert result["drug"] is None
+        assert "interactions" not in result  # 假药名才会做相互作用推断
+        text = de.format_chat_response(result)
+        assert "识别失败" in text
+        assert "二甲双胍" not in text
 
 
 # ---------------- 归类与有效期 ----------------
@@ -161,8 +174,10 @@ class TestBuildScanResult:
         assert result["detected"] == "发票"
 
     def test_full_result_shape(self):
-        drug = de.mock_drug_result()
-        result = de.build_scan_result(drug, ["华法林"], "mock")
+        drug = {"generic_name": "二甲双胍片", "brand_name": "格华止",
+                "spec": "0.5g×20片", "expiry_date": "2027-03",
+                "manufacturer": "默克制药", "approval_number": "国药准字H20023370"}
+        result = de.build_scan_result(drug, ["华法林"], "vision")
         assert result["not_a_drug"] is False
         assert result["category"] == "降糖药"
         assert result["expiry"]["status"] in ("ok", "expiring", "expired", "unknown")
@@ -191,17 +206,13 @@ class TestRegister:
 
 class TestFormat:
     def test_drug_card_markdown(self):
-        drug = de.mock_drug_result()
+        drug = {"generic_name": "二甲双胍片", "brand_name": "格华止",
+                "spec": "0.5g×20片", "expiry_date": "2027-03"}
         result = de.build_scan_result(drug, [], "vision")
         text = de.format_chat_response(result)
         assert "二甲双胍片" in text
         assert "有效期" in text
         assert "加入您的用药记录" in text
-
-    def test_mock_source_flagged(self):
-        drug = de.mock_drug_result()
-        result = de.build_scan_result(drug, [], "mock")
-        assert "示例数据" in de.format_chat_response(result)
 
     def test_not_a_drug_message(self):
         text = de.format_chat_response({"not_a_drug": True, "detected": "发票"})

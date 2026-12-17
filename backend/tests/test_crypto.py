@@ -169,3 +169,31 @@ async def test_diagnosis_plaintext_mode_and_encrypted_mode(session_factory):
         assert raw.startswith("enc1:") and "高血压" not in raw
         row = await db.get(MedicalRecord, 1)
         assert row.diagnosis == "高血压 2 级"
+
+
+# ---------------- 迭代三·安全红线：启动密钥检查 ----------------
+
+class TestStartupKeyCheck:
+    def test_demo_mode_without_key_warns_only(self, monkeypatch):
+        """Demo 模式未配密钥：只告警，不拒绝启动。"""
+        monkeypatch.setattr(settings, "DEMO_MODE", True)
+        crypto.startup_key_check()  # 不抛
+
+    def test_production_without_key_refuses_to_start(self, monkeypatch):
+        """生产模式未配密钥：拒绝启动（等保三级存储加密红线）。"""
+        monkeypatch.setattr(settings, "DEMO_MODE", False)
+        with pytest.raises(RuntimeError, match="YIBAO_DATA_KEY"):
+            crypto.startup_key_check()
+
+    def test_production_with_key_passes(self, monkeypatch):
+        """生产模式已配密钥：正常启动。"""
+        import base64
+
+        monkeypatch.setattr(settings, "DEMO_MODE", False)
+        monkeypatch.setattr(settings, "YIBAO_DATA_KEY",
+                            base64.b64encode(b"k" * 32).decode())
+        crypto.reset_key_cache()
+        try:
+            crypto.startup_key_check()  # 不抛
+        finally:
+            crypto.reset_key_cache()

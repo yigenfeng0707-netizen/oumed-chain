@@ -82,6 +82,29 @@ def encryption_enabled() -> bool:
     return bool(_get_key())
 
 
+def startup_key_check() -> None:
+    """启动时存储加密密钥检查（迭代三·安全红线）。
+
+    生产模式（DEMO_MODE=false）未配置 YIBAO_DATA_KEY = 附件/敏感字段**明文
+    入库落盘**——等保三级「存储加密」红线，拒绝启动倒逼配置（加钥对存量
+    明文是渐进安全的：decrypt 按有无 enc1: 前缀兼容旧数据）。
+    Demo 模式明文可接受，但必须告警可见。
+    """
+    import logging
+
+    if encryption_enabled():
+        return
+    if settings.DEMO_MODE:
+        logging.getLogger(__name__).warning(
+            "YIBAO_DATA_KEY 未配置：附件/敏感字段明文存储（Demo 模式可接受，"
+            "生产必须配置 32 字节密钥）")
+        return
+    raise RuntimeError(
+        "生产模式（DEMO_MODE=false）未配置 YIBAO_DATA_KEY：附件与敏感字段将明文"
+        "入库，违反等保三级存储加密要求。请配置 32 字节密钥（base64/hex/口令派生"
+        "均可，见 _parse_key）后重启。")
+
+
 def encrypt_value(plain: str | None, deterministic: bool = False) -> str | None:
     """加密明文字符串；未配置密钥/空值原样返回。"""
     if plain is None or plain == "" or not encryption_enabled():

@@ -47,6 +47,12 @@ from app.services import orchestrator
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 迭代三·安全红线：生产模式未配存储加密密钥 = 附件/敏感字段明文入库，
+    # 直接拒绝启动（Demo 模式只告警）。放在最前，避免明文写入后再补救。
+    from app.crypto import startup_key_check
+
+    startup_key_check()
+
     # S3 迁移收口：init 失败不炸进程——回滚由 run_schema_migration 内部完成，
     # 错误暴露到 /api/health（DEMO_MODE 下含诊断详情），应用起在旧 schema 上
     # 保留部分服务能力，避免整站 5xx（2026-12-15 线上实证）
@@ -321,7 +327,7 @@ async def detailed_health_check():
     # 药品卫士引擎（拍照识别 × 用药安全）
     try:
         drug_engine_ok = True
-        drug_modes = ["vision", "ocr_llm", "mock"]
+        drug_modes = ["vision", "ocr_llm", "failed"]
     except Exception:
         drug_engine_ok = False
         drug_modes = []

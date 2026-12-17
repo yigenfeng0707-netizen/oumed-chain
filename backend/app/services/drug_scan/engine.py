@@ -137,32 +137,15 @@ _OCR_PARSE_PROMPT = """以下是药品包装照片的 OCR 识别文本：
   "approval_number": "", "batch_number": "", "production_date": "", "expiry_date": "",
   "otc_or_rx": "", "confidence": 0.0, "notes": ""}}"""
 
-MOCK_DRUG_RESULT = {
-    "generic_name": "二甲双胍片",
-    "brand_name": "格华止",
-    "spec": "0.5g×20片",
-    "dosage_form": "片剂",
-    "manufacturer": "默克制药（示例）",
-    "approval_number": "国药准字H20023370",
-    "batch_number": "B20250312",
-    "production_date": "2025-03",
-    "expiry_date": "2027-03",
-    "otc_or_rx": "RX",
-    "confidence": 0.92,
-    "notes": "演示示例数据（识别服务不可用时降级）",
-}
-
-
-def mock_drug_result() -> dict:
-    return dict(MOCK_DRUG_RESULT)
-
-
 async def recognize_drug(image_bytes: bytes, filename: str = "drug.jpg", llm=None) -> tuple[dict, str]:
     """识别药品图片。
 
     Returns:
-        (drug_dict, source)：source ∈ {"vision", "ocr_llm", "mock"}。
+        (drug_dict, source)：source ∈ {"vision", "ocr_llm", "failed"}。
         非药品图片返回 ({"not_a_drug": True, "detected": ...}, source)。
+        识别失败返回 ({"recognition_failed": True, "reason": ...}, "failed")
+        ——迭代三·安全红线：绝不返回 mock 假药名（用户会把演示数据当真药
+        信息；识别失败必须可感知、可重试/手动输入）。
     """
     # 1) 视觉模型优先（药盒小字/曲面，VL 明显优于纯文本 OCR）
     if llm is not None:
@@ -201,12 +184,17 @@ async def recognize_drug(image_bytes: bytes, filename: str = "drug.jpg", llm=Non
                 data = parse_drug_json(resp)
                 if data and str(data.get("generic_name", "")).strip():
                     return normalize_drug_fields(data), "ocr_llm"
-            logger.warning("OCR 文本为空或解析失败，降级 mock")
+            logger.warning("OCR 文本为空或解析失败，识别失败")
         except Exception as e:
-            logger.warning("OCR+LLM 药品识别失败，降级 mock: %s", e)
+            logger.warning("OCR+LLM 药品识别失败: %s", e)
 
-    # 3) mock 兜底
-    return mock_drug_result(), "mock"
+    # 3) 显式失败（迭代三·安全红线）：绝不返回 mock 假药名——用户会把
+    #    演示数据当真药信息（相互作用/有效期提示全部失真）。失败必须
+    #    可感知：重拍 / 手动输入药品名。
+    return {
+        "recognition_failed": True,
+        "reason": "识别服务不可用（视觉与 OCR+LLM 均未成功），请重拍或手动输入药品名",
+    }, "failed"
 
 
 # ============================================================
@@ -267,10 +255,20 @@ def check_interactions(scanned_name: str, existing_names: list[str], rules: dict
     ]
 
 
-def build_scan_result(drug: dict, existing_med_names: list[str], source: str = "mock") -> dict:
+def build_scan_result(drug: dict, existing_med_names: list[str], source: str = "vision") -> dict:
     """识别结果 + 富化 → 前端/智能体统一响应结构。"""
     if drug.get("not_a_drug"):
         return {"not_a_drug": True, "detected": drug.get("detected", ""), "source": source}
+
+    # 迭代三·安全红线：识别失败显式返回——不出登记入口、不做相互作用/
+    # 有效期推断（没有真实药名，一切富化都是误导）
+    if drug.get("recognition_failed"):
+        return {
+            "recognition_failed": True,
+            "reason": drug.get("reason", "识别失败"),
+            "source": source,
+            "drug": None,
+        }
 
     rules = load_drug_rules()
     interactions = check_interactions(drug.get("generic_name", ""), existing_med_names, rules)
@@ -326,6 +324,16 @@ def format_chat_response(result: dict) -> str:
         return (
             f"这张图片看起来不是药品包装（识别为：{detected}）。\n\n"
             "药品识别请上传**药盒、药品包装或说明书**的清晰照片。"
+        )
+
+    if result.get("recognition_failed"):
+        reason = result.get("reason") or "识别失败"
+        return (
+            "## 💊 药品识别失败\n\n"
+            f"{reason}。\n\n"
+            "为避免给出错误的药品信息，本次不做任何推断。请：\n"
+            "1. 重拍一张更清晰的药盒照片（正面、光线充足）；\n"
+            "2. 或直接手动输入药品名称，我再为您核查相互作用与有效期。"
         )
 
     drug = result["drug"]
