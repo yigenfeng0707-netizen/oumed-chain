@@ -17,6 +17,7 @@ from app.database import get_db
 from app.deps import ScopeDep
 from app.schemas import PolicySearchRequest
 from app.services import orchestrator, policy_matcher
+from app.services.knowledge_base import format_citation
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/policy", tags=["政策解读"])
@@ -61,7 +62,7 @@ async def search_policies(request: PolicySearchRequest):
                     "source": r.source,
                     "score": round(r.score, 4),
                     # 迭代（医疗知识库一期）：引用溯源 + 回读原文入口
-                    "citation": _format_citation(r),
+                    "citation": format_citation(r),
                     "doc_id": r.metadata.get("doc_id", ""),
                     "chunk_id": r.metadata.get("chunk_id", ""),
                 }
@@ -75,16 +76,6 @@ async def search_policies(request: PolicySearchRequest):
         results = policy_matcher.search(query, category=category, top_k=10)
 
     return {"keyword": query, "results": results, "total": len(results)}
-
-
-def _format_citation(r) -> str:
-    """引用溯源格式：来源《标题》· 发布日期（医疗回答必须可溯源）。"""
-    citation = f"《{r.title}》"
-    if r.metadata.get("publish_date"):
-        citation += f"（{r.metadata['publish_date']}）"
-    if r.source:
-        citation += f" · {r.source}"
-    return citation
 
 
 @router.get("/doc/{doc_id}")

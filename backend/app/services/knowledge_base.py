@@ -35,6 +35,29 @@ class SearchResult:
     metadata: dict = field(default_factory=dict)  # 额外元数据
 
 
+# 医疗知识库回答三约束（方案 §1.3 / §2.4）：可溯源 + 不确定明说 + 免责声明
+KB_DISCLAIMER = "以上内容仅供参考，具体以医保经办机构及定点医疗机构解释为准，不构成医疗建议。"
+KB_NOT_COVERED = "知识库未覆盖该问题，建议咨询医保经办机构或主治医生。"
+
+
+def format_citation(r: SearchResult) -> str:
+    """引用溯源格式：《标题》（发布日期）· 来源。"""
+    citation = f"《{r.title}》"
+    meta = r.metadata or {}
+    if meta.get("publish_date"):
+        citation += f"（{meta['publish_date']}）"
+    if r.source:
+        citation += f" · {r.source}"
+    return citation
+
+
+def ensure_disclaimer(answer: str) -> str:
+    """回答末尾固化免责声明（已包含则不重复追加）。"""
+    if KB_DISCLAIMER in answer:
+        return answer
+    return f"{answer.rstrip()}\n\n{KB_DISCLAIMER}"
+
+
 class KnowledgeBase:
     """医保政策知识库服务
 
@@ -208,13 +231,14 @@ class KnowledgeBase:
         绝不阻塞。
 
         Returns:
-            {"results": [SearchResult...], "hops": 实际多跳轮数, "judged": 判别候选数}
+            {"results": [SearchResult...], "hops": 实际多跳轮数, "judged": 判别候选数,
+             "degraded": 是否发生降级（无 LLM / 判别调用失败 → 返回未判别的快路候选）}
         """
         candidates = await self.search(query, top_k=30, category=category, min_score=0.0)
         if not candidates:
-            return {"results": [], "hops": 0, "judged": 0}
+            return {"results": [], "hops": 0, "judged": 0, "degraded": False}
 
-        evidence = await self._judge_evidence(query, candidates, llm)
+        evidence, degraded = await self._judge_evidence(query, candidates, llm)
         hops_used = 0
         seen = {c.metadata.get("chunk_id") for c in evidence}
 
@@ -232,7 +256,8 @@ class KnowledgeBase:
                        if c.metadata.get("chunk_id") not in seen]
             if not hop_new:
                 break
-            hop_judged = await self._judge_evidence(hop_query, hop_new, llm)
+            hop_judged, hop_degraded = await self._judge_evidence(hop_query, hop_new, llm)
+            degraded = degraded or hop_degraded
             for c in hop_judged:
                 seen.add(c.metadata.get("chunk_id"))
                 evidence.append(c)
@@ -240,15 +265,18 @@ class KnowledgeBase:
 
         evidence.sort(key=lambda r: r.score, reverse=True)
         return {"results": evidence[:top_k], "hops": hops_used,
-                "judged": len(candidates)}
+                "judged": len(candidates), "degraded": degraded}
 
-    async def _judge_evidence(self, query: str, candidates: list, llm) -> list:
+    async def _judge_evidence(self, query: str, candidates: list, llm) -> tuple[list, bool]:
         """决策模型批量判证据：一次调用判全部候选（比逐条省一个量级调用）。
 
         判别失败/无 LLM → 降级返回全部候选（快路语义）。
+        Returns: (保留的候选列表, 是否降级)
         """
-        if llm is None or not candidates:
-            return candidates
+        if not candidates:
+            return candidates, False
+        if llm is None:
+            return candidates, True
         numbered = "\n".join(
             f"[{i}] {r.title}｜{r.content[:160]}"
             for i, r in enumerate(candidates, start=1))
@@ -260,10 +288,10 @@ class KnowledgeBase:
             ids = {int(x) for x in data.get("evidence", [])}
             picked = [r for i, r in enumerate(candidates, start=1) if i in ids]
             logger.info("证据判别：%d/%d 段落被判为必要证据", len(picked), len(candidates))
-            return picked
+            return picked, False
         except Exception as e:  # noqa: BLE001
             logger.warning("证据判别失败（降级返回快路候选）: %s", e)
-            return candidates
+            return candidates, True
 
     @staticmethod
     def _extract_json(resp: str) -> str:

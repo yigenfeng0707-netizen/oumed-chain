@@ -13,7 +13,14 @@ from typing import Any
 
 from app.config import settings
 from app.services.body import taxonomy as body_taxonomy
-from app.services.knowledge_base import KnowledgeBase, SearchResult
+from app.services.knowledge_base import (
+    KB_DISCLAIMER,
+    KB_NOT_COVERED,
+    KnowledgeBase,
+    SearchResult,
+    ensure_disclaimer,
+    format_citation,
+)
 from app.services.llm_service import LLMService
 
 logger = logging.getLogger(__name__)
@@ -803,31 +810,55 @@ class Orchestrator:
             if chronic:
                 search_query = f"{message}（用户情况：{ins_type}，慢病：{'、'.join(chronic)}）"
 
-        # 1. 知识库检索（含嵌入生成，首次可能触发模型下载；超时/失败降级为无 RAG 上下文）
+        # 1. 知识库检索（二期慢路：决策模型判证据 + 多跳；超时/失败降级快路，
+        #    再失败降级为无 RAG 上下文——慢路绝不阻塞交互）
         search_results: list[SearchResult] = []
+        slow_done = False
         if self._kb is not None:
             try:
-                search_results = await asyncio.wait_for(
-                    self._kb.search(search_query, top_k=5, min_score=0.3),
-                    timeout=10.0,
+                ev = await asyncio.wait_for(
+                    self._kb.search_evidence(search_query, top_k=5, llm=self._llm),
+                    timeout=15.0,
                 )
-                logger.info("知识库检索到 %d 条相关结果", len(search_results))
+                search_results = ev["results"]
+                slow_done = True  # 慢路正常返回（含「判别成功但无证据」的空结果）
+                if ev.get("degraded"):
+                    logger.info("政策参谋：慢路证据判别降级（无 LLM/调用失败），使用快路候选")
+                logger.info("政策参谋：知识库慢路检索到 %d 条证据", len(search_results))
             except TimeoutError:
-                logger.warning("知识库检索超时(10s)，本次降级为无 RAG 上下文")
+                logger.warning("知识库慢路检索超时(15s)，降级快路")
             except Exception as e:
-                logger.error("知识库检索失败: %s", e)
+                logger.error("知识库慢路检索失败: %s，降级快路", e)
+            if not slow_done:
+                try:
+                    search_results = await asyncio.wait_for(
+                        self._kb.search(search_query, top_k=5, min_score=0.3),
+                        timeout=10.0,
+                    )
+                    logger.info("政策参谋：知识库快路检索到 %d 条相关结果", len(search_results))
+                except TimeoutError:
+                    logger.warning("知识库快路检索超时(10s)，本次降级为无 RAG 上下文")
+                except Exception as e:
+                    logger.error("知识库快路检索失败: %s", e)
 
         # 2. 如果有检索结果，使用 RAG 生成回答
         if search_results and self._llm is not None:
             try:
-                # 构建上下文
+                # 构建上下文：带引用溯源（《标题》（发布日期）· 来源）
                 context = [
-                    f"来源: {r.source} | 标题: {r.title}\n{r.content}"
-                    for r in search_results
+                    f"[资料 {i}] {format_citation(r)}\n{r.content}"
+                    for i, r in enumerate(search_results, 1)
                 ]
 
-                # 个性化系统提示
-                sys_prompt = "你是浙江电信·医疗数链平台的政策参谋。请基于政策资料准确回答，结合用户实际情况给出可享受的政策建议，并引用来源。"
+                # 个性化系统提示 + 医疗知识库三约束（可溯源/不确定明说/免责声明）
+                sys_prompt = (
+                    "你是浙江电信·医疗数链平台的政策参谋。请仅基于提供的政策资料准确回答，"
+                    "结合用户实际情况给出可享受的政策建议。\n"
+                    "回答要求：\n"
+                    "1) 每个政策结论后用《标题》标注引用来源，不得编造资料中没有的条款或数字；\n"
+                    f"2) 资料不足以回答时明确说明「{KB_NOT_COVERED}」，不要猜测；\n"
+                    f"3) 结尾固定附上免责声明：{KB_DISCLAIMER}"
+                )
                 if user_profile and user_profile.get("found"):
                     sys_prompt += (
                         f"\n\n## 用户情况：{user_profile.get('name', '')}，"
@@ -842,42 +873,65 @@ class Orchestrator:
                     user_message=message,
                     context=context,
                 )
+                # 免责声明固化（模型漏写时兜底追加）
+                answer = ensure_disclaimer(answer)
 
                 # 构建来源引用
                 sources = list({
                     f"{r.title}（{r.source}）" for r in search_results[:3]
                 })
+                citations = [format_citation(r) for r in search_results[:3]]
 
                 return {
                     "response": answer,
                     "data": {
                         "matched_count": len(search_results),
                         "sources": sources,
+                        "citations": citations,
                         "top_policy": search_results[0].title if search_results else "",
-                        "scores": [round(r.score, 4) for r in search_results[:3]],
+                        "scores": [round(r.score, 4) for r in search_results[:5]],
                     },
                     "evidence": [
-                        {"type": "policy_source", "title": r.title, "source": r.source, "score": round(r.score, 4)}
+                        {"type": "policy_source", "title": r.title, "source": r.source,
+                         "citation": format_citation(r), "score": round(r.score, 4)}
                         for r in search_results[:3]
                     ],
                 }
             except Exception as e:
                 logger.error("RAG 生成失败: %s，降级到检索结果拼接", e)
 
-        # 3. 降级：直接返回检索结果（无 LLM）
+        # 3. 降级：直接返回检索结果（无 LLM），同样带引用与免责声明
         if search_results:
             # 拼接检索结果作为回答
             answer_parts = []
             for i, r in enumerate(search_results[:3], 1):
-                answer_parts.append(f"**{i}. {r.title}**（来源: {r.source}）\n{r.content[:300]}")
+                answer_parts.append(
+                    f"**{i}. {format_citation(r)}**\n{r.content[:300]}")
 
             return {
-                "response": f"为您匹配到 {len(search_results)} 条相关政策：\n\n" + "\n\n".join(answer_parts),
+                "response": ensure_disclaimer(
+                    f"为您匹配到 {len(search_results)} 条相关政策：\n\n"
+                    + "\n\n".join(answer_parts)),
                 "data": {
                     "matched_count": len(search_results),
                     "top_policy": search_results[0].title,
                     "sources": [f"{r.title}（{r.source}）" for r in search_results[:3]],
+                    "citations": [format_citation(r) for r in search_results[:3]],
                 },
+                "evidence": [
+                    {"type": "policy_source", "title": r.title, "source": r.source,
+                     "citation": format_citation(r), "score": round(r.score, 4)}
+                    for r in search_results[:3]
+                ],
+            }
+
+        # 3.5 知识库可用但决策模型判无必要证据：明说未覆盖（医疗幻觉红线），不给 mock 编造
+        if slow_done and self._kb is not None:
+            return {
+                "response": f"{KB_NOT_COVERED}\n\n{KB_DISCLAIMER}",
+                "data": {"matched_count": 0, "sources": [], "citations": [],
+                         "top_policy": "", "scores": [], "not_covered": True},
+                "evidence": [],
             }
 
         # 4. 最终降级：mock 数据
