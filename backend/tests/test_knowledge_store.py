@@ -98,3 +98,44 @@ def test_rebuild_idempotent(store):
     store.rebuild(DOCS, _split)  # 重建不报错、行数不翻倍
     assert store.doc_count() == 2
     assert store.chunk_count() == 5
+
+
+def test_fts_survives_reopen(tmp_path):
+    """回归：进程重启（重新构造 KnowledgeStore）不得清空 FTS 索引。
+
+    旧实现每次启动 DROP + 重建 knowledge_fts，导致重启后 FTS 行数为 0，
+    检索静默退化为 LIKE 兜底。
+    """
+    db = tmp_path / "knowledge.db"
+    s1 = KnowledgeStore(db)
+    s1.rebuild(DOCS, _split)
+    assert s1.fts_count() == 5
+    s1.close()
+
+    s2 = KnowledgeStore(db)
+    try:
+        assert s2.fts_count() == 5
+        rows = s2.fts_search("异地就医 备案", limit=5)
+        assert rows and rows[0]["doc_id"] == "policy_001"
+        assert all(r["chunk_id"] for r in rows)
+    finally:
+        s2.close()
+
+
+def test_fts_backfilled_when_empty(tmp_path):
+    """FTS 表为空但 chunks 非空（历史库/异常退出）→ 打开时自动回填。"""
+    db = tmp_path / "knowledge.db"
+    s1 = KnowledgeStore(db)
+    s1.rebuild(DOCS, _split)
+    with s1._con:
+        s1._con.execute("DELETE FROM knowledge_fts")
+    assert s1.fts_count() == 0
+    s1.close()
+
+    s2 = KnowledgeStore(db)
+    try:
+        assert s2.fts_count() == 5
+        rows = s2.fts_search("慢特病待遇", limit=5)
+        assert any(r["doc_id"] == "policy_002" for r in rows)
+    finally:
+        s2.close()

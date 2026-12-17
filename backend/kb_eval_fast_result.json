@@ -1,0 +1,22 @@
+{
+  "mode": "fast",
+  "top_k": 3,
+  "hops": 0,
+  "n": 50,
+  "R@K": 0.9,
+  "MRR": 0.8233,
+  "by_type": {
+    "direct": {
+      "n": 24,
+      "R@K": 0.9583,
+      "MRR": 0.9097
+    },
+    "paraphrase": {
+      "n": 26,
+      "R@K": 0.8462,
+      "MRR": 0.7436
+    }
+  },
+  "degraded_count": 0,
+  "elapsed_s": 85.6
+}

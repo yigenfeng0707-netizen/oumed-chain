@@ -79,11 +79,40 @@ class KnowledgeStore:
         # 分词：入库/查询均用 jieba 预分词（空格切分 → unicode61），
         # trigram 对中文词边界错位召回失效（「举报骗保有奖励吗」的滑窗
         # 对不上文档「举报欺诈骗保」的词边界），分词才是正解
-        self._con.execute("DROP TABLE IF EXISTS knowledge_fts")
+        # 坑（已修）：曾经无条件 DROP + 重建 knowledge_fts → 每次进程启动后
+        # FTS 为空而 chunks 仍在（doc_count != 0 不触发播种），检索静默退化成
+        # LIKE 兜底。FTS 是派生索引：表不存在才建；建完为空但 chunks 非空
+        # 则从 chunks 幂等回填。
         self._con.execute(
-            "CREATE VIRTUAL TABLE knowledge_fts USING fts5("
+            "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5("
             "text, heading, title, chunk_id UNINDEXED, tokenize='unicode61')")
         self._con.commit()
+        if self.fts_count() == 0 and self.chunk_count() > 0:
+            n = self._reindex_fts_from_chunks()
+            logger.info("知识库 FTS 索引为空，已从 %d 个段落回填", n)
+
+    def fts_count(self) -> int:
+        return self._con.execute("SELECT COUNT(*) FROM knowledge_fts").fetchone()[0]
+
+    def _reindex_fts_from_chunks(self) -> int:
+        """从 knowledge_chunks + knowledge_docs 幂等重建 FTS 行（派生索引可重建）。"""
+        rows = self._con.execute(
+            "SELECT c.chunk_id, c.text, c.heading, c.chunk_type, d.title "
+            "FROM knowledge_chunks c JOIN knowledge_docs d ON d.doc_id = c.doc_id"
+        ).fetchall()
+        with self._con:
+            self._con.execute("DELETE FROM knowledge_fts")
+            for r in rows:
+                heading = r["heading"] or r["chunk_type"] or ""
+                self._con.execute(
+                    "INSERT INTO knowledge_fts (text, heading, title, chunk_id) "
+                    "VALUES (?,?,?,?)",
+                    (self._tokenize(r["text"] or ""),
+                     self._tokenize(heading),
+                     self._tokenize(r["title"] or ""),
+                     r["chunk_id"]),
+                )
+        return len(rows)
 
     def doc_count(self) -> int:
         return self._con.execute("SELECT COUNT(*) FROM knowledge_docs").fetchone()[0]
