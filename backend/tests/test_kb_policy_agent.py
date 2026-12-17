@@ -149,6 +149,46 @@ class _EmptyJudgeLLM:
         return '{"evidence": []}'
 
 
+def test_parse_chroma_results_keeps_chunk_id():
+    """向量/关键词路必须带 chunk_id（否则 RRF 去重与证据判别丢定位）。"""
+    res = {
+        "ids": [["policy_001_kp_1"]],
+        "documents": [["【要点】门诊慢特病｜认定流程：携带病历资料申请"]],
+        "metadatas": [[{"doc_id": "policy_001", "title": "门诊慢特病保障政策"}]],
+        "distances": [[0.2]],
+    }
+    out = KnowledgeBase._parse_chroma_results(res)
+    assert out[0].metadata["chunk_id"] == "policy_001_kp_1"
+    assert out[0].metadata["doc_id"] == "policy_001"
+
+
+async def test_search_per_doc_limit_zero_for_slow_candidates(tmp_path):
+    """慢路候选池不设「同文档最多 2 chunk」分散约束（快路仍默认 2）。"""
+    from app.services.knowledge_store import KnowledgeStore
+
+    store = KnowledgeStore(tmp_path / "knowledge.db")
+    doc = {"id": "d1", "title": "门诊慢特病保障政策", "category": "门诊慢病政策",
+           "content": "ignored", "key_points": []}
+    chunks = [
+        {"id": f"d1_{i}", "content": f"门诊慢特病待遇申请流程第{i}步：提交申请材料",
+         "metadata": {"doc_id": "d1", "title": doc["title"], "chunk_type": "key_point"}}
+        for i in range(4)
+    ]
+    store.rebuild([doc], lambda d: chunks)
+    kb = KnowledgeBase(embedding_api_key="", embedding_base_url="", embedding_model="")
+    kb._store = store
+    kb._initialized = True
+    kb._vector_search = lambda *a, **k: []  # 只验 FTS 路 + 分散约束
+    try:
+        capped = await kb.search("门诊慢特病待遇申请", top_k=10, min_score=0.0)
+        assert len(capped) == 2
+        pool = await kb.search("门诊慢特病待遇申请", top_k=10, min_score=0.0,
+                               per_doc_limit=0)
+        assert len(pool) == 4
+    finally:
+        store.close()
+
+
 async def test_search_evidence_degraded_flags(tmp_path):
     kb = await _make_kb(tmp_path)
     try:

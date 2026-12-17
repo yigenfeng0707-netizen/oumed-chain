@@ -234,7 +234,11 @@ class KnowledgeBase:
             {"results": [SearchResult...], "hops": 实际多跳轮数, "judged": 判别候选数,
              "degraded": 是否发生降级（无 LLM / 判别调用失败 → 返回未判别的快路候选）}
         """
-        candidates = await self.search(query, top_k=30, category=category, min_score=0.0)
+        # 坑（已修）：候选池不能套快路的「同文档最多 2 chunk」分散约束——
+        # 同一政策的申请流程/报销比例等证据段会被挡在候选池外，决策模型
+        # 只看得到背景段，判不出必要证据。候选池 per_doc_limit=0。
+        candidates = await self.search(query, top_k=30, category=category, min_score=0.0,
+                                       per_doc_limit=0)
         if not candidates:
             return {"results": [], "hops": 0, "judged": 0, "degraded": False}
 
@@ -251,7 +255,7 @@ class KnowledgeBase:
             if not hop_query:
                 break
             hop_candidates = await self.search(
-                hop_query, top_k=30, category=category, min_score=0.0)
+                hop_query, top_k=30, category=category, min_score=0.0, per_doc_limit=0)
             hop_new = [c for c in hop_candidates
                        if c.metadata.get("chunk_id") not in seen]
             if not hop_new:
@@ -277,8 +281,10 @@ class KnowledgeBase:
             return candidates, False
         if llm is None:
             return candidates, True
+        # 段落截断放宽到 320 字：政策 chunk 可达数百字，160 字会把后半段的
+        # 证据（申请流程/报销比例）截掉，决策模型因看不到证据而误判无必要证据
         numbered = "\n".join(
-            f"[{i}] {r.title}｜{r.content[:160]}"
+            f"[{i}] {r.title}｜{r.content[:320]}"
             for i, r in enumerate(candidates, start=1))
         prompt = self.EVIDENCE_PROMPT.format(query=query, numbered=numbered)
         try:
@@ -569,6 +575,7 @@ class KnowledgeBase:
         top_k: int = 5,
         category: str = None,
         min_score: float = 0.5,
+        per_doc_limit: int = 2,
     ) -> list[SearchResult]:
         """混合检索：FTS5 全文（同义词扩展）+ 向量相似度 + 关键词，RRF 三路融合
 
@@ -577,6 +584,9 @@ class KnowledgeBase:
             top_k: 返回最相关的 K 条结果
             category: 按政策分类过滤（如 "门诊慢病政策"）
             min_score: 最低相关度阈值（0-1），低于此值的结果被过滤
+            per_doc_limit: 同一文档最多保留的 chunk 数（0 = 不限）。
+                快路用默认 2（文档分散防单文档占满 top-k）；慢路候选池必须传 0，
+                否则同一政策的其他段落（真正的证据段）进不了候选池。
 
         Returns:
             按 RRF 融合序排列的 SearchResult 列表（metadata 带 chunk_id/doc_id，
@@ -620,7 +630,7 @@ class KnowledgeBase:
         per_doc: dict[str, int] = {}
         for r in candidates:
             doc_id = r.metadata.get("doc_id", r.title)
-            if per_doc.get(doc_id, 0) >= 2:
+            if per_doc_limit and per_doc.get(doc_id, 0) >= per_doc_limit:
                 continue
             per_doc[doc_id] = per_doc.get(doc_id, 0) + 1
             final.append(r)
@@ -782,6 +792,9 @@ class KnowledgeBase:
         documents = results["documents"][0] if results["documents"] else []
         metadatas = results["metadatas"][0] if results["metadatas"] else []
         distances = results["distances"][0] if results["distances"] else []
+        # chunk_id 就是 Chroma 的文档 ID（索引时 ids=chunk["id"]）：
+        # 补进 metadata 才能与 FTS 路 / RRF 融合正确去重、供回读定位
+        ids = results.get("ids")[0] if results.get("ids") else []
 
         for i, doc in enumerate(documents):
             meta = metadatas[i] if i < len(metadatas) else {}
@@ -803,6 +816,7 @@ class KnowledgeBase:
                 score=round(score, 4),
                 metadata={
                     "doc_id": meta.get("doc_id", ""),
+                    "chunk_id": ids[i] if i < len(ids) else "",
                     "chunk_type": meta.get("chunk_type", ""),
                     "tags": meta.get("tags", ""),
                     "publish_date": meta.get("publish_date", ""),
