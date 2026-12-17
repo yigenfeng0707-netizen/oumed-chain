@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.services.knowledge_store import KnowledgeStore  # noqa: E402
+from app.services.knowledge_store import KnowledgeStore, content_hash  # noqa: E402
 
 DOCS = [
     {
@@ -139,3 +139,47 @@ def test_fts_backfilled_when_empty(tmp_path):
         assert any(r["doc_id"] == "policy_002" for r in rows)
     finally:
         s2.close()
+
+
+def test_migrates_legacy_schema_and_backfills_hash(tmp_path):
+    """三期迁移：旧库无 expire_date/version/content_hash 列 → 自动补列并回填正文指纹。"""
+    import sqlite3
+
+    db = tmp_path / "legacy.db"
+    con = sqlite3.connect(db)
+    con.executescript(
+        """
+        CREATE TABLE knowledge_docs (
+            doc_id TEXT PRIMARY KEY, title TEXT NOT NULL, category TEXT DEFAULT '',
+            source TEXT DEFAULT '', publish_date TEXT DEFAULT '',
+            effective_date TEXT DEFAULT '', content TEXT NOT NULL,
+            indexed_at TEXT NOT NULL
+        );
+        INSERT INTO knowledge_docs VALUES
+            ('old', '旧政策', '门诊慢病政策', '温州市医保局', '2025-01-01',
+             '2025-02-01', '旧版正文', '2025-01-01T00:00:00');
+        """
+    )
+    con.commit()
+    con.close()
+
+    s = KnowledgeStore(db)
+    try:
+        meta = s.list_doc_meta()
+        assert meta[0]["doc_id"] == "old"
+        assert meta[0]["expire_date"] == ""
+        assert meta[0]["version"] == ""
+        assert meta[0]["content_hash"] == content_hash("旧版正文")
+        assert s.fts_count() == 0  # 旧库无 chunks，不报错
+        n = s.upsert_documents(
+            [{"id": "new", "title": "新政策", "content": "新版正文",
+              "expire_date": "2026-12-31", "version": "v2"}],
+            _split,
+        )
+        assert n == 1
+        assert s.doc_count() == 2
+        assert s.read_original("new")["expire_date"] == "2026-12-31"
+        assert s.read_original("new")["version"] == "v2"
+        assert s.fts_count() == 1
+    finally:
+        s.close()

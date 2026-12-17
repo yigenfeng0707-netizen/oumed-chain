@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import sqlite3
@@ -26,6 +27,12 @@ logger = logging.getLogger(__name__)
 
 # 查询词最短长度（trigram 需要 ≥3 字符才可命中；2 字词走 LIKE 兜底）
 _MIN_TERM_LEN = 2
+
+
+def content_hash(text: str) -> str:
+    """正文指纹（语料去重用）：去掉全部空白后 SHA-256 前 32 位。"""
+    norm = re.sub(r"\s+", "", text or "")
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:32]
 
 
 class KnowledgeStore:
@@ -51,6 +58,14 @@ class KnowledgeStore:
     # schema 与重建
     # ------------------------------------------------------------------
 
+    # 语料管线（三期）增量列：过期日期 / 版本 / 正文指纹（去重）。
+    # 旧库通过 PRAGMA table_info 检查后 ALTER TABLE 补齐，不破坏现有数据。
+    _DOC_EXTRA_COLUMNS = {
+        "expire_date": "TEXT DEFAULT ''",
+        "version": "TEXT DEFAULT ''",
+        "content_hash": "TEXT DEFAULT ''",
+    }
+
     def _ensure_schema(self) -> None:
         self._con.executescript(
             """
@@ -61,6 +76,9 @@ class KnowledgeStore:
                 source TEXT DEFAULT '',
                 publish_date TEXT DEFAULT '',
                 effective_date TEXT DEFAULT '',
+                expire_date TEXT DEFAULT '',
+                version TEXT DEFAULT '',
+                content_hash TEXT DEFAULT '',
                 content TEXT NOT NULL,
                 indexed_at TEXT NOT NULL
             );
@@ -73,6 +91,24 @@ class KnowledgeStore:
             );
             """
         )
+        existing_cols = {
+            r[1] for r in self._con.execute("PRAGMA table_info(knowledge_docs)").fetchall()
+        }
+        for col, ddl in self._DOC_EXTRA_COLUMNS.items():
+            if col not in existing_cols:
+                self._con.execute(
+                    f"ALTER TABLE knowledge_docs ADD COLUMN {col} {ddl}")
+        # 历史库 content_hash 为空：打开时回填，否则语料去重对旧文档失效
+        missing = self._con.execute(
+            "SELECT doc_id, content FROM knowledge_docs "
+            "WHERE content_hash IS NULL OR content_hash = ''"
+        ).fetchall()
+        if missing:
+            with self._con:
+                for r in missing:
+                    self._con.execute(
+                        "UPDATE knowledge_docs SET content_hash = ? WHERE doc_id = ?",
+                        (content_hash(r["content"]), r["doc_id"]))
         # 自包含 FTS5 表（chunk_id 作 UNINDEXED 列）：不用 external content——
         # 外部内容表要求内容表具备全部索引列，错配会让 FTS 查询静默失败
         # （实测：chunks 缺 title 列 → 所有 MATCH 报 no such column）。
@@ -120,6 +156,41 @@ class KnowledgeStore:
     def chunk_count(self) -> int:
         return self._con.execute("SELECT COUNT(*) FROM knowledge_chunks").fetchone()[0]
 
+    def _insert_doc(self, doc: dict, split_fn) -> None:
+        """写入单篇文档及其 chunks / FTS 行（调用方负责事务与旧数据清理）。"""
+        doc_id = doc.get("id", "unknown")
+        self._con.execute(
+            "INSERT OR REPLACE INTO knowledge_docs "
+            "(doc_id, title, category, source, publish_date, effective_date, "
+            " expire_date, version, content_hash, content, indexed_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (doc_id, doc.get("title", ""), doc.get("category", ""),
+             doc.get("source", ""), doc.get("publish_date", ""),
+             doc.get("effective_date", ""), doc.get("expire_date", ""),
+             doc.get("version", ""),
+             doc.get("content_hash") or content_hash(doc.get("content", "")),
+             doc.get("content", ""), datetime.now(UTC).isoformat()),
+        )
+        for chunk in split_fn(doc):
+            meta = chunk.get("metadata", {})
+            # heading 列实际存 chunk_type（content/key_point/summary），
+            # 与 _reindex_fts_from_chunks 回填逻辑保持一致
+            heading = meta.get("chunk_type", "")
+            self._con.execute(
+                "INSERT INTO knowledge_chunks (chunk_id, doc_id, heading, text, chunk_type) "
+                "VALUES (?,?,?,?,?)",
+                (chunk.get("id", ""), doc_id, heading,
+                 chunk.get("content", ""), heading),
+            )
+            self._con.execute(
+                "INSERT INTO knowledge_fts (text, heading, title, chunk_id) "
+                "VALUES (?,?,?,?)",
+                (self._tokenize(chunk.get("content", "")),
+                 self._tokenize(heading),
+                 self._tokenize(meta.get("title", "")),
+                 chunk.get("id", "")),
+            )
+
     def rebuild(self, documents: list[dict], split_fn) -> int:
         """全量重建（幂等）：清空 → 写 docs/chunks/FTS。split_fn: doc -> [chunk dict]。
 
@@ -132,36 +203,48 @@ class KnowledgeStore:
             self._con.execute("DELETE FROM knowledge_chunks")
             self._con.execute("DELETE FROM knowledge_docs")
             for doc in documents:
-                doc_id = doc.get("id", "unknown")
-                self._con.execute(
-                    "INSERT OR REPLACE INTO knowledge_docs "
-                    "(doc_id, title, category, source, publish_date, effective_date, "
-                    " content, indexed_at) VALUES (?,?,?,?,?,?,?,?)",
-                    (doc_id, doc.get("title", ""), doc.get("category", ""),
-                     doc.get("source", ""), doc.get("publish_date", ""),
-                     doc.get("effective_date", ""), doc.get("content", ""),
-                     datetime.now(UTC).isoformat()),
-                )
+                self._insert_doc(doc, split_fn)
                 n_docs += 1
-                for chunk in split_fn(doc):
-                    meta = chunk.get("metadata", {})
-                    heading = meta.get("chunk_type", "")
-                    self._con.execute(
-                        "INSERT INTO knowledge_chunks (chunk_id, doc_id, heading, text, chunk_type) "
-                        "VALUES (?,?,?,?,?)",
-                        (chunk.get("id", ""), doc_id, heading,
-                         chunk.get("content", ""), heading),
-                    )
-                    self._con.execute(
-                        "INSERT INTO knowledge_fts (text, heading, title, chunk_id) "
-                        "VALUES (?,?,?,?)",
-                        (self._tokenize(chunk.get("content", "")),
-                         self._tokenize(heading),
-                         self._tokenize(meta.get("title", "")),
-                         chunk.get("id", "")),
-                    )
         logger.info("知识库文档仓重建完成：%d 篇文档 / %d 段落", n_docs, self.chunk_count())
         return n_docs
+
+    def upsert_documents(self, documents: list[dict], split_fn) -> int:
+        """增量写入（语料扩充管线，三期）：按 doc_id 替换，不触碰其他文档。
+
+        删除该 doc 的旧 chunks/FTS 行后再写入——文档修订变短时不会残留
+        已不存在的旧段落（rebuild 是全量语义，不能用于增量入库）。
+        """
+        n = 0
+        with self._con:
+            for doc in documents:
+                doc_id = doc.get("id", "unknown")
+                self._con.execute(
+                    "DELETE FROM knowledge_fts WHERE chunk_id IN "
+                    "(SELECT chunk_id FROM knowledge_chunks WHERE doc_id = ?)",
+                    (doc_id,))
+                self._con.execute(
+                    "DELETE FROM knowledge_chunks WHERE doc_id = ?", (doc_id,))
+                self._insert_doc(doc, split_fn)
+                n += 1
+        logger.info("知识库文档仓增量写入 %d 篇文档（当前共 %d 篇 / %d 段落）",
+                    n, self.doc_count(), self.chunk_count())
+        return n
+
+    def update_expire_date(self, doc_id: str, expire_date: str) -> bool:
+        """更新文档过期日期（版本取代：新政策生效后旧政策标注过期降权）。"""
+        with self._con:
+            cur = self._con.execute(
+                "UPDATE knowledge_docs SET expire_date = ? WHERE doc_id = ?",
+                (expire_date, doc_id))
+        return cur.rowcount > 0
+
+    def list_doc_meta(self) -> list[dict]:
+        """列出全部文档元数据（不含正文）：语料去重 / 版本管理用。"""
+        rows = self._con.execute(
+            "SELECT doc_id, title, category, source, publish_date, effective_date, "
+            "       expire_date, version, content_hash FROM knowledge_docs ORDER BY doc_id"
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     # ------------------------------------------------------------------
     # 查询扩展（医疗同义词）
@@ -221,6 +304,8 @@ class KnowledgeStore:
                 "source": r["source"],
                 "publish_date": r["publish_date"],
                 "effective_date": r["effective_date"],
+                "expire_date": r["expire_date"],
+                "version": r["version"],
                 # 分数语义：命中即 0.6 起，按位次衰减（RRF 决定最终顺序，
                 # 这里只是兼容 0-1 score 的 min_score 过滤）
                 "score": round(0.9 - 0.3 * i / max(1, len(rows)), 4),
@@ -239,7 +324,8 @@ class KnowledgeStore:
         """
         base_sql = (
             "SELECT f.chunk_id AS chunk_id, d.doc_id, c.heading, c.text, "
-            "       d.title, d.category, d.source, d.publish_date, d.effective_date "
+            "       d.title, d.category, d.source, d.publish_date, d.effective_date, "
+            "       d.expire_date, d.version "
             "FROM knowledge_fts f "
             "JOIN knowledge_chunks c ON c.chunk_id = f.chunk_id "
             "JOIN knowledge_docs d ON d.doc_id = c.doc_id "
@@ -278,7 +364,8 @@ class KnowledgeStore:
         """LIKE 兜底：FTS 不可用/无命中时按子串匹配（长词切 3 字滑窗）。"""
         sql = (
             "SELECT c.chunk_id, c.doc_id, c.heading, c.text, "
-            "       d.title, d.category, d.source, d.publish_date, d.effective_date "
+            "       d.title, d.category, d.source, d.publish_date, d.effective_date, "
+            "       d.expire_date, d.version "
             "FROM knowledge_chunks c JOIN knowledge_docs d ON d.doc_id = c.doc_id "
             "WHERE 1=1"
         )
@@ -303,7 +390,8 @@ class KnowledgeStore:
         """回读原文整篇（文章最大教训：检索命中后必须回原文补读）。"""
         row = self._con.execute(
             "SELECT doc_id, title, category, source, publish_date, effective_date, "
-            "       content, indexed_at FROM knowledge_docs WHERE doc_id = ?",
+            "       expire_date, version, content_hash, content, indexed_at "
+            "FROM knowledge_docs WHERE doc_id = ?",
             (doc_id,),
         ).fetchone()
         if row is None:
@@ -311,5 +399,6 @@ class KnowledgeStore:
         return {
             "doc_id": row[0], "title": row[1], "category": row[2],
             "source": row[3], "publish_date": row[4], "effective_date": row[5],
-            "content": row[6], "indexed_at": row[7],
+            "expire_date": row[6], "version": row[7], "content_hash": row[8],
+            "content": row[9], "indexed_at": row[10],
         }

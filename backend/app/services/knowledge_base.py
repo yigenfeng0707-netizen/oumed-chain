@@ -14,6 +14,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 import chromadb
@@ -40,14 +41,32 @@ KB_DISCLAIMER = "以上内容仅供参考，具体以医保经办机构及定点
 KB_NOT_COVERED = "知识库未覆盖该问题，建议咨询医保经办机构或主治医生。"
 
 
+# 过期知识降权系数（过期文档仍可检索，但 RRF 排序乘该系数并标注）
+EXPIRED_DOC_PENALTY = 0.5
+EXPIRED_CITATION_NOTE = "（已过期，请核对最新政策）"
+
+
+def is_expired(expire_date: str, today: date | None = None) -> bool:
+    """文档是否已过期：expire_date（YYYY-MM-DD）早于今天。缺省/非法日期视为未过期。"""
+    if not expire_date:
+        return False
+    try:
+        exp = date.fromisoformat(str(expire_date)[:10])
+    except ValueError:
+        return False
+    return exp < (today or date.today())
+
+
 def format_citation(r: SearchResult) -> str:
-    """引用溯源格式：《标题》（发布日期）· 来源。"""
+    """引用溯源格式：《标题》（发布日期）· 来源（过期文档附过期标注）。"""
     citation = f"《{r.title}》"
     meta = r.metadata or {}
     if meta.get("publish_date"):
         citation += f"（{meta['publish_date']}）"
     if r.source:
         citation += f" · {r.source}"
+    if meta.get("expired") or is_expired(meta.get("expire_date", "")):
+        citation += EXPIRED_CITATION_NOTE
     return citation
 
 
@@ -267,7 +286,11 @@ class KnowledgeBase:
                 evidence.append(c)
             hops_used += 1
 
-        evidence.sort(key=lambda r: r.score, reverse=True)
+        # 合并后的证据按 RRF 有效排序分（含过期降权）重排：原始 score 是各路
+        # 异构分（FTS 位次分 vs 余弦相似度）量纲不同，混排会让过期/低 RRF 段
+        # 靠原始分反超
+        evidence.sort(
+            key=lambda r: (r.metadata.get("rrf_rank", 0.0), r.score), reverse=True)
         return {"results": evidence[:top_k], "hops": hops_used,
                 "judged": len(candidates), "degraded": degraded}
 
@@ -406,6 +429,8 @@ class KnowledgeBase:
         source = doc.get("source", "")
         publish_date = doc.get("publish_date", "")
         effective_date = doc.get("effective_date", "")
+        expire_date = doc.get("expire_date", "")
+        version = doc.get("version", "")
         tags = doc.get("tags", [])
         applicable_to = doc.get("applicable_to", "")
 
@@ -417,6 +442,8 @@ class KnowledgeBase:
             "source": source,
             "publish_date": publish_date,
             "effective_date": effective_date,
+            "expire_date": expire_date,
+            "version": version,
             "tags": ",".join(tags) if isinstance(tags, list) else str(tags),
             "applicable_to": applicable_to,
         }
@@ -565,6 +592,89 @@ class KnowledgeBase:
 
         return total_indexed
 
+    async def mark_expired(self, doc_id: str, expire_date: str) -> bool:
+        """把文档标为过期（版本取代，三期）：同步更新 FTS 文档仓与 Chroma 元数据。
+
+        不重建 chunks——保留原文/要点段落，只在检索时降权并给引用加过期标注。
+        """
+        changed = False
+        if self._store is not None:
+            changed = await asyncio.to_thread(
+                self._store.update_expire_date, doc_id, expire_date)
+        if self._initialized and self._collection is not None:
+            try:
+                res = self._collection.get(where={"doc_id": doc_id}, include=["metadatas"])
+                ids = res.get("ids") or []
+                metas = res.get("metadatas") or []
+                if ids:
+                    new_metas = [{**(m or {}), "expire_date": expire_date} for m in metas]
+                    self._collection.update(ids=ids, metadatas=new_metas)
+                    changed = True
+            except Exception as e:  # noqa: BLE001
+                logger.warning("Chroma 过期标记更新失败 (doc_id=%s): %s", doc_id, e)
+        return changed
+
+    async def upsert_documents(self, documents: list[dict]) -> int:
+        """增量入库（语料扩充管线，三期）：按 doc_id 替换，不重建全库。
+
+        - Chroma：先删该 doc_id 的旧 chunk（避免修订变短后残留），再 upsert 新 chunk；
+        - FTS5 文档仓：走 store.upsert_documents 按 doc_id 替换；
+        - 语义：新语料 / 文档修订版本 / 被 supersedes 的旧文档更新（expire_date）
+          都走这里；失败的批逐条重试跳过坏数据，不拖垮整批。
+
+        Returns: 成功写入 Chroma 的文本块数
+        """
+        if not self._initialized:
+            raise RuntimeError("知识库未初始化，请先调用 initialize()")
+
+        total_indexed = 0
+        for doc in documents:
+            chunks = self._split_document(doc)
+            if not chunks:
+                continue
+            doc_id = doc.get("id", "unknown")
+            try:
+                existing = self._collection.get(where={"doc_id": doc_id}, include=[])
+                old_ids = existing.get("ids") or []
+                if old_ids:
+                    self._collection.delete(ids=old_ids)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("清理旧 chunk 失败 (doc_id=%s): %s", doc_id, e)
+
+            batch_size = 100
+            for batch_start in range(0, len(chunks), batch_size):
+                batch = chunks[batch_start:batch_start + batch_size]
+                texts = [c["content"] for c in batch]
+                ids = [c["id"] for c in batch]
+                metadatas = [c["metadata"] for c in batch]
+                try:
+                    embeddings = self._generate_embeddings(texts)
+                    self._collection.upsert(
+                        ids=ids, documents=texts, embeddings=embeddings,
+                        metadatas=metadatas)
+                    total_indexed += len(batch)
+                except Exception as e:  # noqa: BLE001
+                    logger.error("增量索引批次失败 (doc_id=%s): %s，逐条重试", doc_id, e)
+                    for chunk in batch:
+                        try:
+                            emb = self._generate_embeddings([chunk["content"]])
+                            self._collection.upsert(
+                                ids=[chunk["id"]], documents=[chunk["content"]],
+                                embeddings=emb, metadatas=[chunk["metadata"]])
+                            total_indexed += 1
+                        except Exception as inner_e:  # noqa: BLE001
+                            logger.error("单条增量索引失败 (%s): %s", chunk["id"], inner_e)
+
+        if self._store is not None:
+            try:
+                await asyncio.to_thread(
+                    self._store.upsert_documents, documents, self._split_document)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("FTS5 文档仓增量写入失败（检索降级纯向量）: %s", e)
+
+        logger.info("增量入库完成：%d 篇文档 / %d 个文本块", len(documents), total_indexed)
+        return total_indexed
+
     # ------------------------------------------------------------------
     # 检索
     # ------------------------------------------------------------------
@@ -654,6 +764,9 @@ class KnowledgeBase:
                 "heading": r.get("heading", ""),
                 "publish_date": r.get("publish_date", ""),
                 "effective_date": r.get("effective_date", ""),
+                "expire_date": r.get("expire_date", ""),
+                "version": r.get("version", ""),
+                "expired": is_expired(r.get("expire_date", "")),
                 "score_type": "fts",
             },
         )
@@ -674,11 +787,22 @@ class KnowledgeBase:
                 rrf_scores[key] = rrf_scores.get(key, 0.0) + 1.0 / (k + rank)
                 if key not in best or r.score > best[key].score:
                     best[key] = r
-        ordered = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
+        # 过期知识降权（三期）：过期/被取代文档仍保留（历史问题可能仍问旧政策），
+        # 但排序乘 EXPIRED_DOC_PENALTY 并打 expired 标记供引用标注
+        def _rank_score(item) -> float:
+            r = best[item[0]]
+            if r.metadata.get("expired") or is_expired(r.metadata.get("expire_date", "")):
+                r.metadata["expired"] = True
+                return item[1] * EXPIRED_DOC_PENALTY
+            return item[1]
+
+        ordered = sorted(rrf_scores.items(), key=_rank_score, reverse=True)
         out: list[SearchResult] = []
         for key, rrf in ordered:
             r = best[key]
             r.metadata["rrf"] = round(rrf, 6)
+            # 含过期降权的有效排序分（慢路多跳合并后按它重排，避免混用原始分）
+            r.metadata["rrf_rank"] = round(_rank_score((key, rrf)), 6)
             out.append(r)
         return out
 
@@ -821,6 +945,9 @@ class KnowledgeBase:
                     "tags": meta.get("tags", ""),
                     "publish_date": meta.get("publish_date", ""),
                     "effective_date": meta.get("effective_date", ""),
+                    "expire_date": meta.get("expire_date", ""),
+                    "version": meta.get("version", ""),
+                    "expired": is_expired(meta.get("expire_date", "")),
                     "applicable_to": meta.get("applicable_to", ""),
                     "score_type": score_type,
                 },
