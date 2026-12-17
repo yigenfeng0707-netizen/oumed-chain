@@ -35,7 +35,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.config import settings  # noqa: E402
-from app.services.knowledge_base import KnowledgeBase  # noqa: E402
+from app.services.knowledge_base import KnowledgeBase, format_citation  # noqa: E402
 
 EVAL_JSON = PROJECT_ROOT.parent / "data" / "kb_eval_set.json"
 
@@ -60,7 +60,9 @@ def _p95(latencies: list[float]) -> float:
 
 
 async def run(top_k: int, min_r3: float | None, evidence: bool = False,
-              limit: int | None = None, hops: int = 1, out: str | None = None) -> int:
+              limit: int | None = None, hops: int = 1, out: str | None = None,
+              min_paraphrase_r3: float | None = None,
+              max_p95: float | None = None) -> int:
     eval_data = json.loads(EVAL_JSON.read_text(encoding="utf-8"))
     questions = eval_data["questions"]
     if limit:
@@ -89,6 +91,15 @@ async def run(top_k: int, min_r3: float | None, evidence: bool = False,
     latencies: list[float] = []
     degraded_count = 0
     details: list[dict] = []
+    # 评估闭环（三期）引用/幻觉指标：
+    # - 引用正确率 = 引用指向标准答案文档的次数 / 全部引用文档次数
+    # - 无来源回答占比（幻觉率代理）= 有检索结果却没有任何有效引用（缺标题）的题占比
+    # - 未覆盖声明占比 = 检索为空（应答「知识库未覆盖」不计幻觉）的题占比
+    cited_total = 0
+    cited_correct = 0
+    items_with_results = 0
+    items_with_valid_citation = 0
+    uncited_answer = 0
     t0 = time.time()
 
     for i, item in enumerate(questions):
@@ -106,6 +117,19 @@ async def run(top_k: int, min_r3: float | None, evidence: bool = False,
         else:
             results = await kb.search(q, top_k=top_k, min_score=0.0)
         got_docs = [r.metadata.get("doc_id", "") for r in results]
+        citations = [format_citation(r) for r in results]
+        valid_citations = [
+            c for r, c in zip(results, citations)
+            if (r.title or "").strip() and c.startswith("《") and c != "《》"
+        ]
+        if results:
+            items_with_results += 1
+            cited_total += len(results)
+            cited_correct += sum(1 for d in got_docs if d in expected)
+            if valid_citations:
+                items_with_valid_citation += 1
+            else:
+                uncited_answer += 1
         rank = next((j + 1 for j, d in enumerate(got_docs) if d in expected), None)
         r3 = 1 if rank is not None and rank <= top_k else 0
         mrr = (1.0 / rank) if rank else 0.0
@@ -117,7 +141,9 @@ async def run(top_k: int, min_r3: float | None, evidence: bool = False,
         stat["mrr"] += mrr
         item_detail = {"q": q, "type": typ, "expected": item["expected"],
                        "got": got_docs, "hit": bool(r3), "mrr": mrr,
-                       "degraded": degraded}
+                       "degraded": degraded, "citations": citations,
+                       "cited_docs": got_docs,
+                       "uncited": bool(results) and not valid_citations}
         if evidence:
             item_detail["latency_s"] = round(latencies[-1], 2)
         details.append(item_detail)
@@ -142,6 +168,16 @@ async def run(top_k: int, min_r3: float | None, evidence: bool = False,
         },
         "degraded_count": degraded_count,
         "elapsed_s": round(elapsed, 1),
+        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        # 评估闭环（三期）：引用与幻觉指标
+        "citation_coverage": round(items_with_valid_citation / items_with_results, 4)
+        if items_with_results else 0.0,
+        "citation_precision": round(cited_correct / cited_total, 4)
+        if cited_total else None,
+        "uncited_answer_rate": round(uncited_answer / n, 4) if n else 0.0,
+        "not_covered_rate": round(
+            sum(1 for d in details if not d.get("got") and not d.get("citations")) / n, 4)
+        if n else 0.0,
     }
     if evidence:
         ordered_lat = sorted(latencies)
@@ -156,6 +192,11 @@ async def run(top_k: int, min_r3: float | None, evidence: bool = False,
     for typ, stat in sorted(by_type.items()):
         print(f"  {typ:<10} n={stat['n']:<3} R@{top_k}={stat['hits3'] / stat['n']:.3f} "
               f"MRR={stat['mrr'] / stat['n']:.3f}")
+    prec = result["citation_precision"]
+    print(f"引用: 覆盖率={result['citation_coverage']:.3f} "
+          f"正确率={prec if prec is not None else '—'} "
+          f"无来源回答占比={result['uncited_answer_rate']:.3f} "
+          f"未覆盖占比={result['not_covered_rate']:.3f}")
     if evidence:
         print(f"慢路延迟: p50={result['latency_p50_s']:.2f}s  "
               f"p95={result['latency_p95_s']:.2f}s  max={result['latency_max_s']:.2f}s")
@@ -179,13 +220,33 @@ async def run(top_k: int, min_r3: float | None, evidence: bool = False,
     if evidence and degraded_count == n:
         return 2
 
+    failed = False
     if min_r3 is not None:
         r3 = hits3 / n
         if r3 < min_r3:
             print(f"\n❌ R@{top_k}={r3:.3f} 低于门禁 {min_r3}")
-            return 1
-        print(f"\n✅ R@{top_k}={r3:.3f} 达到门禁 {min_r3}")
-    return 0
+            failed = True
+        else:
+            print(f"\n✅ R@{top_k}={r3:.3f} 达到门禁 {min_r3}")
+    if evidence and min_paraphrase_r3 is not None:
+        para = by_type.get("paraphrase")
+        if para and para["n"]:
+            pr3 = para["hits3"] / para["n"]
+            if pr3 < min_paraphrase_r3:
+                print(f"❌ paraphrase R@{top_k}={pr3:.3f} 低于门禁 {min_paraphrase_r3}")
+                failed = True
+            else:
+                print(f"✅ paraphrase R@{top_k}={pr3:.3f} 达到门禁 {min_paraphrase_r3}")
+        else:
+            print("⚠️ 评测集中没有 paraphrase 题，跳过难题门禁")
+    if evidence and max_p95 is not None:
+        p95 = result["latency_p95_s"]
+        if p95 > max_p95:
+            print(f"❌ 慢路 P95={p95:.2f}s 超过预算 {max_p95}s")
+            failed = True
+        else:
+            print(f"✅ 慢路 P95={p95:.2f}s 在预算 {max_p95}s 内")
+    return 1 if failed else 0
 
 
 def main() -> int:
@@ -197,9 +258,15 @@ def main() -> int:
     parser.add_argument("--hops", type=int, default=1, help="慢路多跳轮数（默认 1）")
     parser.add_argument("--limit", type=int, default=None, help="只跑前 N 题（冒烟）")
     parser.add_argument("--out", type=str, default=None, help="结果 JSON 输出路径")
+    parser.add_argument("--min-paraphrase-r3", type=float, default=None,
+                        help="慢路难题（paraphrase）R@K 门禁（二期验收 ≥0.90）")
+    parser.add_argument("--max-p95", type=float, default=None,
+                        help="慢路 P95 延迟预算秒（二期验收 ≤10）")
     args = parser.parse_args()
     return asyncio.run(run(args.top_k, args.min_r3, evidence=args.evidence,
-                           limit=args.limit, hops=args.hops, out=args.out))
+                           limit=args.limit, hops=args.hops, out=args.out,
+                           min_paraphrase_r3=args.min_paraphrase_r3,
+                           max_p95=args.max_p95))
 
 
 if __name__ == "__main__":
