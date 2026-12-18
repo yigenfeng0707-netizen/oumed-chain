@@ -34,3 +34,6 @@ duckdb>=1.0.0
 
 # 医疗知识库一期：FTS5 中文分词（索引与查询共用同一分词器）
 jieba>=0.42.1
+
+# 医疗知识库三期：语料扩充管线 DOCX 文本抽取（kb_corpus.py 运行时 import docx）
+python-docx>=1.1.0
