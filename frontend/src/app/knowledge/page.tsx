@@ -116,14 +116,58 @@ function renderInline(text: string): ReactNode[] {
   });
 }
 
-/** 回答正文：按行渲染，保留段落结构。 */
+/** 回答正文：按行渲染模型输出的 Markdown 子集（标题 / 分隔线 / 列表 / 加粗），保留段落结构。 */
 function AnswerBody({ text }: { text: string }) {
   const lines = text.split(/\r?\n/);
   return (
-    <div className="space-y-2 text-sm leading-7 text-slate-700">
+    <div className="space-y-1.5 text-sm leading-7 text-slate-700">
       {lines.map((line, i) => {
         const trimmed = line.trim();
         if (!trimmed) return <div key={i} className="h-1" />;
+        // 分隔线（--- / ***）
+        if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
+          return <hr key={i} className="my-2 border-sky-100" />;
+        }
+        // Markdown 标题：# / ## / ###
+        const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (heading) {
+          const level = heading[1].length;
+          const content = renderInline(heading[2]);
+          if (level <= 2) {
+            return (
+              <h4 key={i} className="pt-1 text-[15px] font-bold text-slate-900">
+                {content}
+              </h4>
+            );
+          }
+          return (
+            <h5 key={i} className="pt-0.5 text-sm font-semibold text-slate-800">
+              {content}
+            </h5>
+          );
+        }
+        // 无序列表：- / * / •
+        const bullet = trimmed.match(/^[-*•]\s+(.+)$/);
+        if (bullet) {
+          return (
+            <p key={i} className="flex items-start gap-2 pl-1">
+              <span className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-500" />
+              <span>{renderInline(bullet[1])}</span>
+            </p>
+          );
+        }
+        // 有序列表：保留序号并缩进
+        const ordered = trimmed.match(/^(\d+)[.、)]\s+(.+)$/);
+        if (ordered) {
+          return (
+            <p key={i} className="flex items-start gap-2 pl-1">
+              <span className="shrink-0 font-semibold text-cyan-700">
+                {ordered[1]}.
+              </span>
+              <span>{renderInline(ordered[2])}</span>
+            </p>
+          );
+        }
         return <p key={i}>{renderInline(trimmed)}</p>;
       })}
     </div>
