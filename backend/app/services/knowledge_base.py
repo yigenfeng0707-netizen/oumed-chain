@@ -77,6 +77,30 @@ def ensure_disclaimer(answer: str) -> str:
     return f"{answer.rstrip()}\n\n{KB_DISCLAIMER}"
 
 
+def serialize_result(r: SearchResult, max_chars: int = 600) -> dict:
+    """检索结果 → 前端可展示的证据对象（统一引用/定位/截断规则）。
+
+    - citation 走 format_citation（含发布日期、来源、过期标注）；
+    - doc_id 供「回读原文」入口，chunk_id 供证据定位；
+    - content 截断到 max_chars，避免整篇原文塞进列表响应。
+    """
+    meta = r.metadata or {}
+    content = (r.content or "").strip()
+    if max_chars > 0 and len(content) > max_chars:
+        content = content[:max_chars].rstrip() + "…"
+    return {
+        "title": r.title,
+        "category": r.category,
+        "publish_date": meta.get("publish_date", ""),
+        "source": r.source,
+        "score": round(float(r.score or 0.0), 4),
+        "citation": format_citation(r),
+        "doc_id": meta.get("doc_id", ""),
+        "chunk_id": meta.get("chunk_id", ""),
+        "content": content,
+    }
+
+
 class KnowledgeBase:
     """医保政策知识库服务
 
@@ -1151,9 +1175,17 @@ class KnowledgeBase:
         try:
             count = self._collection.count()
             categories = await self.get_categories()
+            # 原文篇数取 SQLite 知识存储的文档数（容器/本地同源）；存储缺失时退化为 0
+            total_docs = 0
+            if self._store is not None:
+                try:
+                    total_docs = int(self._store.doc_count())
+                except Exception:  # noqa: BLE001
+                    total_docs = 0
             return {
                 "status": "已初始化",
                 "total_chunks": count,
+                "total_documents": total_docs,
                 "categories": categories,
                 "category_count": len(categories),
             }

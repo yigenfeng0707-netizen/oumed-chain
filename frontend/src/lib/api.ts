@@ -1868,3 +1868,110 @@ export async function getHpcvRiskSummary(): Promise<{ total: number; by_level: R
 export async function assessHpcvResident(residentId: string): Promise<{ resident_id: string; score: string | number; level: string; factors: { factor: string; points: number }[]; engine: string; source: string; confidence: number; triage_status?: string } | null> {
   return apiFetch(`/api/cancer/hpcv/${residentId}/assess`, { method: "POST" });
 }
+
+// ==================== 医疗知识库（/knowledge 页面） ====================
+
+/** 知识库单条证据（含引用格式与 doc_id/chunk_id 定位，供回读原文） */
+export interface KbReference {
+  title: string;
+  category: string;
+  publish_date: string;
+  source: string;
+  score: number;
+  citation: string;
+  doc_id: string;
+  chunk_id: string;
+  content: string;
+}
+
+/** 知识库统计（/api/kb/stats） */
+export interface KbStats {
+  available: boolean;
+  status?: string;
+  total_chunks: number;
+  total_documents: number;
+  categories: string[];
+  category_count: number;
+  disclaimer: string;
+}
+
+/** 知识库检索响应（/api/kb/search） */
+export interface KbSearchResponse {
+  query: string;
+  mode: "fast" | "slow";
+  total: number;
+  degraded: boolean;
+  hops: number;
+  judged: number;
+  not_covered: boolean;
+  disclaimer: string;
+  results: KbReference[];
+}
+
+/** 知识库政策参谋问答响应（/api/kb/ask） */
+export interface KbAskResponse {
+  query: string;
+  response: string;
+  disclaimer: string;
+  data: {
+    matched_count?: number;
+    sources?: string[];
+    citations?: string[];
+    references?: KbReference[];
+    top_policy?: string;
+    scores?: number[];
+    not_covered?: boolean;
+    degraded?: boolean;
+    agent_trace?: {
+      steps?: string[];
+      hops?: number;
+      originals_read?: number;
+      evidence_count?: number;
+    };
+  };
+  evidence?: Array<{ type?: string; title?: string; source?: string; citation?: string; score?: number }>;
+}
+
+/** 政策原文整篇（/api/kb/doc/{doc_id}） */
+export interface KbOriginalDoc {
+  doc_id: string;
+  title: string;
+  category?: string;
+  source?: string;
+  publish_date?: string;
+  effective_date?: string;
+  expire_date?: string;
+  content: string;
+  disclaimer?: string;
+}
+
+/** 获取医疗知识库统计（知识库未初始化时返回 available=false 的对象，不返回 null） */
+export async function getKbStats(): Promise<KbStats | null> {
+  return apiFetch<KbStats>("/api/kb/stats");
+}
+
+/** 知识库证据检索：mode=fast 快路三路 RRF；mode=slow 慢路决策模型判证据 + 多跳 */
+export async function searchKb(
+  query: string,
+  options: { mode?: "fast" | "slow"; category?: string; top_k?: number } = {},
+): Promise<KbSearchResponse | null> {
+  const { mode = "fast", category, top_k = 6 } = options;
+  return apiFetch<KbSearchResponse>("/api/kb/search", {
+    method: "POST",
+    body: JSON.stringify({ query, mode, category: category || null, top_k }),
+  });
+}
+
+/** 政策参谋 Agent 问答（慢路判证据 → 回读原文 → 引用 + 免责声明）；慢路 P95 约 7s，超时放宽 */
+export async function askKb(query: string): Promise<KbAskResponse | null> {
+  return apiFetch<KbAskResponse>("/api/kb/ask", {
+    method: "POST",
+    body: JSON.stringify({ query }),
+    signal: AbortSignal.timeout(60000),
+  });
+}
+
+/** 回读政策原文整篇 */
+export async function getKbDoc(docId: string): Promise<KbOriginalDoc | null> {
+  return apiFetch<KbOriginalDoc>(`/api/kb/doc/${encodeURIComponent(docId)}`);
+}

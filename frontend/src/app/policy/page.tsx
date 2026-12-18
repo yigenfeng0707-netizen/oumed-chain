@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -114,14 +115,25 @@ export default function PolicyPage() {
 
       {/* Search Bar */}
       <motion.div {...fadeIn} transition={{ duration: 0.4, delay: 0.15 }}>
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="搜索政策名称、类别..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-11 rounded-xl border-gray-200"
-          />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="搜索政策名称、类别..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-11 rounded-xl border-gray-200"
+            />
+          </div>
+          {/* 知识库检索入口：按问题查政策原文证据（可溯源/可回读原文） */}
+          <Link
+            href="/knowledge"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-4 text-sm font-medium text-white shadow-md shadow-cyan-500/20 transition-colors hover:from-cyan-600 hover:to-sky-600"
+          >
+            <BookOpen className="h-4 w-4" />
+            医疗知识库问答
+            <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       </motion.div>
 

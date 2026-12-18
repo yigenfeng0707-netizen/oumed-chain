@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { ChatInput } from "@/components/chat-input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Shield, Heart, FileText, BookOpen, Bot, User, Paperclip, Sparkles, Loader2, Brain, Pill, CheckCircle2, Target } from "lucide-react";
+import { Shield, Heart, FileText, BookOpen, Library, Bot, User, Paperclip, Sparkles, Loader2, Brain, Pill, CheckCircle2, Target } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { sendChatMessage, sendComplexChat, uploadBodyDocument, prereviewUploaded, scanDrug, registerDrug, type BodyUploadResult, type DrugInfo } from "@/lib/api";
 import { useUser } from "@/lib/user-context";
@@ -39,6 +40,8 @@ const quickActions = [
   { icon: Heart, label: "健康风险评估", prompt: "帮我做健康风险评估", color: "bg-green-500/10 text-green-600" },
   { icon: Brain, label: "脑电健康评估", prompt: "帮我做脑电健康评估", color: "bg-purple-500/10 text-purple-600" },
   { icon: BookOpen, label: "政策匹配查询", prompt: "帮我查询匹配的医保政策", color: "bg-indigo-500/10 text-indigo-600" },
+  // 医疗知识库独立页面入口：检索政策原文证据 + 政策参谋问答（可溯源/可回读原文）
+  { icon: Library, label: "医疗知识库", prompt: "", id: "knowledge-base", color: "bg-cyan-500/10 text-cyan-600" },
   // 第 6 个入口：打开药品照片选择器，识别结果进入对话流（第 11 步）
   { icon: Pill, label: "药品识别", prompt: "", id: "drug-scan", color: "bg-emerald-500/10 text-emerald-600" },
   { icon: Target, label: "泛癌风险评估", prompt: "帮我评估患癌风险", color: "bg-rose-500/10 text-rose-600" },
@@ -108,6 +111,7 @@ function detectMultiIntent(message: string): boolean {
 }
 
 export default function HomePage() {
+  const router = useRouter();
   const [messages, setMessages] = useState<Message[]>([]);
   const [isSending, setIsSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -491,10 +495,14 @@ export default function HomePage() {
     ]);
   };
 
-  /** 快捷入口：药品识别打开照片选择器，其余走聊天 */
+  /** 快捷入口：药品识别打开照片选择器，医疗知识库跳转独立页面，其余走聊天 */
   const handleQuickAction = (action: { prompt: string; id?: string }) => {
     if (action.id === "drug-scan") {
       drugInputRef.current?.click();
+      return;
+    }
+    if (action.id === "knowledge-base") {
+      router.push("/knowledge");
       return;
     }
     handleSend(action.prompt);
@@ -792,7 +800,9 @@ function WelcomeScreen({ onAction, userName, userConditions }: { onAction: (acti
             </div>
             <div>
               <p className="text-sm font-semibold text-slate-700">{action.label}</p>
-              <p className="mt-1 text-xs text-slate-400">一键开始</p>
+              <p className="mt-1 text-xs text-slate-400">
+                {action.id === "knowledge-base" ? "查政策原文" : "一键开始"}
+              </p>
             </div>
           </motion.button>
         ))}

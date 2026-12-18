@@ -24,6 +24,7 @@ const PATIENT_PAGES = [
   "/cancer",
   "/claims",
   "/policy",
+  "/knowledge",
   "/security",
 ] as const;
 

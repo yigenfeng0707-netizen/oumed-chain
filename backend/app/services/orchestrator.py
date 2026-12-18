@@ -20,6 +20,7 @@ from app.services.knowledge_base import (
     SearchResult,
     ensure_disclaimer,
     format_citation,
+    serialize_result,
 )
 from app.services.llm_service import LLMService
 
@@ -950,6 +951,8 @@ class Orchestrator:
                         "matched_count": len(search_results),
                         "sources": sources,
                         "citations": citations,
+                        # 医疗知识库页面（/knowledge）展示用：证据对象（含 doc_id 供回读原文）
+                        "references": [serialize_result(r) for r in search_results[:5]],
                         "top_policy": search_results[0].title if search_results else "",
                         "scores": [round(r.score, 4) for r in search_results[:5]],
                         "agent_trace": {
@@ -985,6 +988,13 @@ class Orchestrator:
                     "top_policy": search_results[0].title,
                     "sources": [f"{r.title}（{r.source}）" for r in search_results[:3]],
                     "citations": [format_citation(r) for r in search_results[:3]],
+                    "references": [serialize_result(r) for r in search_results[:5]],
+                    "agent_trace": {
+                        "steps": [f"search_kb:{search_mode}", "llm_fallback:template"],
+                        "hops": slow_hops,
+                        "originals_read": 0,
+                        "evidence_count": len(search_results),
+                    },
                 },
                 "evidence": [
                     {"type": "policy_source", "title": r.title, "source": r.source,
@@ -998,7 +1008,8 @@ class Orchestrator:
             return {
                 "response": f"{KB_NOT_COVERED}\n\n{KB_DISCLAIMER}",
                 "data": {"matched_count": 0, "sources": [], "citations": [],
-                         "top_policy": "", "scores": [], "not_covered": True},
+                         "references": [], "top_policy": "", "scores": [],
+                         "not_covered": True},
                 "evidence": [],
             }
 

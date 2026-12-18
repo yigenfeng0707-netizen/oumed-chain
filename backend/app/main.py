@@ -33,6 +33,7 @@ from app.routers import (
     health_profile,
     hpcv,
     imaging,
+    kb,
     marketplace,
     ontology,
     payments,
@@ -181,6 +182,7 @@ app.include_router(coverage.router)
 app.include_router(claims.router)
 app.include_router(health_profile.router)
 app.include_router(policy.router)
+app.include_router(kb.router)
 app.include_router(security.router)
 app.include_router(federation.router)
 app.include_router(federation_nodes.router)
