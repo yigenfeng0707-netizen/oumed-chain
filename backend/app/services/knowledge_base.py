@@ -232,6 +232,12 @@ class KnowledgeBase:
     # 判别提示词约 8K 字符，关闭思考后单次判别 1–2s，延迟可控。
     EVIDENCE_CANDIDATE_POOL = 80
 
+    # 单次证据判别的超时预算（秒）：关闭思考后判别正常 0.3-0.6s（长尾 1-2s），
+    # 4s 留足 6-8 倍余量；网关偶发长尾（实测出现过单次 56s）时按「慢路绝不
+    # 阻塞」约束降级快路候选。超时上限取 4s 是为保证两轮判别都命中长尾时
+    # 总延迟仍约 2.4s 检索 + 8s 超时 ≈ 10s，不击穿 P95 ≤ 10s 预算。
+    EVIDENCE_JUDGE_TIMEOUT = 4.0
+
     EVIDENCE_PROMPT = """你是医疗知识库的证据判别器。给定一个用户问题和若干候选段落（编号），
 判断每个段落是否为回答该问题的【必要证据】。
 
@@ -275,11 +281,23 @@ class KnowledgeBase:
             return {"results": [], "hops": 0, "judged": 0, "degraded": False}
 
         evidence, degraded = await self._judge_evidence(query, candidates, llm)
+        if degraded:
+            # 降级为快路候选时剔除零相关近邻（向量相似度被截断为 0 且无 FTS
+            # 命中的纯兜底结果）：离题问题（如「今天天气怎么样」）不应拿 0 分
+            # 段落充当知识库证据作答，应保持「知识库未覆盖」/ 目录兜底。
+            evidence = [r for r in evidence if r.score > 0.0]
         hops_used = 0
         seen = {c.metadata.get("chunk_id") for c in evidence}
+        hop_evidence: list[SearchResult] = []
+
+        # 首轮证据按 RRF 有效排序分（含过期降权）排序：原始 score 是各路
+        # 异构分（FTS 位次分 vs 余弦相似度）量纲不同，混排会让过期/低 RRF 段
+        # 靠原始分反超
+        evidence.sort(
+            key=lambda r: (r.metadata.get("rrf_rank", 0.0), r.score), reverse=True)
 
         # 多跳：从证据段落提取扩展词（不在原问题里的高频信息词）再召回一轮，
-        # 新候选重新判证据（文章：新候选连同上轮高分段落一起交给决策模型重判）
+        # 新候选单独判证据后作为「补充证据」追加在首轮证据之后。
         for _ in range(max(0, hops)):
             if not evidence:
                 break
@@ -297,17 +315,19 @@ class KnowledgeBase:
                 break
             hop_judged, hop_degraded = await self._judge_evidence(hop_query, hop_new, llm)
             degraded = degraded or hop_degraded
+            # 坑（已修）：两轮召回的 rrf_rank 来自不同候选池（80 vs 30），
+            # 绝对分不可比——若把多跳证据与首轮证据直接按 rrf_rank 混排，
+            # 第二轮的高分段落会反超首轮已判定的必要证据（实测把
+            # 「困难群体大病倾斜政策」顶成医疗救助、「定点药店报销」顶成
+            # 双通道）。因此多跳证据只在轮内排序后追加，首轮必要证据优先。
+            hop_judged.sort(
+                key=lambda r: (r.metadata.get("rrf_rank", 0.0), r.score), reverse=True)
             for c in hop_judged:
                 seen.add(c.metadata.get("chunk_id"))
-                evidence.append(c)
+                hop_evidence.append(c)
             hops_used += 1
 
-        # 合并后的证据按 RRF 有效排序分（含过期降权）重排：原始 score 是各路
-        # 异构分（FTS 位次分 vs 余弦相似度）量纲不同，混排会让过期/低 RRF 段
-        # 靠原始分反超
-        evidence.sort(
-            key=lambda r: (r.metadata.get("rrf_rank", 0.0), r.score), reverse=True)
-        return {"results": evidence[:top_k], "hops": hops_used,
+        return {"results": (evidence + hop_evidence)[:top_k], "hops": hops_used,
                 "judged": len(candidates), "degraded": degraded}
 
     async def _judge_evidence(self, query: str, candidates: list, llm) -> tuple[list, bool]:
@@ -332,14 +352,20 @@ class KnowledgeBase:
         from app.services.llm_service import disable_thinking_kwargs
 
         chat_kwargs = disable_thinking_kwargs(llm.chat, temperature=0.0)
+        timeout = self.EVIDENCE_JUDGE_TIMEOUT
         try:
-            resp = await llm.chat(
-                [{"role": "user", "content": prompt}], **chat_kwargs)
+            resp = await asyncio.wait_for(
+                llm.chat([{"role": "user", "content": prompt}], **chat_kwargs),
+                timeout=timeout,
+            )
             data = json.loads(self._extract_json(resp))
             ids = {int(x) for x in data.get("evidence", [])}
             picked = [r for i, r in enumerate(candidates, start=1) if i in ids]
             logger.info("证据判别：%d/%d 段落被判为必要证据", len(picked), len(candidates))
             return picked, False
+        except (asyncio.TimeoutError, TimeoutError):
+            logger.warning("证据判别超时（>%.1fs，降级返回快路候选）", timeout)
+            return candidates, True
         except Exception as e:  # noqa: BLE001
             logger.warning("证据判别失败（降级返回快路候选）: %s", e)
             return candidates, True
@@ -740,22 +766,36 @@ class KnowledgeBase:
             except Exception as e:  # noqa: BLE001
                 logger.warning("FTS5 检索失败（降级纯向量）: %s", e)
 
-        # 2. 向量相似度检索
+        # 2. 查询嵌入只算一次：向量路与关键词路（Chroma where_document 查询）
+        #    共用。默认 ONNX 嵌入单次约 0.8-1s，旧实现对关键词每个词各调一次
+        #    query_texts（多跳查询含 5 个扩展词时嵌 6-7 次），把单次 search
+        #    从 ~1s 拖到 7-9s，直接击穿慢路 P95 ≤ 10s 预算。
+        query_embedding: list[float] | None = None
+        if self._collection is not None:
+            try:
+                query_embedding = (await asyncio.to_thread(
+                    self._generate_embeddings, [query]))[0]
+            except Exception as e:  # noqa: BLE001
+                logger.error("查询嵌入生成失败: %s", e)
+
+        # 3. 向量相似度检索
         vector_results = await asyncio.to_thread(
-            self._vector_search, query, top_k * 2, category
+            self._vector_search, query, top_k * 2, category, query_embedding
         )
 
-        # 3. 关键词检索
-        keyword_results = self._keyword_search(query, top_k * 2, category)
+        # 4. 关键词检索（放到线程池，避免同步 Chroma 查询阻塞事件循环）
+        keyword_results = await asyncio.to_thread(
+            self._keyword_search, query, top_k * 2, category, query_embedding
+        )
 
-        # 4. RRF 三路融合（Reciprocal Rank Fusion：各路名次倒数求和，
+        # 5. RRF 三路融合（Reciprocal Rank Fusion：各路名次倒数求和，
         #    无需把异构分数拉到同一量纲——文章 SAG 同款融合思路）
         merged = self._rrf_fuse([fts_results, vector_results, keyword_results])
 
-        # 5. 过滤低分结果（score 保留各路原始 0-1 分）
+        # 6. 过滤低分结果（score 保留各路原始 0-1 分）
         candidates = [r for r in merged if r.score >= min_score]
 
-        # 6. 文档分散：同一文档最多 2 个 chunk 进 top-k——避免单文档多段
+        # 7. 文档分散：同一文档最多 2 个 chunk 进 top-k——避免单文档多段
         #    占满名额（SAG-Wiki 教训：R@K 是文档级指标，chunk 级堆叠会假性
         #    挤掉其他相关文档）
         final: list[SearchResult] = []
@@ -846,13 +886,17 @@ class KnowledgeBase:
             logger.warning("知识库预热失败（首次检索时会再尝试加载）: %s", e)
             return False
 
-    def _vector_search(self, query: str, n_results: int, category: str = None) -> list[SearchResult]:
-        """向量相似度检索"""
-        try:
-            query_embedding = self._generate_embeddings([query])[0]
-        except Exception as e:
-            logger.error("查询嵌入生成失败: %s", e)
-            return []
+    def _vector_search(self, query: str, n_results: int, category: str = None,
+                       query_embedding: list[float] | None = None) -> list[SearchResult]:
+        """向量相似度检索（query_embedding 可由 search 预计算后复用）"""
+        if query_embedding is None:
+            if self._collection is None:
+                return []
+            try:
+                query_embedding = self._generate_embeddings([query])[0]
+            except Exception as e:
+                logger.error("查询嵌入生成失败: %s", e)
+                return []
 
         where_filter = None
         if category:
@@ -871,8 +915,15 @@ class KnowledgeBase:
 
         return self._parse_chroma_results(results, score_type="vector")
 
-    def _keyword_search(self, query: str, n_results: int, category: str = None) -> list[SearchResult]:
-        """关键词检索（利用 ChromaDB 的 where_document 过滤）"""
+    def _keyword_search(self, query: str, n_results: int, category: str = None,
+                        query_embedding: list[float] | None = None) -> list[SearchResult]:
+        """关键词检索（利用 ChromaDB 的 where_document 过滤）
+
+        query_embedding 由 search 传入时直接用 query_embeddings 查询（Chroma
+        仍按查询向量相似度排序），不再为每个关键词单独调 query_texts 重新嵌入。
+        """
+        if self._collection is None:
+            return []
         # 提取查询中的关键词（简单分词：去除停用词，按字/词切分）
         keywords = self._extract_keywords(query)
         if not keywords:
@@ -890,13 +941,18 @@ class KnowledgeBase:
                 combined_where = where_filter
                 if where_filter:
                     combined_where = {"$and": [where_filter, {"document": doc_filter}]}
+                if query_embedding is not None:
+                    embed_kwargs = {"query_embeddings": [query_embedding]}
+                else:
+                    # 查询嵌入生成失败的兜底：仅嵌一次原查询，不逐词重嵌
+                    embed_kwargs = {"query_texts": [query]}
 
                 results = self._collection.query(
-                    query_texts=[kw],
                     n_results=n_results,
                     where=combined_where,
                     where_document={"$contains": kw},
                     include=["documents", "metadatas", "distances"],
+                    **embed_kwargs,
                 )
                 search_results.extend(self._parse_chroma_results(results, score_type="keyword"))
             except Exception as e:

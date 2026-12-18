@@ -7,7 +7,9 @@
 - JSON 容错：围栏/杂文本都能解析
 """
 
+import asyncio
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -119,3 +121,73 @@ def test_evidence_prompt_covers_paraphrase_guidance():
     prompt = KnowledgeBase.EVIDENCE_PROMPT
     assert "近义说法" in prompt or "口语" in prompt
     assert "空数组" in prompt
+
+
+async def test_judge_timeout_degrades_without_blocking(kb):
+    """判别调用超时（网关长尾）→ 立即降级返回快路候选，绝不阻塞。"""
+
+    class SlowLLM:
+        async def chat(self, messages, temperature=0.0, **kwargs):
+            await asyncio.sleep(2)
+            return '{"evidence": [1]}'
+
+    kb.EVIDENCE_JUDGE_TIMEOUT = 0.05
+    t0 = time.perf_counter()
+    out = await kb.search_evidence("异地就医怎么备案", top_k=5, llm=SlowLLM(), hops=0)
+    assert out["degraded"] is True
+    assert out["results"]
+    assert time.perf_counter() - t0 < 1.0  # 不被 2s 慢调用拖住
+
+
+async def test_degraded_drops_zero_relevance_neighbors(kb):
+    """降级快路候选剔除 0 分兜底近邻：离题问题应返回空（知识库未覆盖）。"""
+    from app.services.knowledge_base import SearchResult
+
+    async def fake_search(*args, **kwargs):
+        return [SearchResult(content="无关段落", source="", title="无关", category="",
+                             score=0.0, metadata={"chunk_id": "x", "doc_id": "d"})]
+
+    kb.search = fake_search
+    out = await kb.search_evidence("今天天气怎么样", top_k=5, llm=None, hops=0)
+    assert out["degraded"] is True
+    assert out["results"] == []
+
+
+async def test_hop_evidence_appended_after_first_round(kb):
+    """多跳补充证据不能反超首轮必要证据（两轮 rrf_rank 来自不同候选池不可比）。"""
+    first = await kb.search("异地就医怎么备案", top_k=80, min_score=0.0, per_doc_limit=0)
+    first_chunk = first[0].metadata["chunk_id"]
+    llm = FakeLLM(['{"evidence": [1]}', '{"evidence": [1]}'])
+    out = await kb.search_evidence("异地就医怎么备案", top_k=2, llm=llm, hops=1)
+    assert out["results"][0].metadata["chunk_id"] == first_chunk
+    assert len(out["results"]) == 2
+    # 第二条来自多跳补充轮（与首轮选定段落不同）
+    assert out["results"][1].metadata["chunk_id"] != first_chunk
+
+
+async def test_search_embeds_query_once_for_vector_and_keywords():
+    """向量路与关键词路共用一次查询嵌入，不逐关键词重嵌（慢路延迟优化）。"""
+    kb = KnowledgeBase(embedding_api_key="", embedding_base_url="", embedding_model="")
+    kb._initialized = True
+
+    class FakeCollection:
+        def __init__(self):
+            self.calls: list[dict] = []
+
+        def query(self, **kwargs):
+            self.calls.append(kwargs)
+            return {"documents": [[]], "metadatas": [[]],
+                    "distances": [[]], "ids": [[]]}
+
+    fc = FakeCollection()
+    kb._collection = fc
+    embed_calls: list[list[str]] = []
+    kb._generate_embeddings = lambda texts: (
+        embed_calls.append(list(texts)) or [[0.1, 0.2]])
+
+    out = await kb.search("定点药店 报销", top_k=5, min_score=0.0)
+    assert out == []
+    assert embed_calls == [["定点药店 报销"]]  # 一次查询只嵌入一次
+    assert len(fc.calls) >= 2  # 向量路 1 次 + 关键词路每次 1 次
+    assert all("query_embeddings" in c for c in fc.calls)
+    assert all("query_texts" not in c for c in fc.calls)
