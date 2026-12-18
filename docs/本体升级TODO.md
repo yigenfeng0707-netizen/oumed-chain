@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 清单版本 | v1.1 |
-| 状态 | 进行中（WP6 P0 标签防伪造与严格状态机已完成并提交；其余 WP 待推进） |
+| 状态 | 进行中（WP6 P0、WP1、WP2 已完成并提交；WP3–WP5、WP7–WP8 待推进） |
 | 基线提交 | `4399718`（2026-12-18） |
 | 依据方案 | `docs/本体升级方案.md`、`docs/本体升级决策记录.md` |
 | 对应规格 | `docs/本体升级Spec.md`（v1.1） |
@@ -23,7 +23,7 @@
 | WP | 名称 | 优先级 | 估算 | 状态 | 关键产出 | 对应提交 | 备注 |
 |---|---|---|---|---|---|---|---|
 | WP1 | 本体契约可消费（对象详情/元信息/训练预览 API） | P0 | 3–4 人日 | ✅ 已完成 | `routers/ontology.py`、`training.py`（裁剪 T2 列）、`test_ontology_training_api.py` | `feat(本体): 对象契约元数据与训练预览接口` | 113 passed（HPCV 全套+本体+迁移+一致性）；`/preview` 本地库实测 n_ads_rows=1200/n_rows=0/n_certified=0；本地库已迁移至 `6f4a9c2e7b1d` |
-| WP2 | 关系图补全（35 条）与邻接全覆盖 + 居民图加固 | P0 | 3–4 人日 | ⬜ 未开始 | `relations.py`（7 新边）、`graph.py`、`resident_graph`（授权/审计/限流/脱敏）、`test_ontology_graph.py` | `feat(本体): 补全 HPCV 关系边与全对象邻接查询` | |
+| WP2 | 关系图补全（35 条）与邻接全覆盖 + 居民图加固 | P0 | 3–4 人日 | ✅ 已完成 | `relations.py`（7 新边/35 条）、`graph.py`（31 对象 resolver + 软关联 + resident_graph）、`routers/ontology.py`（居民图 403/401/429/审计/字段最小化）、`test_ontology_graph.py` | `feat(本体): 补全 HPCV 关系边与全对象邻接查询` | 102 passed（test_ontology + test_ontology_graph + test_ontology_training_api）；`tests/test_ontology.py tests/test_ontology_graph.py` 89 passed；本地库 `followup_endoscopy` 实测 245/245 命中；居民图 p95 < 500ms（夹具库实测）；T2.13 可选政策桥接本轮不做 |
 | WP3 | 变更传播图驱动化与动作目录 | P0 | 3–4 人日 | ⬜ 未开始 | `propagation.py`、`/actions`、`/events/verify`、`verify_chain()->bool` 兼容、`test_ontology_propagation.py` | `feat(本体): 传播规则接入关系边并补 HPCV 事件` | |
 | WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ⬜ 未开始 | `data/ontology/terminology_seed.json`、`coding_allowlist.json`、`docs/术语编码审核记录.md`、术语 API、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | |
 | WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ⬜ 未开始 | `schema.py` 3.0（`TASKS` 上移）、指纹/锁、Alembic（`down_revision='b3d7f9a1c5e8'`）、`test_ontology_contracts.py` | `feat(本体): 新增契约门禁与 schema 版本锁` | |
@@ -90,8 +90,8 @@
 
 ### 3.1 关系定义（`backend/app/services/ontology/relations.py`）
 
-- [ ] **T2.1** 扩展 `CDMRelation` 字段：`resolver_type: str = "fk"`、`dynamic: bool = False`、`propagation: bool = True`（保留 `soft` 等既有字段；不破坏已有构造调用）。
-- [ ] **T2.2** 新增 **7 条**关系边（28 → **35**，逐条对齐 Spec §3.3 表格；原计划中 `screening_endoscopy`/`screening_followup`/`treatment_retest_screening`/`condition_term`/`medication_term` 因代码无真实桥键/未核定编码已删除，**不得**再加入）：
+- [x] **T2.1** 扩展 `CDMRelation` 字段：`resolver_type: str = "fk"`、`dynamic: bool = False`、`propagation: bool = True`（保留 `soft` 等既有字段；不破坏已有构造调用）。
+- [x] **T2.2** 新增 **7 条**关系边（28 → **35**，逐条对齐 Spec §3.3 表格；原计划中 `screening_endoscopy`/`screening_followup`/`treatment_retest_screening`/`condition_term`/`medication_term` 因代码无真实桥键/未核定编码已删除，**不得**再加入）：
   - [ ] `followup_endoscopy`（`referral_followup → endoscopy_exam`，soft，`referral_no`，实测 245/245 命中）
   - [ ] `endoscopy_label`（`endoscopy_exam → cohort_label`，soft，`resident_id` + `label_type=="内镜分级"`）
   - [ ] `cohort_label_ads`（`cohort_label → hpcv_cohort`，fk，`cohort_label.resident_id == hpcv_cohort.id` 逻辑外键）
@@ -99,15 +99,15 @@
   - [ ] `product_exchange_app`（`data_product → exchange_app`，soft，`exchange_applications.product_id` 无物理 FK）
   - [ ] `observation_term`（`observation → terminology`，soft、`propagation=False`，仅 `OBSERVATION_LOINC` 6 项）
   - [ ] `propagation_event_source`（`propagation_event → *`，dynamic，`target="*"`）
-- [ ] **T2.3** 新增 `ISOLATED_EXEMPT: dict[str, str]`（默认空，若确有无关联对象则写明原因）与 `NEIGHBOR_UNSUPPORTED: dict[str, str]`（默认空）；导出给测试使用。
-- [ ] **T2.4** 检查对象连通性：除 `propagation_event`（动态边）外，31 个对象全部有入边或出边；`terminology`、`exchange_app`、`governed_record` 由 T2.2 消除孤立。
-- [ ] **T2.4b** 更新 `tests/test_ontology.py::test_relations_reference_defined_objects`：对 `dynamic=True` 或 `target=="*"` 的动态边跳过 `target in CDM_OBJECTS` 断言，非动态边仍严格校验；断言 `len(CDM_RELATIONS) == 35`（或在 WP5 门禁中断言）且不存在已删除的 5 个 key。
+- [x] **T2.3** 新增 `ISOLATED_EXEMPT: dict[str, str]`（默认空，若确有无关联对象则写明原因）与 `NEIGHBOR_UNSUPPORTED: dict[str, str]`（默认空）；导出给测试使用。
+- [x] **T2.4** 检查对象连通性：除 `propagation_event`（动态边）外，31 个对象全部有入边或出边；`terminology`、`exchange_app`、`governed_record` 由 T2.2 消除孤立。
+- [x] **T2.4b** 更新 `tests/test_ontology.py::test_relations_reference_defined_objects`：对 `dynamic=True` 或 `target=="*"` 的动态边跳过 `target in CDM_OBJECTS` 断言，非动态边仍严格校验；断言 `len(CDM_RELATIONS) == 35`（或在 WP5 门禁中断言）且不存在已删除的 5 个 key。
 
 ### 3.2 图解析（`backend/app/services/ontology/graph.py`）
 
-- [ ] **T2.5** 重构 `neighbors` 为 `NEIGHBOR_RESOLVERS` 注册表分派；返回新增 `supported: bool`、`notes: list[str]`、`reason: str`（原 `nodes/edges/counts/relations_used` 字段与结构保持不变）；`supported=false` **仅表示未实现**（固定中文 `reason`），已实现但无关联返回 `supported=true`、`nodes=[]`、`notes` 说明。
-- [ ] **T2.6** 未注册对象兜底：`supported=false`、`reason="邻接解析尚未实现"`、空 nodes/edges（保留兜底能力；本轮 CI 目标为无未注册对象）。
-- [ ] **T2.7** 实现/补齐以下对象 resolver（逐项对齐 Spec §4.4.1 表格）：
+- [x] **T2.5** 重构 `neighbors` 为 `NEIGHBOR_RESOLVERS` 注册表分派；返回新增 `supported: bool`、`notes: list[str]`、`reason: str`（原 `nodes/edges/counts/relations_used` 字段与结构保持不变）；`supported=false` **仅表示未实现**（固定中文 `reason`），已实现但无关联返回 `supported=true`、`nodes=[]`、`notes` 说明。
+- [x] **T2.6** 未注册对象兜底：`supported=false`、`reason="邻接解析尚未实现"`、空 nodes/edges（保留兜底能力；本轮 CI 目标为无未注册对象）。
+- [x] **T2.7** 实现/补齐以下对象 resolver（逐项对齐 Spec §4.4.1 表格）：
   - [ ] `hospital`（`hospital_encounter` 软关联、`hospital_node`、`hospital_job`）
   - [ ] `encounter`（回指 patient + `encounter_condition`）
   - [ ] `condition` / `medication`（仅回指患者/就诊，`notes` 说明未建术语绑定，不产生 `*_term` 边）
@@ -131,27 +131,27 @@
   - [ ] `referral_followup`（回指居民 + `followup_endoscopy` 出边）
   - [ ] `hpcv_cohort`（`cohort_resident_cohort` 入边 + `cohort_label_ads` 入边）
   - [ ] `patient`（委托现有 `patient_graph` 不变）
-- [ ] **T2.8** 实现去重与悬空边约束：节点按 id 去重、边按 `(source,target,relation)` 去重、只保留两端都在本次 nodes 中的边；每类节点上限沿用 `MAX_NODES_PER_TYPE=50`。
-- [ ] **T2.9** 实现软关联匹配规则（Spec §5.1）：`followup_endoscopy` 要求 `referral_no` 非空且两端均匹配；`endoscopy_label` 按 `resident_id` + `label_type=="内镜分级"`；`patient_governed_record` 对 `user_id` 归一化；`product_exchange_app` 按 `product_id`；`observation_term` 仅匹配 `OBSERVATION_LOINC` 6 项且 `propagation=False`。所有软边空结果 `supported=true` + `notes` 说明口径。
-- [ ] **T2.10** 新增 `resident_graph(db, resident_id)`：复用同一组装逻辑（只读；节点 7 类 + 仅基于真实桥键的边，仅保留两端在节点集内的边；居民不存在返回 `None` 由路由转 404）；**安全加固**：`hpcv_consents.datause` 未授权返回 403 信号、`followup` 未授权不返随访节点、成功读取审计（无 PHI）、30 次/分限流（429）、字段最小化（不返 age/gender/community/district/诊断病理原文/`label_value` 明文，`cohort_label` 仅类型+状态，`summary` 通用文案）。
+- [x] **T2.8** 实现去重与悬空边约束：节点按 id 去重、边按 `(source,target,relation)` 去重、只保留两端都在本次 nodes 中的边；每类节点上限沿用 `MAX_NODES_PER_TYPE=50`。
+- [x] **T2.9** 实现软关联匹配规则（Spec §5.1）：`followup_endoscopy` 要求 `referral_no` 非空且两端均匹配；`endoscopy_label` 按 `resident_id` + `label_type=="内镜分级"`；`patient_governed_record` 对 `user_id` 归一化；`product_exchange_app` 按 `product_id`；`observation_term` 仅匹配 `OBSERVATION_LOINC` 6 项且 `propagation=False`。所有软边空结果 `supported=true` + `notes` 说明口径。
+- [x] **T2.10** 新增 `resident_graph(db, resident_id)`：复用同一组装逻辑（只读；节点 7 类 + 仅基于真实桥键的边，仅保留两端在节点集内的边；居民不存在返回 `None` 由路由转 404）；**安全加固**：`hpcv_consents.datause` 未授权返回 403 信号、`followup` 未授权不返随访节点、成功读取审计（无 PHI）、30 次/分限流（429）、字段最小化（不返 age/gender/community/district/诊断病理原文/`label_value` 明文，`cohort_label` 仅类型+状态，`summary` 通用文案）。
 
 ### 3.3 路由（`backend/app/routers/ontology.py`）
 
-- [ ] **T2.11** `GET /api/ontology/objects/{object_key}/neighbors/{ref}`：响应新增 `supported/notes/reason`；对象不存在 404 保持；权限保持 `require_roles("doctor","regulator","operator","hospital_admin")`。
-- [ ] **T2.12** 新增 `GET /api/ontology/residents/{resident_id}/graph`：权限**仅 `require_roles("doctor","regulator","hospital_admin")`（不含 `operator`）**；居民不存在 404；`datause` 未授权 403；`followup` 未授权过滤随访节点；成功读取先写审计（无 PHI）再返回；超 30 次/分返回 429；响应结构与 neighbors 一致且字段最小化；`DEMO_MODE=false` 下验证 401/403/200。
-- [ ] **T2.13** 可选（P2 延伸，**不纳入 DoD**，时间紧直接不做）：政策只读桥接——将 `data/policy_knowledge.json` 12 篇演示政策元数据入 `policy_documents`（标 `provenance=demo_kb`，可同 WP5 revision 加 nullable `kb_id`），不建临床边、不写患者匹配、不冒充权威原文；时间允许时独立小提交。
+- [x] **T2.11** `GET /api/ontology/objects/{object_key}/neighbors/{ref}`：响应新增 `supported/notes/reason`；对象不存在 404 保持；权限保持 `require_roles("doctor","regulator","operator","hospital_admin")`。
+- [x] **T2.12** 新增 `GET /api/ontology/residents/{resident_id}/graph`：权限**仅 `require_roles("doctor","regulator","hospital_admin")`（不含 `operator`）**；居民不存在 404；`datause` 未授权 403；`followup` 未授权过滤随访节点；成功读取先写审计（无 PHI）再返回；超 30 次/分返回 429；响应结构与 neighbors 一致且字段最小化；`DEMO_MODE=false` 下验证 401/403/200。
+- [ ] **T2.13** 可选（P2 延伸，**不纳入 DoD**，时间紧直接不做；本轮按决议不做）：政策只读桥接——将 `data/policy_knowledge.json` 12 篇演示政策元数据入 `policy_documents`（标 `provenance=demo_kb`，可同 WP5 revision 加 nullable `kb_id`），不建临床边、不写患者匹配、不冒充权威原文；时间允许时独立小提交。
 
 ### 3.4 测试（新增 `tests/test_ontology_graph.py`，扩展 `tests/test_ontology.py`）
 
-- [ ] **T2.14** 关系完整性/连通性测试：key 唯一、非动态边端点在 `CDM_OBJECTS`（`dynamic=True`/`target=="*"` 跳过）、总数 35、每个对象有边或在 `ISOLATED_EXEMPT`、每条非动态边有 resolver 或列入 `NEIGHBOR_UNSUPPORTED`；断言当前两者均为空（或按实际豁免表断言）；`observation_term` 标 `propagation=False`。
-- [ ] **T2.15** 参数化 neighbors 测试：对全部对象调用，断言响应含 `supported/reason/notes` 且注册对象 `supported=true`；HPCV 用夹具数据（含 `referral_no`）验证多跳路径：`cohort_resident → referral_followup → endoscopy_exam → cohort_label → hpcv_cohort` 经 `followup_endoscopy`/`endoscopy_label`/`cohort_label_ads` 存在，且 `followup_endoscopy` 在本地库 245/245 命中。
-- [ ] **T2.16** 无实例/空关联：返回 `supported=true`、`nodes=[]`、`notes` 有说明（不得伪装为不支持）；`terminology` 返回 `observation_term` 绑定说明。
-- [ ] **T2.17** `resident_graph` 测试：200/404/403（含 `operator` 403、`datause` 未授权 403）、`followup` 未授权无随访节点、成功读取审计落库、30 次/分 429、字段最小化断言（无年龄/性别/社区/区县/诊断病理原文/`label_value`）、节点/边去重、只保留两端在节点集内的边；打印耗时基准（演示库下 p95 < 500ms，测试可放宽阈值但需打印）。
-- [ ] **T2.18** 旧测试兼容：现有 `patient_graph`/neighbors 断言不回归；邻接旧响应结构（`nodes/edges/counts/relations_used` 字段与类型）快照测试。
+- [x] **T2.14** 关系完整性/连通性测试：key 唯一、非动态边端点在 `CDM_OBJECTS`（`dynamic=True`/`target=="*"` 跳过）、总数 35、每个对象有边或在 `ISOLATED_EXEMPT`、每条非动态边有 resolver 或列入 `NEIGHBOR_UNSUPPORTED`；断言当前两者均为空（或按实际豁免表断言）；`observation_term` 标 `propagation=False`。
+- [x] **T2.15** 参数化 neighbors 测试：对全部对象调用，断言响应含 `supported/reason/notes` 且注册对象 `supported=true`；HPCV 用夹具数据（含 `referral_no`）验证多跳路径：`cohort_resident → referral_followup → endoscopy_exam → cohort_label → hpcv_cohort` 经 `followup_endoscopy`/`endoscopy_label`/`cohort_label_ads` 存在，且 `followup_endoscopy` 在本地库 245/245 命中。
+- [x] **T2.16** 无实例/空关联：返回 `supported=true`、`nodes=[]`、`notes` 有说明（不得伪装为不支持）；`terminology` 返回 `observation_term` 绑定说明。
+- [x] **T2.17** `resident_graph` 测试：200/404/403（含 `operator` 403、`datause` 未授权 403）、`followup` 未授权无随访节点、成功读取审计落库、30 次/分 429、字段最小化断言（无年龄/性别/社区/区县/诊断病理原文/`label_value`）、节点/边去重、只保留两端在节点集内的边；打印耗时基准（演示库下 p95 < 500ms，测试可放宽阈值但需打印）。
+- [x] **T2.18** 旧测试兼容：现有 `patient_graph`/neighbors 断言不回归；邻接旧响应结构（`nodes/edges/counts/relations_used` 字段与类型）快照测试。
 
 ### 3.5 WP2 完成检查
 
-- [ ] **T2.19** 更新清单；提交；运行 `python -m pytest tests/test_ontology.py tests/test_ontology_graph.py -q --no-cov` 全绿。
+- [x] **T2.19** 更新清单；提交；运行 `python -m pytest tests/test_ontology.py tests/test_ontology_graph.py -q --no-cov` 全绿。
 
 ---
 

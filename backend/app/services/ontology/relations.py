@@ -14,11 +14,15 @@ from dataclasses import dataclass
 class CDMRelation:
     key: str
     source: str  # CDM object key
-    target: str  # CDM object key
+    target: str  # CDM object key（动态边允许 "*"）
     label: str  # 语义标签（中文）
     cardinality: str  # 1:1 / 1:N / N:1 / N:M
     description: str = ""
     soft: bool = False  # 软关联（无外键，按名称/计数等业务口径关联）
+    # WP2 扩展（Spec §3.3）：解析方式声明、动态边标记、是否参与变更传播
+    resolver_type: str = "fk"  # fk / soft / dynamic
+    dynamic: bool = False  # True 时 target 可为 "*"（按实例字段动态解析）
+    propagation: bool = True  # False 表示仅查询边、不参与传播
 
 
 CDM_RELATIONS: list[CDMRelation] = [
@@ -74,7 +78,46 @@ CDM_RELATIONS: list[CDMRelation] = [
                 "队列标注", "1:N", "双标一裁标注"),
     CDMRelation("cohort_resident_cohort", "cohort_resident", "hpcv_cohort",
                 "导出一人一档", "1:1", "ADS 导出视图（k≥10 匿名）"),
+    # ------------------------------------------------------------------
+    # WP2 新增 7 条（28 → 35，Spec §3.3 / 决策记录 §四.1）
+    # 说明：原 screening_endoscopy / screening_followup / treatment_retest_screening
+    # 因筛查表无 referral_no/日期桥键、condition_term / medication_term 因自由文本
+    # 与未核定编码已删除，不得再加入。
+    # ------------------------------------------------------------------
+    CDMRelation("followup_endoscopy", "referral_followup", "endoscopy_exam",
+                "随访转诊内镜", "1:N",
+                "referral_no 非空且两端匹配（本地库 245/245 内镜命中随访）",
+                soft=True, resolver_type="soft"),
+    CDMRelation("endoscopy_label", "endoscopy_exam", "cohort_label",
+                "内镜分级标注", "1:N",
+                "同 resident_id 且 cohort_label.label_type=内镜分级",
+                soft=True, resolver_type="soft"),
+    CDMRelation("cohort_label_ads", "cohort_label", "hpcv_cohort",
+                "标注对齐导出档案", "N:1",
+                "cohort_label.resident_id == hpcv_cohort.id（逻辑外键）",
+                resolver_type="fk"),
+    CDMRelation("patient_governed_record", "patient", "governed_record",
+                "治理档案记录", "1:N",
+                "governed_records.user_id 归一化匹配（无物理外键）",
+                soft=True, resolver_type="soft"),
+    CDMRelation("product_exchange_app", "data_product", "exchange_app",
+                "上架应用", "1:N",
+                "exchange_applications.product_id（无物理外键，按 soft 声明）",
+                soft=True, resolver_type="soft"),
+    CDMRelation("observation_term", "observation", "terminology",
+                "观测绑定术语", "N:M",
+                "observation.name 行值命中 OBSERVATION_LOINC 6 项映射；仅查询边",
+                soft=True, resolver_type="soft", propagation=False),
+    CDMRelation("propagation_event_source", "propagation_event", "*",
+                "传播源对象", "N:1",
+                "propagation_event.source_object 动态解析到任意 CDM 对象",
+                soft=True, resolver_type="dynamic", dynamic=True),
 ]
+
+
+# 连通性/邻接支持豁免表（默认空：本轮 31 个对象均有边且全部已实现邻接解析）
+ISOLATED_EXEMPT: dict[str, str] = {}
+NEIGHBOR_UNSUPPORTED: dict[str, str] = {}
 
 
 def relations_from(object_key: str) -> list[CDMRelation]:

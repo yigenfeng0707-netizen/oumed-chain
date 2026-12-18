@@ -102,8 +102,24 @@ def test_object_kinds_consistent():
 def test_relations_reference_defined_objects():
     for r in relations.CDM_RELATIONS:
         assert r.source in CDM_OBJECTS, f"关系 {r.key} 源对象 {r.source} 未定义"
+        if r.dynamic or r.target == "*":
+            # 动态边（WP2）：target="*" 由实例字段解析，不做静态目标校验
+            continue
         assert r.target in CDM_OBJECTS, f"关系 {r.key} 目标对象 {r.target} 未定义"
         assert r.cardinality in {"1:1", "1:N", "N:1", "N:M"}
+
+
+def test_relations_catalog_total_35_and_removed_keys_absent():
+    """WP2 关系口径：总数 35；已删除的 5 条无桥键/未核定边不得再加入。"""
+    keys = {r.key for r in relations.CDM_RELATIONS}
+    assert len(relations.CDM_RELATIONS) == 35
+    removed = {"screening_endoscopy", "screening_followup",
+               "treatment_retest_screening", "condition_term", "medication_term"}
+    assert keys.isdisjoint(removed), f"已删除关系不得回归：{sorted(keys & removed)}"
+    for added in ("followup_endoscopy", "endoscopy_label", "cohort_label_ads",
+                  "patient_governed_record", "product_exchange_app",
+                  "observation_term", "propagation_event_source"):
+        assert added in keys, f"缺少 WP2 新增关系 {added}"
 
 
 def test_relation_keys_unique():

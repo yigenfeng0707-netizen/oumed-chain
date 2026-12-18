@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.deps import ScopeDep, SessionDep, require_roles
-from app.models import Base, PropagationEvent, TrainingDatasetManifest
+from app.models import AccessDenialLog, Base, PropagationEvent, TrainingDatasetManifest
 from app.services.hpcv import training
 from app.services.ontology import (
     CDM_OBJECTS,
@@ -47,6 +47,7 @@ _RATE_BUCKETS: dict[str, list[float]] = {}
 _RATE_WINDOW_SECONDS = 60.0
 _PREVIEW_RATE_LIMIT = 30
 _MANIFEST_WRITE_RATE_LIMIT = 30
+_RESIDENT_GRAPH_RATE_LIMIT = 30  # Spec §4.4.2：居民专病链图 30 次/分
 _PREVIEW_MAX_BYTES = 64 * 1024
 
 
@@ -277,10 +278,12 @@ async def list_mappings(_session: str = SessionDep):
 
 @router.get("/relations")
 async def list_relations(_session: str = SessionDep):
-    """CDM 关系边目录（P0-3 变更传播将沿这些边走）。"""
+    """CDM 关系边目录（P0-3 变更传播将沿这些边走；WP2 增解析声明字段）。"""
     return [
         {"key": r.key, "source": r.source, "target": r.target, "label": r.label,
-         "cardinality": r.cardinality, "description": r.description, "soft": r.soft}
+         "cardinality": r.cardinality, "description": r.description, "soft": r.soft,
+         "resolver_type": r.resolver_type, "dynamic": r.dynamic,
+         "propagation": r.propagation}
         for r in relations.CDM_RELATIONS
     ]
 
@@ -307,6 +310,67 @@ async def object_neighbors(object_key: str, ref: str,
     if object_key not in CDM_OBJECTS:
         raise HTTPException(status_code=404, detail=f"CDM 对象 {object_key} 不存在")
     return await graph.neighbors(db, object_key, ref)
+
+
+async def _audit_resident_graph(db: AsyncSession, request: Request, actor: dict,
+                                resident_id: str, payload: dict) -> None:
+    """居民专病链图成功读取审计（先落库再返回；无 PHI）。
+
+    复用 ``AccessDenialLog`` 作为只追加审计表：``target_user_id`` 记 actor
+    public_id，``path`` 记被读取的居民图路径（含伪匿名居民 ID），``reason``
+    记角色与结果节点/边计数；不记录姓名/年龄/诊断/病理/标签原文等 PHI。
+    写库失败抛 500，禁止“无痕读取”。
+    """
+    role = str(actor.get("role") or actor.get("demo_role") or "unknown")
+    reason = (f"resident_graph:{role}:"
+              f"n={len(payload.get('nodes', []))}:"
+              f"e={len(payload.get('edges', []))}")[:60]
+    db.add(AccessDenialLog(
+        method=request.method if request else "GET",
+        path=f"/api/ontology/residents/{resident_id}/graph",
+        target_user_id=str(actor.get("public_id") or ""),
+        status_code=200,
+        reason=reason,
+        client_ip=(request.client.host if request and request.client else ""),
+        token_present=not bool(actor.get("demo_mode", False)),
+    ))
+    try:
+        await db.commit()
+    except Exception as e:  # noqa: BLE001
+        await db.rollback()
+        logger.exception("居民专病链图读取审计写入失败 resident=%s", resident_id)
+        raise HTTPException(status_code=500,
+                            detail="审计记录写入失败，已中止返回") from e
+
+
+@router.get("/residents/{resident_id}/graph")
+async def resident_graph_endpoint(
+    resident_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    actor: dict = Depends(require_roles("doctor", "regulator", "hospital_admin")),
+):
+    """HPCV 居民专病链图（只读，字段最小化；Spec §4.4.2）。
+
+    - 权限仅 doctor/regulator/hospital_admin（不含 operator）；
+    - 限流 30 次/分（DEMO_MODE 下同样生效）；
+    - 居民不存在 404；datause 未授权 403（固定文案，DEMO 下也生效）；
+    - followup 未授权过滤随访节点与依赖边并固定 notes；
+    - 成功读取先落审计再返回，写审计失败 500。
+    """
+    _check_rate_limit(
+        request,
+        f"resident_graph:{actor.get('public_id') or 'anonymous'}",
+        _RESIDENT_GRAPH_RATE_LIMIT,
+    )
+    try:
+        payload = await graph.resident_graph(db, resident_id)
+    except graph.ResidentGraphForbidden as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    if payload is None:
+        raise HTTPException(status_code=404, detail=f"居民 {resident_id} 不存在")
+    await _audit_resident_graph(db, request, actor, resident_id, payload)
+    return payload
 
 
 # ---------------------------------------------------------------------------
