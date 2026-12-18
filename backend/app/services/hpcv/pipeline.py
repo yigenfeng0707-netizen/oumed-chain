@@ -16,12 +16,17 @@
   报告未描述萎缩不得默认归 E1（转 A 类人工）
 - 有效人份五条件：目标库内 / 四项授权齐备 / 结果有效 / 结果已回传 / 非重复检测
 - 标注分层：A 类（病理阳性/E5/冲突/分歧）双人全检、B 类交叉复核、C 类预标+抽检
+- 防伪造（WP6 P0）：``build_labels`` 默认 ``simulate_double=False``，真实路径只产
+  ``prelabel``/``arbitrating``，**绝不自动产生模拟 ``certified``**；显式
+  ``simulate_double=True`` 仅供测试/独立演练并带 ``simulated`` 水印列，禁止落线上库。
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
+from app.services.hpcv.labels import LABEL_STATUSES, is_manual_queue_label
 
 # ── 判定阈值（已经 M1 标准冻结会 2026-12-11 医院书面确认；P3 登记为可演化规则） ──
 GREY_DOB = (3.8, 4.2)    # C13 灰区半开区间 [3.8, 4.2)
@@ -311,23 +316,34 @@ def _endo_label_class(grade: str, cancer_flag: bool, pathology: str, disagree: b
 
 def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
                  states: dict[str, tuple[str, str]],
-                 simulate_double: bool = True) -> pd.DataFrame:
+                 simulate_double: bool = False) -> pd.DataFrame:
     """双标一裁标注：感染状态全量预标 + 抽样双人复核；内镜全员双人标注。
 
-    标注分层（label_class）：A 类双标全检、B 类交叉复核、C 类预标+5% 抽检——
-    与课题标注分层策略一一对应；A 类与分歧标注进 triage 人工复核队列（复核=仲裁）。
-    simulate_double=False 供真实数据路径：标注全部来自规则预标（无模拟双标），
-    双人一致率/Kappa 由真实标注工作流回填后再过 G5。
+    标注分层（label_class）：A 类双检、B 类交叉复核、C 类预标+抽检——
+    A 类/分歧/S4 灰区进入 triage 人工复核队列（复核=仲裁），初态置 ``arbitrating``。
+
+    防伪造口径（WP6 P0）：
+    - 默认 ``simulate_double=False``（真实路径）：不做模拟双标、不自动产生
+      ``certified``；未入人工队列的标签置 ``prelabel``（训练不可用，待真实认证）；
+    - 仅显式 ``simulate_double=True``（测试/独立演练）时，未入人工队列标签才置
+      ``certified``，并携带 ``simulated=True`` 水印列，禁止写入线上演示库；
+    - 状态值必须属于四态枚举；本函数只负责初始状态生成，不逐条走迁移校验。
     """
     rng = np.random.default_rng(7)
     label_rows: list[dict] = []
 
-    def _status(dis: bool) -> str:
-        """标签可用性状态机：certified（双标一致，训练可用）/ arbitrating（分歧待仲裁）/
-        prelabel（规则预标，待人工标注——真实路径默认态，训练前必须先认证）。"""
-        if dis:
-            return "arbitrating"
-        return "certified" if simulate_double else "prelabel"
+    def _status(dis: bool, manual_queue: bool) -> str:
+        """初始可用性状态：入人工队列 → arbitrating；否则真实路径 prelabel，
+        仅显式模拟双标演练路径允许 certified。"""
+        if manual_queue:
+            status = "arbitrating"
+        elif simulate_double:
+            status = "certified"
+        else:
+            status = "prelabel"
+        if status not in LABEL_STATUSES:
+            raise ValueError(f"非法标签初始状态：{status!r}")
+        return status
 
     state_residents = sorted(states)
     double_sample = (set(rng.choice(state_residents, size=min(100, len(state_residents)),
@@ -340,31 +356,46 @@ def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
             a1, a2, dis, arb = _double_annotate(st, rng, 0.97)
         else:
             a1, a2, dis, arb = "RULE", "", False, ""
+        label_class = _infection_label_class(st, dis, latest_judge)
+        manual_queue = is_manual_queue_label(
+            label_class=label_class, disagree=dis,
+            label_type="感染状态", label_value=st)
         label_rows.append({
             "label_id": f"L{len(label_rows) + 1:06d}", "resident_id": rid,
             "label_type": "感染状态", "label_value": st, "pre_label": st,
             "annotator_1": a1, "annotator_2": a2, "disagree": dis,
             "arbiter": arb, "arbitrate_result": st if dis else "",
             "label_version": "LB1.0",
-            "label_class": _infection_label_class(st, dis, latest_judge),
-            "status": _status(dis),
+            "label_class": label_class,
+            "status": _status(dis, manual_queue),
+            "simulated": bool(simulate_double),
         })
 
     for _, row in endo.iterrows():
         if not simulate_double:
+            label_class = _endo_label_class(
+                row["endo_class"], bool(row["cancer_flag"]),
+                str(row["pathology_text"]), False)
             label_rows.append({
                 "label_id": f"L{len(label_rows) + 1:06d}", "resident_id": row["resident_id"],
                 "label_type": "内镜分级", "label_value": row["endo_class"],
                 "pre_label": row["endo_class"], "annotator_1": "RULE", "annotator_2": "",
                 "disagree": False, "arbiter": "", "arbitrate_result": "",
                 "label_version": "LB1.0",
-                "label_class": _endo_label_class(row["endo_class"], bool(row["cancer_flag"]),
-                                                 str(row["pathology_text"]), False),
-                "status": _status(False),
+                "label_class": label_class,
+                "status": _status(False, is_manual_queue_label(
+                    label_class=label_class, disagree=False,
+                    label_type="内镜分级", label_value=str(row["endo_class"]))),
+                "simulated": False,
             })
             continue
         is_a = (row["endo_class"] == "E5") or bool(row["cancer_flag"])
         a1, a2, dis, arb = _double_annotate(row["endo_class"], rng, 0.95 if is_a else 0.97)
+        label_class = _endo_label_class(row["endo_class"], bool(row["cancer_flag"]),
+                                        str(row["pathology_text"]), dis)
+        manual_queue = is_manual_queue_label(
+            label_class=label_class, disagree=dis,
+            label_type="内镜分级", label_value=str(row["endo_class"]))
         label_rows.append({
             "label_id": f"L{len(label_rows) + 1:06d}", "resident_id": row["resident_id"],
             "label_type": "内镜分级", "label_value": row["endo_class"],
@@ -372,9 +403,9 @@ def build_labels(v: pd.DataFrame, treat: pd.DataFrame, endo: pd.DataFrame,
             "disagree": dis, "arbiter": arb,
             "arbitrate_result": row["endo_class"] if dis else "",
             "label_version": "LB1.0",
-            "label_class": _endo_label_class(row["endo_class"], bool(row["cancer_flag"]),
-                                             str(row["pathology_text"]), dis),
-            "status": _status(dis),
+            "label_class": label_class,
+            "status": _status(dis, manual_queue),
+            "simulated": True,
         })
     return pd.DataFrame(label_rows)
 
@@ -440,8 +471,21 @@ def build_ads(dim: pd.DataFrame, v: pd.DataFrame, endo: pd.DataFrame, follow: pd
 
     district_code / first_test_month 按批次传参（真实 profile 传实际值），
     初筛月份优先从检测日期（test_date）推导——演示口径仅作缺省回退。
+
+    ADS 单口径（Spec §5.4 / T6.5）：``infection_state`` / ``endoscopy_class``
+    优先取同居民已 ``certified`` 标签终值（仲裁 approve 的结论），无认证标签时
+    回退规则预标 ``states`` / 内镜分级值——保证重跑 ``build_ads`` 不丢失仲裁终值。
     """
     meta = dim.set_index("resident_id")
+    certified_infection: dict[str, str] = {}
+    certified_endoscopy: dict[str, str] = {}
+    if labels is not None and len(labels) and "status" in labels.columns:
+        cert = labels[labels["status"] == "certified"]
+        for _, lr in cert.iterrows():
+            if lr.get("label_type") == "感染状态":
+                certified_infection[str(lr["resident_id"])] = lr["label_value"]
+            elif lr.get("label_type") == "内镜分级":
+                certified_endoscopy[str(lr["resident_id"])] = lr["label_value"]
     ads_rows = []
     for rid in sorted(meta.index):
         m = meta.loc[rid]
@@ -479,11 +523,13 @@ def build_ads(dim: pd.DataFrame, v: pd.DataFrame, endo: pd.DataFrame, follow: pd
             "severity_grade": _sev_of(last),
             "push_level": _push_of(last, _sev_of(last)),
             "retest_count": int(vr["retest_flag"].sum()) if len(vr) else 0,
-            "infection_state": st[0],
+            # 单口径：已认证标签终值优先于规则预标（仲裁 approve 结论不被重跑抹掉）
+            "infection_state": certified_infection.get(rid, st[0]),
             "state_basis": st[1],
             "treatment_history": "是" if eradicated.get(rid, False) else "否",
             "endoscopy_flag": "是" if len(en) else "否",
-            "endoscopy_class": en.iloc[-1]["endo_class"] if len(en) else "",
+            "endoscopy_class": certified_endoscopy.get(
+                rid, en.iloc[-1]["endo_class"] if len(en) else ""),
             "pathology_flag": "是" if len(en) and en.iloc[-1]["pathology_text"] else "否",
             "cancer_flag": "是" if len(en) and en.iloc[-1]["cancer_flag"] else "否",
             "push_flag": "是" if len(fw) else "否",
@@ -500,12 +546,15 @@ def build_ads(dim: pd.DataFrame, v: pd.DataFrame, endo: pd.DataFrame, follow: pd
 # 管线编排
 # ════════════════════════════════════════════════════════════════════
 
-def run_pipeline(norm: dict[str, pd.DataFrame]) -> dict:
+def run_pipeline(norm: dict[str, pd.DataFrame], simulate_double: bool = False) -> dict:
     """归一口径数据 → 全量加工结果（DWD + ADS + 标注 + 合并日志）。
 
     输入：mappers.map_all(raw) 的输出（persons/visits/device/endoscopy/followup/treatment）。
     返回 dict：dim / visits / endoscopy / followup / treatment / labels / ads /
               merge_log / pending / states / eradicated / persons_count / ods_count。
+
+    ``simulate_double`` 默认 False（真实路径，永不产生模拟 certified）；显式 True
+    仅供金标回放/独立演练，生成标签带 ``simulated`` 水印且禁止写入演示库。
     """
     dim, merge_log, pending, key_to_rid = master_index(norm["persons"])
     v = valid_person_flags(resolve_visits(norm["visits"], key_to_rid))
@@ -522,7 +571,7 @@ def run_pipeline(norm: dict[str, pd.DataFrame]) -> dict:
     states = prelabel_states(v, treat)
     eradicated = (treat.groupby("resident_id")["eradicated"].any()
                   if len(treat) else pd.Series(dtype=bool))
-    labels = build_labels(v, treat, endo, states)
+    labels = build_labels(v, treat, endo, states, simulate_double=simulate_double)
     ads = build_ads(dim, v, endo, follow, labels, states, eradicated)
 
     return {

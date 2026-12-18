@@ -12,14 +12,15 @@ GET /api/hpcv/real-caliber（κ=0.9085、门禁三态 34=28+3+3、字典 V1.4，
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.deps import SessionDep
+from app.deps import SessionDep, get_current_user, require_roles
 from app.models import (
+    AccessDenialLog,
     HpcvCohortRecord,
     HpcvConsent,
     HpcvEndoscopy,
@@ -32,6 +33,7 @@ from app.models import (
 )
 from app.services import triage
 from app.services.hpcv import anonymize, dataset_qa, real_caliber, sources, store
+from app.services.hpcv.labels import InvalidLabelTransition, validate_transition
 from app.services.ontology import propagation
 
 logger = logging.getLogger(__name__)
@@ -130,16 +132,40 @@ async def real_caliber_snapshot():
     return real_caliber.real_caliber()
 
 
+async def _audit_pipeline_run(db: AsyncSession, request: Request, actor: dict) -> None:
+    """管线重跑成功审计（复用 AccessDenialLog 落可核查记录：actor/路径/结果码）。
+
+    与 ``require_roles("operator","regulator")`` 同批上线；``DEMO_MODE=true`` 时
+    角色守卫放行是既有全站行为，风险在验收报告如实披露。
+    """
+    db.add(AccessDenialLog(
+        method=request.method if request else "POST",
+        path=request.url.path if request else "/api/hpcv/pipeline/run",
+        target_user_id=str(actor.get("public_id") or ""),
+        status_code=200,
+        reason="pipeline_run",
+        client_ip=(request.client.host if request and request.client else ""),
+        token_present=not bool(actor.get("demo_mode", False)),
+    ))
+    await db.commit()
+
+
 @router.post("/pipeline/run")
-async def run_pipeline(batch_id: str = BATCH_ID, db: AsyncSession = Depends(get_db),
-                       _session: str = SessionDep):
-    """重跑全链路：五源 CSV → 加工 → 落库 → 从库读回 → G0-G5 门禁 → 证书。"""
+async def run_pipeline(request: Request, batch_id: str = BATCH_ID,
+                       db: AsyncSession = Depends(get_db),
+                       actor: dict = Depends(require_roles("operator", "regulator"))):
+    """重跑全链路：五源 CSV → 加工 → 落库 → 从库读回 → G0-G5 门禁 → 证书。
+
+    权限收紧为 operator/regulator（防越权触发重跑）；成功重跑写审计记录。
+    管线固定真实路径 ``simulate_double=False``，线上永不产生模拟 certified。
+    """
     try:
         summary = await store.run_and_verify(db, batch_id)
     except FileNotFoundError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+    await _audit_pipeline_run(db, request, actor)
     return summary
 
 
@@ -239,24 +265,35 @@ class ArbitrateRequest(BaseModel):
     action: str = Field(default="approve", description="approve=维持/按 final_value 裁决；reject=退回重标")
     final_value: str = Field(default="", max_length=20, description="仲裁结论（如 E5 降级 E3）；空=维持预标")
     note: str = Field(default="", max_length=400)
+    # 兼容旧调用保留字段，但服务端忽略请求体身份，一律取登录 token 的 public_id
     reviewer_id: str = Field(default="AR-01", max_length=50)
 
 
 @router.post("/labels/{label_id}/arbitrate")
 async def arbitrate_label(label_id: str, req: ArbitrateRequest,
-                          db: AsyncSession = Depends(get_db), _session: str = SessionDep):
+                          db: AsyncSession = Depends(get_db),
+                          actor: dict = Depends(get_current_user)):
     """仲裁（双标一裁终态）：复核 triage 队列中的对应结论并回写标注。
 
-    - approve + final_value：按专家结论改写标注值（如 E5 核实后降级 E3，降级留痕）；
-    - approve 无 final_value：维持预标；
-    - reject：退回重标（arbitrate_result=退回重标）。
-    复核动作入 triage 复核存证链 + triage.reviewed 传播事件（两链可分别验证）。
+    严格状态机（Spec §5.4 S5）：
+    - 仅当前状态 ``arbitrating`` 可迁移：approve → ``certified``、reject → ``annotated``；
+      其余状态/迁移一律 409，不动 label 与 ADS；
+    - 审核人取登录 token 的 ``actor["public_id"]``，不信任请求体 ``reviewer_id``；
+    - approve 后经 ``store.sync_ads_from_label`` 回写 ADS 单口径（消除预标分叉）；
+    - 复核动作入 triage 复核存证链 + triage.reviewed 传播事件（两链分别验证）。
     """
     if req.action not in triage.REVIEW_ACTIONS:
         raise HTTPException(status_code=422, detail="action 须为 approve/reject")
+    reviewer = str(actor.get("public_id") or "anonymous")
     label = await db.get(HpcvLabel, label_id)
     if label is None:
         raise HTTPException(status_code=404, detail="标注不存在")
+    # 先严格校验状态迁移：非 arbitrating（含 prelabel/certified/annotated）直接 409
+    target_status = "certified" if req.action == "approve" else "annotated"
+    try:
+        validate_transition(label.status, target_status)
+    except InvalidLabelTransition as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     key = f"hpcv_{label.label_type}:{label.id}"
     item = (await db.execute(
         select(TriageItem).where(TriageItem.conclusion_key == key).limit(1)
@@ -266,34 +303,29 @@ async def arbitrate_label(label_id: str, req: ArbitrateRequest,
     if item.status != "pending":
         raise HTTPException(status_code=409, detail=f"该结论已复核（终态 {item.status}）")
 
+    # 状态迁移已通过：写入仲裁结果与审核身份（随 triage.review 的事务提交）
+    label.arbiter = reviewer
     if req.action == "approve":
         label.arbitrate_result = req.final_value or label.pre_label
         if req.final_value:
             label.label_value = req.final_value
-        label.status = "certified"  # 仲裁终态：训练可用
+        label.status = target_status  # arbitrating → certified（仲裁终态：训练可用）
     else:
         label.arbitrate_result = "退回重标"
-        label.status = "annotated"  # 退回重标：回到已标注态，待重标
+        label.status = target_status  # arbitrating → annotated（待重标）
     try:
-        review = await triage.review(db, item.id, req.action, req.note, req.reviewer_id)
+        review = await triage.review(db, item.id, req.action, req.note, reviewer)
     except ValueError as e:
         await db.rollback()
         raise HTTPException(status_code=409, detail=f"复核失败：{e}") from e
-    # 仲裁回写 ADS：消除「预标 states 与 labels 表」两条口径静默分叉——
-    # 一人一档视图的结论字段以仲裁终值为准（B6 断点修复）。
+    # 仲裁回写 ADS：一人一档视图的结论字段以认证终值为准（单口径）
     if req.action == "approve":
-        ads_field = {"感染状态": "infection_state", "内镜分级": "endoscopy_class"}.get(
-            label.label_type)
-        if ads_field:
-            await db.execute(update(HpcvCohortRecord)
-                             .where(HpcvCohortRecord.id == label.resident_id)
-                             .values(**{ads_field: label.label_value}))
-            await db.commit()  # triage.review 已提交 label 变更，ADS 回写需独立提交
+        await store.sync_ads_from_label(db, label)
     return {
         "label": {"label_id": label.id, "resident_id": label.resident_id,
                   "label_type": label.label_type, "label_value": label.label_value,
                   "pre_label": label.pre_label, "arbitrate_result": label.arbitrate_result,
-                  "arbiter": req.reviewer_id, "status": label.status},
+                  "arbiter": reviewer, "status": label.status},
         "review": review,
     }
 
@@ -301,7 +333,11 @@ async def arbitrate_label(label_id: str, req: ArbitrateRequest,
 @router.post("/consents/{consent_id}/withdraw")
 async def withdraw_consent(consent_id: int, note: str = "",
                            db: AsyncSession = Depends(get_db), _session: str = SessionDep):
-    """授权撤回：15 日内全链路生效，按版本化语义自下一版本起移除其记录（cohort.consent_withdrawn 事件）。"""
+    """授权撤回：15 日内全链路生效，按版本化语义自下一版本起移除其记录（cohort.consent_withdrawn 事件）。
+
+    状态机边界（Spec §5.4 / T6.3）：本入口只撤回授权台账并发传播事件，
+    不写 ``hpcv_labels.status``（标签仅由初始生成/仲裁路径迁移），无需状态校验。
+    """
     consent = await db.get(HpcvConsent, consent_id)
     if consent is None:
         raise HTTPException(status_code=404, detail="授权记录不存在")

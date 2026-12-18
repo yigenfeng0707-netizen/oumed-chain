@@ -47,17 +47,20 @@ def test_sources_endpoint(client):
 
 
 def test_pipeline_run_reproducible(client):
-    """重跑管线：数字可复现、门禁 16/16、证书入链。"""
+    """重跑管线（真实路径固定 simulate_double=False）：数字可复现、G5 空集如实拦截。"""
     resp = client.post("/api/hpcv/pipeline/run")
     assert resp.status_code == 200
     body = resp.json()
     assert body["counts"]["residents"] == 1200
     assert body["counts"]["visits"] == 1653
     assert body["persons_count"] == 1224
-    assert body["gate_run"]["all_passed"] is True
-    assert body["gate_run"]["passed_count"] == body["gate_run"]["total_count"] == 16
+    # 真实路径无模拟双标：16 项门禁中 G5 三项「未认证」如实失败，其余 13 项通过
+    assert body["gate_run"]["total_count"] == 16
+    assert body["gate_run"]["passed_count"] == 13
+    assert body["gate_run"]["all_passed"] is False
     assert body["gate_run"]["certificate_hash"]
-    assert body["metrics"]["标注 Kappa（分类型最小）"] == "0.963"
+    assert body["metrics"]["标注一致率（分类型最小）"] == "未认证"
+    assert body["metrics"]["标注 Kappa（分类型最小）"] == "—"
     assert body["s_distribution"]["S2"] == 305
 
 
@@ -70,17 +73,17 @@ def test_overview_endpoint(client):
     assert body["valid_persons"] == 1492
     assert body["merge"] == {"auto_merged": 24, "pending": 0}
     assert body["labels"]["total"] == 1445
-    assert body["labels"]["disagree"] == 8
+    assert body["labels"]["disagree"] == 0  # 真实路径不做模拟双标：无模拟分歧
     assert body["s_distribution"]["S1"] == 719
     assert body["e_distribution"]["E5"] == 27
-    assert body["gate"]["all_passed"] is True
+    assert body["gate"]["all_passed"] is False  # G5 空集未认证，如实不过
 
 
 def test_gates_endpoint(client):
     resp = client.get("/api/hpcv/gates")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["total_count"] == 16 and body["passed_count"] == 16
+    assert body["total_count"] == 16 and body["passed_count"] == 13  # G5 三项未认证
     gates = {r["gate"] for r in body["results"]}
     assert gates == {"G0 源完整性", "G1 唯一性", "G2 完整性",
                      "G3 授权合规", "G4 结果有效性", "G5 标注一致性"}
@@ -145,14 +148,12 @@ def test_labels_endpoint_filters(client):
     resp = client.get("/api/hpcv/labels?label_class=A")
     assert resp.status_code == 200
     rows = resp.json()
-    assert len(rows) == 83
+    assert len(rows) == 77  # 真实路径无模拟双标分歧：A 类仅来自规则分层
     assert all(r["label_class"] == "A" for r in rows)
 
     resp2 = client.get("/api/hpcv/labels?disagree=true")
     rows2 = resp2.json()
-    assert len(rows2) == 8
-    assert all(r["disagree"] for r in rows2)
-    assert all(r["arbitrate_result"] for r in rows2)  # 分歧全部仲裁闭环
+    assert len(rows2) == 0  # 真实路径不生成模拟分歧标注
 
 
 def test_consent_stats_endpoint(client):

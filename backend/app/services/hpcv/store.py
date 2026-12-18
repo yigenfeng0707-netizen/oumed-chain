@@ -12,8 +12,16 @@ import asyncio
 import logging
 
 import pandas as pd
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+# 状态机常量在服务层重导出，路由/测试可从 store 直接引用同一口径
+from app.services.hpcv.labels import (  # noqa: F401
+    LABEL_STATUSES,
+    LABEL_TRANSITIONS,
+    is_manual_queue_label,
+    validate_transition,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +44,75 @@ _DATA_MODELS = (HpcvResident, HpcvScreeningVisit, HpcvEndoscopy, HpcvTreatment,
                 HpcvFollowUp, HpcvLabel, HpcvConsent, HpcvMergeLog, HpcvCohortRecord)
 
 
+# 重跑时保护的人工审核态（不删除、不覆盖、不重建）
+PROTECTED_LABEL_STATUSES = ("certified", "arbitrating")
+
+
+async def sync_ads_from_label(db: AsyncSession, label: HpcvLabel) -> str | None:
+    """把已认证标签终值同步回 ADS 一人一档（单口径：仲裁/认证终值优先）。
+
+    仅当 ``label.status == "certified"`` 且类型为感染状态/内镜分级时回写对应字段；
+    其他状态或类型不写（返回 None）。写后提交，供仲裁接口与测试直接复用。
+    """
+    if label is None or label.status != "certified":
+        return None
+    field = {"感染状态": "infection_state", "内镜分级": "endoscopy_class"}.get(label.label_type)
+    if field is None:
+        return None
+    await db.execute(
+        update(HpcvCohortRecord)
+        .where(HpcvCohortRecord.id == label.resident_id)
+        .values(**{field: label.label_value})
+    )
+    await db.commit()
+    return field
+
+
 async def persist_pipeline(db: AsyncSession, proc: dict) -> dict:
-    """清空数据表并写入加工结果（门禁证书表保留）。返回各表行数。"""
+    """清空数据表并写入加工结果（门禁证书表保留）。返回各表行数。
+
+    防伪造重跑保护（Spec §5.4 / T6.0d）：
+    - 已 ``certified`` / ``arbitrating`` 的标签按 ``(resident_id, label_type)``
+      保留原行（含 ID/值/状态），重跑生成的同键标签跳过，不删除、不覆盖；
+    - ADS 重建时对已认证标签按终值覆盖 ``infection_state`` / ``endoscopy_class``，
+      保证「仲裁 approve → 重跑」不丢失认证终值；
+    - 携带模拟水印 ``simulated=True`` 的演练标签禁止落库（防伪造）。
+    """
+    labels_in = proc["labels"]
+    if ("simulated" in labels_in.columns
+            and bool(labels_in["simulated"].fillna(False).astype(bool).any())):
+        raise ValueError("模拟双标演练标签禁止写入平台库（防伪造；仅测试/演练内存使用）")
+
+    # 1) 读出需保留的人工审核态标签并做快照（避免后续批量删除影响 ORM 状态）
+    protected_rows = (await db.execute(
+        select(HpcvLabel).where(HpcvLabel.status.in_(PROTECTED_LABEL_STATUSES))
+    )).scalars().all()
+    protected = [{
+        "id": row.id,
+        "resident_id": row.resident_id,
+        "label_type": row.label_type,
+        "label_value": row.label_value,
+        "status": row.status,
+    } for row in protected_rows]
+    protected_keys = {(r["resident_id"], r["label_type"]) for r in protected}
+    # 已认证标签终值（ADS 单口径优先值）
+    certified_infection = {
+        r["resident_id"]: r["label_value"] for r in protected
+        if r["status"] == "certified" and r["label_type"] == "感染状态"
+    }
+    certified_endoscopy = {
+        r["resident_id"]: r["label_value"] for r in protected
+        if r["status"] == "certified" and r["label_type"] == "内镜分级"
+    }
+
+    # 2) 清表：标签表只删非保护状态（prelabel/annotated 等可重建部分）
     for model in _DATA_MODELS:
-        await db.execute(delete(model))
+        if model is HpcvLabel:
+            await db.execute(
+                delete(HpcvLabel).where(~HpcvLabel.status.in_(PROTECTED_LABEL_STATUSES))
+            )
+        else:
+            await db.execute(delete(model))
 
     now_rows = 0
     for _, r in proc["dim"].iterrows():
@@ -95,10 +168,33 @@ async def persist_pipeline(db: AsyncSession, proc: dict) -> dict:
             visit_status=r["visit_status"], follow_round=int(r["follow_round"])))
         f_rows += 1
 
-    l_rows = 0
-    for _, r in proc["labels"].iterrows():
+    # 标签写入：已保护键直接跳过（保留原行）；若生成 ID 与保留 ID 冲突则另分配
+    used_ids = {r["id"] for r in protected}
+
+    def _suffix(label_id: str) -> int:
+        return int(label_id[1:]) if label_id[:1] == "L" and label_id[1:].isdigit() else 0
+
+    max_suffix = max(
+        [0]
+        + [_suffix(r["id"]) for r in protected]
+        + [_suffix(str(v)) for v in labels_in.get("label_id", [])]
+    )
+    next_suffix = max_suffix + 1
+    l_rows = len(protected)
+    for _, r in labels_in.iterrows():
+        key = (r["resident_id"], r["label_type"])
+        if key in protected_keys:
+            continue  # 人工审核态受保护：保留库中原行，不覆盖
+        label_id = str(r["label_id"])
+        if label_id in used_ids:
+            label_id = f"L{next_suffix:06d}"
+            next_suffix += 1
+            while label_id in used_ids:
+                label_id = f"L{next_suffix:06d}"
+                next_suffix += 1
+        used_ids.add(label_id)
         db.add(HpcvLabel(
-            id=r["label_id"], resident_id=r["resident_id"], label_type=r["label_type"],
+            id=label_id, resident_id=r["resident_id"], label_type=r["label_type"],
             label_value=r["label_value"], pre_label=r["pre_label"],
             annotator_1=r["annotator_1"], annotator_2=r["annotator_2"],
             disagree=bool(r["disagree"]), arbiter=r["arbiter"],
@@ -134,6 +230,11 @@ async def persist_pipeline(db: AsyncSession, proc: dict) -> dict:
             d[k] = int(d[k])
         for k in ("latest_dob_value", "latest_dpm_value"):
             d[k] = str(float(d[k])) if pd.notna(d[k]) and d[k] != "" else ""
+        # ADS 单口径：重跑时已认证标签终值覆盖规则预标值（不因重跑丢失仲裁结论）
+        if d["id"] in certified_infection:
+            d["infection_state"] = certified_infection[d["id"]]
+        if d["id"] in certified_endoscopy:
+            d["endoscopy_class"] = certified_endoscopy[d["id"]]
         db.add(HpcvCohortRecord(**d))
         a_rows += 1
 
@@ -222,7 +323,8 @@ async def run_and_verify(db: AsyncSession, batch_id: str = "GV1.0-DEMO") -> dict
 
     raw = sources.load_sources()
     norm = mappers.map_all(raw)
-    proc = pipeline.run_pipeline(norm)
+    # 防伪造固定真实路径：永不启用模拟双标（模拟演练仅测试层显式调用）
+    proc = pipeline.run_pipeline(norm, simulate_double=False)
     counts = await persist_pipeline(db, proc)
 
     # 主索引合并事件逐条入传播链（R1-R4 留痕的存证形态）

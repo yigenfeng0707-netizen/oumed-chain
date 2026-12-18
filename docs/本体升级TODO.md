@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 清单版本 | v1.1 |
-| 状态 | 待开始（Not Started；2026-12-18 已按专家团 + 决策模型决议修订） |
+| 状态 | 进行中（WP6 P0 标签防伪造与严格状态机已完成并提交；其余 WP 待推进） |
 | 基线提交 | `4399718`（2026-12-18） |
 | 依据方案 | `docs/本体升级方案.md`、`docs/本体升级决策记录.md` |
 | 对应规格 | `docs/本体升级Spec.md`（v1.1） |
@@ -27,7 +27,7 @@
 | WP3 | 变更传播图驱动化与动作目录 | P0 | 3–4 人日 | ⬜ 未开始 | `propagation.py`、`/actions`、`/events/verify`、`verify_chain()->bool` 兼容、`test_ontology_propagation.py` | `feat(本体): 传播规则接入关系边并补 HPCV 事件` | |
 | WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ⬜ 未开始 | `data/ontology/terminology_seed.json`、`coding_allowlist.json`、`docs/术语编码审核记录.md`、术语 API、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | |
 | WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ⬜ 未开始 | `schema.py` 3.0（`TASKS` 上移）、指纹/锁、Alembic（`down_revision='b3d7f9a1c5e8'`）、`test_ontology_contracts.py` | `feat(本体): 新增契约门禁与 schema 版本锁` | |
-| WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | ⬜ 未开始 | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交 |
+| WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | 🟡 7.0–7.3 已完成，T6.6 `/preview` 待 WP1 复验 | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
 | WP7 | 前端 `/ontology` 分区呈现 | P1 | 3–4 人日 | ⬜ 未开始 | `frontend/src/app/ontology/`、`api.ts` | `feat(前端): 本体页升级为契约/图谱/训练/术语/传播分区` | |
 | WP8 | 文档、验收与上线 | P1 | 1–2 人日 | ⬜ 未开始 | `docs/本体升级验收报告.md`、线上复验记录 | `docs(本体): 补充升级验收报告与线上复验记录` | |
 
@@ -35,14 +35,14 @@
 
 ## 1. 开工前准备（DoR，全部完成才开始 WP1）
 
-- [ ] **T0.1** 确认工作区干净：`git status --short` 为空（`docs/本体升级方案.md`、`docs/本体升级Spec.md`、`docs/本体升级TODO.md`、`docs/本体升级决策记录.md` 先合入或随首个提交提交）。
-- [ ] **T0.2** 通读 `docs/本体升级方案.md`、`docs/本体升级Spec.md` 与 `docs/本体升级决策记录.md`，确认 §9 六项决议为已拍板口径（S1–S5 分歧裁定已写入，无需再等负责人回复；若业务方书面变更，先改 Spec/决策记录再实施）。
-- [ ] **T0.3** 确认本地回归基线：在 `backend/` 执行 `python -m pytest tests/test_ontology.py tests/test_hpcv_training.py tests/test_schema_consistency.py -q --no-cov` 全绿（应为既有通过态）。
-- [ ] **T0.4** 备份本地演示库：复制 `backend/yibao.db` 到 `backend/backups/yibao_pre_ontology_v3.db`，供 WP5 迁移演练/回滚使用（备份不进 git）。
-- [ ] **T0.5** 确认 `backend/.env` 可用且未被 git 跟踪（含天翼 LLM key；不打印、不提交）。
-- [ ] **T0.6** 确认术语编码口径：本轮**不新增任何标准编码**，标准概念冻结为既有 6 LOINC（`OBSERVATION_LOINC` 直接作为映射源数据）+ 4 ICD-10；新增概念全部 `自建:`；`data/ontology/coding_allowlist.json` 与 `docs/术语编码审核记录.md` 先落盘（标准码审核人占位如实标注，不得冒充实名校定）。
-- [ ] **T0.7** 确认本地代码事实用于实现对齐：`hpcv_screening_visits` 无 `referral_no`/就诊日期列；`hpcv_follow_ups.referral_no ↔ hpcv_endoscopies.referral_no` 实测 245/245 命中；`triage_items` 仅 5 条 `health_alert` 无 HPCV 项；`hpcv_consents` 的 `datause`/`followup` 各 9 人未授权（用于 403/过滤测试）；`HpcvResident` 无 `hospital_id/user_id` 租户列。
-- [ ] **T0.8** 建立 `DEMO_MODE=false` 权限测试夹具（`conftest.py` 或 `monkeypatch settings.DEMO_MODE`），确保后续 401/403 测试真实有效。
+- [x] **T0.1** 确认工作区干净：`git status --short` 为空（`docs/本体升级方案.md`、`docs/本体升级Spec.md`、`docs/本体升级TODO.md`、`docs/本体升级决策记录.md` 先合入或随首个提交提交）。
+- [x] **T0.2** 通读 `docs/本体升级方案.md`、`docs/本体升级Spec.md` 与 `docs/本体升级决策记录.md`，确认 §9 六项决议为已拍板口径（S1–S5 分歧裁定已写入，无需再等负责人回复；若业务方书面变更，先改 Spec/决策记录再实施）。
+- [x] **T0.3** 确认本地回归基线：在 `backend/` 执行 `python -m pytest tests/test_ontology.py tests/test_hpcv_training.py tests/test_schema_consistency.py -q --no-cov` 全绿（应为既有通过态）。
+- [x] **T0.4** 备份本地演示库：复制 `backend/yibao.db` 到 `backend/backups/yibao_pre_ontology_v3.db`，供 WP5 迁移演练/回滚使用（备份不进 git）。
+- [x] **T0.5** 确认 `backend/.env` 可用且未被 git 跟踪（含天翼 LLM key；不打印、不提交）。
+- [x] **T0.6** 确认术语编码口径：本轮**不新增任何标准编码**，标准概念冻结为既有 6 LOINC（`OBSERVATION_LOINC` 直接作为映射源数据）+ 4 ICD-10；新增概念全部 `自建:`；`data/ontology/coding_allowlist.json` 与 `docs/术语编码审核记录.md` 先落盘（标准码审核人占位如实标注，不得冒充实名校定）。
+- [x] **T0.7** 确认本地代码事实用于实现对齐：`hpcv_screening_visits` 无 `referral_no`/就诊日期列；`hpcv_follow_ups.referral_no ↔ hpcv_endoscopies.referral_no` 实测 245/245 命中；`triage_items` 仅 5 条 `health_alert` 无 HPCV 项；`hpcv_consents` 的 `datause`/`followup` 各 9 人未授权（用于 403/过滤测试）；`HpcvResident` 无 `hospital_id/user_id` 租户列。
+- [x] **T0.8** 建立 `DEMO_MODE=false` 权限测试夹具（`conftest.py` 或 `monkeypatch settings.DEMO_MODE`），确保后续 401/403 测试真实有效。
 
 ---
 
@@ -292,36 +292,36 @@
 
 ### 7.0 防伪造（P0，先于一切认证能力）
 
-- [ ] **T6.0a** `pipeline.build_labels(..., simulate_double: bool = False)` 默认值由 `True` 改为 **`False`**；仅显式 `simulate_double=True`（测试/独立演练，带水印）时可返回 `certified`，否则一律 `prelabel`。
-- [ ] **T6.0b** `run_and_verify → run_pipeline → build_labels` 固定传 `simulate_double=False`；线上路径永不产生模拟 `certified`。
-- [ ] **T6.0c** `routers/hpcv.py` 的 `POST /api/hpcv/pipeline/run` 收紧为 `require_roles("operator","regulator")` 并写审计日志；**与 T6.0a/6.0b 同一提交**（`DEMO_MODE=true` 时 `require_roles` 会放行，不能只靠鉴权）。
-- [ ] **T6.0d** `store.persist_pipeline` 重跑时**不得删除/覆盖已 `certified` 或 `arbitrating` 的标签**（按居民+标签类型保留人工审核态，仅重建其余；原实现重跑先删全表需改）。
-- [ ] **T6.0e** `build_labels` 进入人工复核队列的标签（A 类、`disagree=True`、感染状态 S4 灰区）置 **`arbitrating`**，其余真实路径置 `prelabel`；不自动产生 `certified`。
+- [x] **T6.0a** `pipeline.build_labels(..., simulate_double: bool = False)` 默认值由 `True` 改为 **`False`**；仅显式 `simulate_double=True`（测试/独立演练，带水印）时可返回 `certified`，否则一律 `prelabel`。
+- [x] **T6.0b** `run_and_verify → run_pipeline → build_labels` 固定传 `simulate_double=False`；线上路径永不产生模拟 `certified`。
+- [x] **T6.0c** `routers/hpcv.py` 的 `POST /api/hpcv/pipeline/run` 收紧为 `require_roles("operator","regulator")` 并写审计日志；**与 T6.0a/6.0b 同一提交**（`DEMO_MODE=true` 时 `require_roles` 会放行，不能只靠鉴权）。
+- [x] **T6.0d** `store.persist_pipeline` 重跑时**不得删除/覆盖已 `certified` 或 `arbitrating` 的标签**（按居民+标签类型保留人工审核态，仅重建其余；原实现重跑先删全表需改）。
+- [x] **T6.0e** `build_labels` 进入人工复核队列的标签（A 类、`disagree=True`、感染状态 S4 灰区）置 **`arbitrating`**，其余真实路径置 `prelabel`；不自动产生 `certified`。
 
 ### 7.1 状态机集中校验（S5 严格口径）
 
-- [ ] **T6.1** 新增 `LABEL_TRANSITIONS = {"prelabel": {"arbitrating"}, "annotated": {"arbitrating"}, "arbitrating": {"certified", "annotated"}, "certified": set()}` 与 `validate_transition(current, nxt)`（非法抛专用异常/ValueError）；状态值枚举校验。
-- [ ] **T6.2** `arbitrate_label`（`routers/hpcv.py`）改用 `validate_transition`：`approve` **仅允许 `arbitrating→certified`**，`reject` **仅允许 `arbitrating→annotated`**，其他状态一律 409 中文 detail；审核人取登录 token 身份（不信任 body 的 `reviewer_id`）；`triage_items` 依赖与 `arbitrate_label` 现状保留。
-- [ ] **T6.3** `withdraw_consent` 等其他写 label 的入口检查是否需要状态校验（按现有行为不破坏，补注释说明）。
+- [x] **T6.1** 新增 `LABEL_TRANSITIONS = {"prelabel": {"arbitrating"}, "annotated": {"arbitrating"}, "arbitrating": {"certified", "annotated"}, "certified": set()}` 与 `validate_transition(current, nxt)`（非法抛专用异常/ValueError）；状态值枚举校验。
+- [x] **T6.2** `arbitrate_label`（`routers/hpcv.py`）改用 `validate_transition`：`approve` **仅允许 `arbitrating→certified`**，`reject` **仅允许 `arbitrating→annotated`**，其他状态一律 409 中文 detail；审核人取登录 token 身份（不信任 body 的 `reviewer_id`）；`triage_items` 依赖与 `arbitrate_label` 现状保留。
+- [x] **T6.3** `withdraw_consent` 等其他写 label 的入口检查是否需要状态校验（按现有行为不破坏，补注释说明）。
 
 ### 7.2 ADS 单口径
 
-- [ ] **T6.4** 新增服务函数 `sync_ads_from_label(db, label)`（`services/hpcv/store.py` 或新 `labels.py`）：仅 `label_type in {"感染状态","内镜分级"}` 且 `status=="certified"` 时，把 `label_value` 写入 ADS 对应字段；`arbitrate_label` approve 路径复用（替换/封装现有回写逻辑）。
-- [ ] **T6.5** `pipeline.build_ads` 的 `infection_state` 取值优先级改为：同居民 `status=="certified"` 的感染状态标签 `label_value` > `states` 预标值；`endoscopy_class` 同理优先认证内镜分级标签值，缺失回退原规则值；确保 `arbitrate approve` 后重跑 `build_ads` 保留认证终值。
-- [ ] **T6.6** 确认不伪造线上演示库 `certified` 数据（保持 `0/1445 prelabel`）；`/preview` 继续如实返回 `n_certified_labels=0`、`n_rows=0` 与 `label_gap`；外部真实双标证据（外院 100 例 κ=0.9085、5 例仲裁）仅作外部证据，不与本地 0/1445 混淆。
+- [x] **T6.4** 新增服务函数 `sync_ads_from_label(db, label)`（`services/hpcv/store.py` 或新 `labels.py`）：仅 `label_type in {"感染状态","内镜分级"}` 且 `status=="certified"` 时，把 `label_value` 写入 ADS 对应字段；`arbitrate_label` approve 路径复用（替换/封装现有回写逻辑）。
+- [x] **T6.5** `pipeline.build_ads` 的 `infection_state` 取值优先级改为：同居民 `status=="certified"` 的感染状态标签 `label_value` > `states` 预标值；`endoscopy_class` 同理优先认证内镜分级标签值，缺失回退原规则值；确保 `arbitrate approve` 后重跑 `build_ads` 保留认证终值。
+- [ ] **T6.6** 确认不伪造线上演示库 `certified` 数据（保持 `0/1445 prelabel`）；`/preview` 继续如实返回 `n_certified_labels=0`、`n_rows=0` 与 `label_gap`；外部真实双标证据（外院 100 例 κ=0.9085、5 例仲裁）仅作外部证据，不与本地 0/1445 混淆。**进度备注（2026-12-18）**：本地 `backend/yibao.db` 已复核 `hpcv_labels` 为 1445 全 `prelabel`（`certified=0`），`persist_pipeline` 已拒收 `simulated=True` 演练标签；`/preview` 端点属 WP1（`routers/ontology.py` 契约/训练预览接口）实现，落地后按其断言复验并回填。
 
 ### 7.3 测试（新增 `tests/test_hpcv_label_state.py`）
 
-- [ ] **T6.7** 迁移矩阵测试：所有合法迁移通过、非法迁移抛错；状态值非法报错；`build_labels` 默认与 `run_and_verify` 不产生任何 `certified`；显式 `simulate_double=True` 仅测试/演练路径。
-- [ ] **T6.8** API 测试：`DEMO_MODE=false` 下 `/pipeline/run` 非 `operator/regulator` 403、授权角色 200 且写审计；对非 `arbitrating` 标签调用 approve/reject 返回 409 且 label/ADS 未变；`arbitrating` approve 200 且同步 ADS；reject → `annotated`；body 伪造 `reviewer_id` 无效。
-- [ ] **T6.9** `build_ads` 测试：构造含 certified 标签的夹具数据，构建 ADS 后 `infection_state`/`endoscopy_class` 取认证值；无 certified 时回退 `states` 预标值。
-- [ ] **T6.10** 仲裁 approve → 重跑 `build_ads` 保留终值；`persist_pipeline` 重跑不删/不覆盖 `certified`、`arbitrating` 标签（端到端/服务级测试）；既有 `test_hpcv_*` 全量不回归。
-- [ ] **T6.10b** 测试适配：`tests/test_hpcv_integration.py::test_arbitrate_downgrade_writes_final_value` 改为 fixture 直接注入 `arbitrating` 的 E5 标签；`test_arbitrate_flow` 保持 disagree/arbitrating 路径；认证标签 fixture 直接注入（仅测试层），用于验证 training 闭环并标“模拟数据”。
-- [ ] **T6.11** 运行 `python -m pytest tests/test_hpcv_label_state.py tests/test_hpcv_training.py tests/test_hpcv_integration.py -q --no-cov` 及全部 HPCV 相关测试全绿。
+- [x] **T6.7** 迁移矩阵测试：所有合法迁移通过、非法迁移抛错；状态值非法报错；`build_labels` 默认与 `run_and_verify` 不产生任何 `certified`；显式 `simulate_double=True` 仅测试/演练路径。
+- [x] **T6.8** API 测试：`DEMO_MODE=false` 下 `/pipeline/run` 非 `operator/regulator` 403、授权角色 200 且写审计；对非 `arbitrating` 标签调用 approve/reject 返回 409 且 label/ADS 未变；`arbitrating` approve 200 且同步 ADS；reject → `annotated`；body 伪造 `reviewer_id` 无效。
+- [x] **T6.9** `build_ads` 测试：构造含 certified 标签的夹具数据，构建 ADS 后 `infection_state`/`endoscopy_class` 取认证值；无 certified 时回退 `states` 预标值。
+- [x] **T6.10** 仲裁 approve → 重跑 `build_ads` 保留终值；`persist_pipeline` 重跑不删/不覆盖 `certified`、`arbitrating` 标签（端到端/服务级测试）；既有 `test_hpcv_*` 全量不回归。
+- [x] **T6.10b** 测试适配：`tests/test_hpcv_integration.py::test_arbitrate_downgrade_writes_final_value` 改为 fixture 直接注入 `arbitrating` 的 E5 标签；`test_arbitrate_flow` 保持 disagree/arbitrating 路径；认证标签 fixture 直接注入（仅测试层），用于验证 training 闭环并标“模拟数据”。
+- [x] **T6.11** 运行 `python -m pytest tests/test_hpcv_label_state.py tests/test_hpcv_training.py tests/test_hpcv_integration.py -q --no-cov` 及全部 HPCV 相关测试全绿。
 
 ### 7.4 WP6 完成检查
 
-- [ ] **T6.12** 更新清单；提交；确认与 WP5 迁移的配合（若 WP5/WP6 同 sprint 可将模型变更合并同一 revision，避免重复迁移）；复核本地库 `hpcv_labels` 仍全 `prelabel`。
+- [x] **T6.12** 更新清单；提交；确认与 WP5 迁移的配合（若 WP5/WP6 同 sprint 可将模型变更合并同一 revision，避免重复迁移）；复核本地库 `hpcv_labels` 仍全 `prelabel`。
 
 ---
 

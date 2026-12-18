@@ -69,26 +69,26 @@ def test_drafts_from_hpcv_selection():
 
 @pytest.mark.asyncio
 async def test_triage_sync_after_pipeline(env):
-    """管线跑完自动分流：A 类 83 + S4 4 → 87 条全部 pending（低于阈值 0.60）。"""
+    """管线跑完自动分流：真实路径 A 类 77 + S4 4 → 81 条全部 pending（低于阈值 0.60）。"""
     factory, summary = env
-    assert summary["triage"]["drafts"] == 87
-    assert summary["triage"]["pending"] == 87
+    assert summary["triage"]["drafts"] == 81
+    assert summary["triage"]["pending"] == 81
     assert summary["triage"]["auto"] == 0
     async with factory() as s:
         rows = (await s.execute(select(TriageItem).where(TriageItem.source == "hpcv"))).scalars().all()
-        assert len(rows) == 87
+        assert len(rows) == 81
         assert all(r.status == "pending" for r in rows)
         assert all(r.threshold == 0.60 for r in rows)
 
 
 @pytest.mark.asyncio
 async def test_triage_sync_idempotent(env):
-    """重跑管线：同一结论只累计 occurrences，不重复入队。"""
+    """重跑管线：同一结论只累计 occurrences，不重复入队（人工审核态标签保留）。"""
     factory, _ = env
     async with factory() as s:
         await store.run_and_verify(s)
         rows = (await s.execute(select(TriageItem).where(TriageItem.source == "hpcv"))).scalars().all()
-        assert len(rows) == 87  # 不新增条目
+        assert len(rows) == 81  # 不新增条目
         assert all(r.occurrences == 2 for r in rows)  # 同一结论只累计出现次数
 
 
@@ -100,16 +100,18 @@ async def test_triage_sync_idempotent(env):
 async def test_arbitrate_flow(env):
     factory, _ = env
     with override_db(factory) as client:
-        # 取一条分歧标注对应的 pending 结论
+        # 真实路径无模拟分歧：取一条进入人工复核队列（arbitrating）的标注
         async with factory() as s:
             label = (await s.execute(
-                select(HpcvLabel).where(HpcvLabel.disagree.is_(True)).limit(1))).scalar_one()
+                select(HpcvLabel).where(HpcvLabel.status == "arbitrating").limit(1)
+            )).scalar_one()
             label_id, pre = label.id, label.pre_label
         resp = client.post(f"/api/hpcv/labels/{label_id}/arbitrate", json={
             "action": "approve", "final_value": "", "note": "仲裁维持预标", "reviewer_id": "AR-01"})
         assert resp.status_code == 200
         body = resp.json()
         assert body["label"]["arbitrate_result"] == pre  # 维持预标
+        assert body["label"]["status"] == "certified"
         assert body["review"]["status"] == "approved"
         # 终态后再仲裁 → 409
         resp2 = client.post(f"/api/hpcv/labels/{label_id}/arbitrate", json={"action": "approve"})
@@ -118,23 +120,36 @@ async def test_arbitrate_flow(env):
 
 @pytest.mark.asyncio
 async def test_arbitrate_downgrade_writes_final_value(env):
-    """仲裁改写：E5 核实后降级 E3（降级留痕，标注值更新）。"""
+    """仲裁改写：fixture 直接注入 arbitrating 的 E5 标签，核实后降级 E3（测试层注入）。"""
     factory, _ = env
+    async with factory() as s:
+        # 直接注入人工复核态 E5 标签 + 对应 pending 复核项（仅测试夹具层，不进产线）
+        ads = (await s.execute(
+            select(HpcvCohortRecord).where(HpcvCohortRecord.endoscopy_class != "").limit(1)
+        )).scalar_one()
+        rid = ads.id
+        label_id = "L990001"
+        s.add(HpcvLabel(
+            id=label_id, resident_id=rid, label_type="内镜分级",
+            label_value="E5", pre_label="E5", annotator_1="EXP1", annotator_2="EXP2",
+            disagree=True, arbiter="", arbitrate_result="", label_version="LB1.0",
+            label_class="A", status="arbitrating"))
+        s.add(TriageItem(
+            id="test-arb-triage-0001", source="hpcv", subject_ref=rid,
+            conclusion_key=f"hpcv_内镜分级:{label_id}", conclusion="内镜分级 E5 待仲裁",
+            confidence=0.50, threshold=0.60, basis="pattern", reason="",
+            status="pending", occurrences=1))
+        await s.commit()
     with override_db(factory) as client:
-        async with factory() as s:
-            label = (await s.execute(
-                select(HpcvLabel).where(HpcvLabel.label_value == "E5").limit(1))).scalar_one()
-            label_id = label.id
         resp = client.post(f"/api/hpcv/labels/{label_id}/arbitrate", json={
             "action": "approve", "final_value": "E3", "note": "核实降级", "reviewer_id": "AR-01"})
         assert resp.status_code == 200
-        assert resp.json()["label"]["label_value"] == "E3"
-        assert resp.json()["label"]["arbitrate_result"] == "E3"
-        assert resp.json()["label"]["status"] == "certified"  # 仲裁终态：训练可用
+        body = resp.json()
+        assert body["label"]["label_value"] == "E3"
+        assert body["label"]["arbitrate_result"] == "E3"
+        assert body["label"]["status"] == "certified"  # 仲裁终态：训练可用
         # 回写 ADS：一人一档的内镜分级以仲裁终值为准（B6 断点修复）
         async with factory() as s:
-            rid = (await s.execute(
-                select(HpcvLabel.resident_id).where(HpcvLabel.id == label_id))).scalar_one()
             ads = (await s.execute(
                 select(HpcvCohortRecord).where(HpcvCohortRecord.id == rid))).scalar_one()
             assert ads.endoscopy_class == "E3"

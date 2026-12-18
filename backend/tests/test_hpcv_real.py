@@ -238,6 +238,10 @@ def test_run_real_pipeline_gates_profile():
     assert by_item["双人标注一致率（分类型取最小）"]["value"] == "未认证：无双标样本"
     assert by_item["Cohen's Kappa（感染状态/内镜分层）"]["passed"] is False
     assert by_item["分歧仲裁闭环率"]["passed"] is False
-    # 真实路径标注全部 prelabel（待人工标注，训练前必须先认证）
-    assert (proc["labels"]["status"] == "prelabel").all()
+    # 真实路径标注：未认证（prelabel 待人工标注 / 进入复核队列 arbitrating），绝不模拟 certified
+    statuses = set(proc["labels"]["status"])
+    assert statuses <= {"prelabel", "arbitrating"}
+    assert "certified" not in statuses
+    # P1 感染状态 A类人工 + P3 感染状态 S4 + P3 内镜 C16.9 A类 → 3 条进人工队列
+    assert int((proc["labels"]["status"] == "arbitrating").sum()) == 3
     assert a_class.shape[0] == 2

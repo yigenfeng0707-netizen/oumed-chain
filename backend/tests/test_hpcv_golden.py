@@ -3,6 +3,10 @@
 金标来源：课题 demo_dataset/data/processed（固定种子 42，逻辑值可复现）。
 本测试是「跨项目可对账」的 CI 硬保证：任何改动词法/规则导致数字漂移即红。
 门禁 16/16 与全部 headline 指标（95.95% / 93.02% / 97.55% / 0.963 / 96.17%）在此锁定。
+
+防伪造边界（Spec §5.4 / WP6）：金标事实表本身是课题演示数据的模拟双标产物，
+仅在测试层显式传 ``simulate_double=True`` 回放对账；线上 ``run_and_verify`` /
+``/pipeline/run`` 固定 ``simulate_double=False``，真实路径无模拟 certified。
 """
 
 import os
@@ -22,7 +26,8 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "hpcv_golden"
 @pytest.fixture(scope="module")
 def proc():
     raw = sources.load_sources()
-    return pipeline.run_pipeline(mappers.map_all(raw))
+    # 金标=课题演示数据（模拟双标产物）：仅测试/演练层显式开启，不落平台库
+    return pipeline.run_pipeline(mappers.map_all(raw), simulate_double=True)
 
 
 def _golden(name):
