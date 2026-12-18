@@ -61,15 +61,29 @@ async def lifespan(app: FastAPI):
 
     try:
         await init_db()
-        # P3 本体落库：术语种子幂等写入（同义词表供 Ask-数链展开用）
-        from app.services.ontology.terminology import seed_terminology
-
-        async with async_session() as session:
-            await seed_terminology(session)
     except Exception:
         import logging
 
         logging.getLogger(__name__).exception("数据库 schema 迁移失败（应用降级启动）")
+
+    # P3/WP4 本体落库：术语种子幂等写入（优先读取 data/ontology/terminology_seed.json，
+    # 缺失/损坏回退内置常量并告警）。与 init_db 分置两个独立 try/except——
+    # 术语种子失败只告警不阻塞服务启动（保留常量降级路径）。
+    try:
+        from app.services.ontology.terminology import (
+            invalidate_synonym_cache,
+            seed_terminology,
+        )
+
+        async with async_session() as session:
+            await seed_terminology(session)
+        invalidate_synonym_cache()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "术语种子加载失败（保留内置常量降级路径，不阻塞服务启动）"
+        )
     await orchestrator.initialize_services()
     # 存证链定时锚定（周期可配；0 = 关闭仅手动锚定）
     from app.services.anchor_scheduler import start_anchor_task

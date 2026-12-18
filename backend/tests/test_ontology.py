@@ -410,6 +410,24 @@ def test_hpcv_training_contract_metadata():
     assert "certified" in status.value_domain or "certified" in status.description
 
 
+def test_schema_term_bindings_updated():
+    """WP4 T4.16/T4.17：仅 observation.name 用 LOINC:*；自由文本置空；HPCV 可绑定属性用 自建:CODE。"""
+    from app.services.ontology.schema import CDM_OBJECTS
+
+    assert CDM_OBJECTS["observation"].attribute("name").term == "LOINC:*"
+    assert CDM_OBJECTS["encounter"].attribute("diagnosis").term == ""
+    assert CDM_OBJECTS["condition"].attribute("description").term == ""
+    assert CDM_OBJECTS["screening_visit"].attribute("test_method").term == "自建:TEST-METHOD"
+    assert CDM_OBJECTS["endoscopy_exam"].attribute("endo_class").term == "自建:ENDO-GRADE"
+    assert CDM_OBJECTS["endoscopy_exam"].attribute("atrophy_type").term == "自建:ATROPHY-TYPE"
+    assert CDM_OBJECTS["eradication_treatment"].attribute("regimen").term == "自建:REGIMEN-TYPE"
+    assert CDM_OBJECTS["referral_followup"].attribute("visit_status").term == "自建:VISIT-STATUS"
+    assert CDM_OBJECTS["hpcv_cohort"].attribute("infection_state").term == "自建:INFECT-STATE"
+    # 组合值域（感染状态/内镜分级）不绑定单一 term，留空豁免
+    assert CDM_OBJECTS["cohort_label"].attribute("label_type").term == ""
+    assert CDM_OBJECTS["cohort_label"].attribute("label_value").term == ""
+
+
 def test_ontology_schema_version():
     """P0-7 / WP5：本体自版本化（训练产物引用 ontology_version）。"""
     from app.services.ontology import schema

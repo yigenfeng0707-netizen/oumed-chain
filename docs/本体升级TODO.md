@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 清单版本 | v1.1 |
-| 状态 | 进行中（WP6 P0、WP1、WP2、WP3 已完成并提交；WP4–WP5、WP7–WP8 待推进） |
+| 状态 | 进行中（WP6 P0、WP1、WP2、WP3、WP4 已完成并提交；WP5、WP7–WP8 待推进） |
 | 基线提交 | `4399718`（2026-12-18） |
 | 依据方案 | `docs/本体升级方案.md`、`docs/本体升级决策记录.md` |
 | 对应规格 | `docs/本体升级Spec.md`（v1.1） |
@@ -25,7 +25,7 @@
 | WP1 | 本体契约可消费（对象详情/元信息/训练预览 API） | P0 | 3–4 人日 | ✅ 已完成 | `routers/ontology.py`、`training.py`（裁剪 T2 列）、`test_ontology_training_api.py` | `feat(本体): 对象契约元数据与训练预览接口` | 113 passed（HPCV 全套+本体+迁移+一致性）；`/preview` 本地库实测 n_ads_rows=1200/n_rows=0/n_certified=0；本地库已迁移至 `6f4a9c2e7b1d` |
 | WP2 | 关系图补全（35 条）与邻接全覆盖 + 居民图加固 | P0 | 3–4 人日 | ✅ 已完成 | `relations.py`（7 新边/35 条）、`graph.py`（31 对象 resolver + 软关联 + resident_graph）、`routers/ontology.py`（居民图 403/401/429/审计/字段最小化）、`test_ontology_graph.py` | `feat(本体): 补全 HPCV 关系边与全对象邻接查询` | 102 passed（test_ontology + test_ontology_graph + test_ontology_training_api）；`tests/test_ontology.py tests/test_ontology_graph.py` 89 passed；本地库 `followup_endoscopy` 实测 245/245 命中；居民图 p95 < 500ms（夹具库实测）；T2.13 可选政策桥接本轮不做 |
 | WP3 | 变更传播图驱动化与动作目录 | P0 | 3–4 人日 | ✅ 已完成 | `propagation.py`（EVENT_SOURCE_OBJECT 10 项、4 条 HPCV 规则 resolver、ACTION/动作目录、验链 report）、`routers/ontology.py`（`/actions`、`/events/verify`）、`test_ontology_propagation.py` | `feat(本体): 传播规则接入关系边并补 HPCV 事件` | 28 项新增测试 + 既有传播/冲突/分诊/规则演化/HPCV 集成共 118 passed；10 条规则 source_object 均规范 CDM 前缀（product→data_product、cohort→cohort_resident），动态 resolver 事件保持 `prefix:ref` 兼容 |
-| WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ⬜ 未开始 | `data/ontology/terminology_seed.json`、`coding_allowlist.json`、`docs/术语编码审核记录.md`、术语 API、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | |
+| WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ✅ 已完成 | `data/ontology/terminology_seed.json`（86 概念/293 同义词/76 关系/20 映射）、`coding_allowlist.json`、`docs/术语编码审核记录.md`（第 4 节 76 个自建术语逐条登记）、术语 API（search/concepts/maps/seed）、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | 56 passed（terminology + ontology + ontology_terminology）；本轮未新增标准编码（仅既有 6 LOINC + 4 ICD-10）；白名单外 SNOMED/ATC/未登记 LOINC·ICD 一律拒绝；外部审核人与内部审核人均占位待实名签署；`DEMO_MODE=false` 下 seed 401/403/200 + 审计留痕已验证 |
 | WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ⬜ 未开始 | `schema.py` 3.0（`TASKS` 上移）、指纹/锁、Alembic（`down_revision='b3d7f9a1c5e8'`）、`test_ontology_contracts.py` | `feat(本体): 新增契约门禁与 schema 版本锁` | |
 | WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | ✅ 已完成（7.0–7.3 + T6.6 复验） | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
 | WP7 | 前端 `/ontology` 分区呈现 | P1 | 3–4 人日 | ⬜ 未开始 | `frontend/src/app/ontology/`、`api.ts` | `feat(前端): 本体页升级为契约/图谱/训练/术语/传播分区` | |
@@ -202,49 +202,51 @@
 
 ### 5.1 种子数据（`data/ontology/terminology_seed.json`，新）
 
-- [ ] **T4.0** 先落盘 `data/ontology/coding_allowlist.json`（仅既有 6 LOINC：`8480-6/39156-5/4548-4/2160-0/2951-2/718-7` + 4 ICD-10：`C16/C16.0/K25/K29`，含审核人/来源/日期字段，审核人占位如实标注）与 `docs/术语编码审核记录.md`（逐条登记编码、标准版本、核对来源、审核人实名与资质、日期；含 6 LOINC 单位/标本说明）。
-- [ ] **T4.1** 新建种子 JSON（UTF-8，结构见 Spec §3.4）；`terminology.py` 启动优先读文件：**文件缺失/损坏**回退 `_BUILTIN_SEED` 并中文日志告警（不阻塞启动）；**文件可解析但引用缺失**抛明确错误（不静默跳过）。
-- [ ] **T4.2** 扩充概念至 ≥60（**新增 ≥46 个全部 `system="自建"`，不新增任何标准码、不引入 SNOMED/ATC/药品标准码**；按 Spec §3.4 数量目标）：
-  - [ ] 标准概念冻结：仅既有 6 LOINC + 4 ICD-10（不扩充）
-  - [ ] 自建：症状扩充（上腹痛/腹胀/反酸/恶心/消瘦/贫血/黑便/吞咽困难等）、内镜分级 E1–E5、木村-竹本分型 C1–C3/O1–O3、HP 检测方法（C13/C14/血清学/病理等）、推流随访状态与复检结果、治疗方案类别（自建描述，不标 ATC）
-  - [ ] 数量兜底：审核/工时不足须经负责人书面批准方可按 ≥35/80/8/8 验收，禁止凑数
-- [ ] **T4.3** 同义词 ≥150（口语、简称、英文缩写、历史名）；每条含 `text/lang/type`，挂在自建概念下。
-- [ ] **T4.4** 关系种子 ≥25（`is-a`、`part-of`、`禁忌`、`诱发`、`检查对应` 等，以自建概念层级为主，可引用既有 10 个标准概念作锚；source/target 必须为同批或库内概念 `(system,code)`；禁止虚构标准码间关系）。
-- [ ] **T4.5** 映射种子 ≥15；其中必须包含 `OBSERVATION_LOINC` 6 项自建特征名→LOINC（`systolic_bp→8480-6`、`bmi→39156-5`、`hba1c→4548-4`、`creatinine→2160-0`、`sodium→2951-2`、`hemoglobin→718-7`），其余映射端点限定为既有 10 个标准概念与自建概念（如自建症状→既有 ICD-10、内镜分级→自建标准概念），不得映射到未核定编码。
+- [x] **T4.0** 先落盘 `data/ontology/coding_allowlist.json`（仅既有 6 LOINC：`8480-6/39156-5/4548-4/2160-0/2951-2/718-7` + 4 ICD-10：`C16/C16.0/K25/K29`，含审核人/来源/日期字段，审核人占位如实标注）与 `docs/术语编码审核记录.md`（逐条登记编码、标准版本、核对来源、审核人实名与资质、日期；含 6 LOINC 单位/标本说明）。
+- [x] **T4.1** 新建种子 JSON（UTF-8，结构见 Spec §3.4）；`terminology.py` 启动优先读文件：**文件缺失/损坏**回退 `_BUILTIN_SEED` 并中文日志告警（不阻塞启动）；**文件可解析但引用缺失**抛明确错误（不静默跳过）。
+- [x] **T4.2** 扩充概念至 ≥60（**新增 ≥46 个全部 `system="自建"`，不新增任何标准码、不引入 SNOMED/ATC/药品标准码**；按 Spec §3.4 数量目标）：
+  - [x] 标准概念冻结：仅既有 6 LOINC + 4 ICD-10（不扩充）
+  - [x] 自建：症状扩充（上腹痛/腹胀/反酸/恶心/消瘦/贫血/黑便/吞咽困难等）、内镜分级 E1–E5、木村-竹本分型 C1–C3/O1–O3、HP 检测方法（C13/C14/血清学/病理等）、推流随访状态与复检结果、治疗方案类别（自建描述，不标 ATC）
+  - [x] 数量兜底（本轮未启用降级，实际 86/293/76/20 均高于目标）：审核/工时不足须经负责人书面批准方可按 ≥35/80/8/8 验收，禁止凑数
+- [x] **T4.3** 同义词 ≥150（口语、简称、英文缩写、历史名）；每条含 `text/lang/type`，挂在自建概念下。
+- [x] **T4.4** 关系种子 ≥25（`is-a`、`part-of`、`禁忌`、`诱发`、`检查对应` 等，以自建概念层级为主，可引用既有 10 个标准概念作锚；source/target 必须为同批或库内概念 `(system,code)`；禁止虚构标准码间关系）。
+- [x] **T4.5** 映射种子 ≥15；其中必须包含 `OBSERVATION_LOINC` 6 项自建特征名→LOINC（`systolic_bp→8480-6`、`bmi→39156-5`、`hba1c→4548-4`、`creatinine→2160-0`、`sodium→2951-2`、`hemoglobin→718-7`），其余映射端点限定为既有 10 个标准概念与自建概念（如自建症状→既有 ICD-10、内镜分级→自建标准概念），不得映射到未核定编码。
 
 ### 5.2 服务层（`backend/app/services/ontology/terminology.py`）
 
-- [ ] **T4.6** 种子加载/校验：按幂等键 `(system,code)`、`(concept_id,synonym,lang,type)`、`(source_id,target_id,relationship_id)`、`(source_id,target_id,map_type)` 写入；引用完整性校验失败报具体条目（不静默跳过）；**白名单校验**：任何 `system` 不在 `{LOINC, ICD-10, 自建}` 或 code 不在 `coding_allowlist.json` 的标准码一律抛明确错误；双时态字段写入 `effective_time=now(UTC)`、`obsolete_time=NULL`。
-- [ ] **T4.7** 种子加载返回统计 `created/skipped/synonyms_*/relationships_*/maps_*`（供 API 返回与日志）。
-- [ ] **T4.8** `invalidate_synonym_cache()`；`synonym_expansion(message, db)` 追加同义词 + `concept_maps` 本地别名对应规范名；表空/异常零副作用。
-- [ ] **T4.9** `resolve_term` 支持 `SYSTEM:CODE` 精确查询；`search_concepts(db, q, system, limit)` 实现 Spec §5.5.4 排序/去重/大小写不敏感；`get_concept_detail` 组装同义词/出/入关系/出/入映射（可含审核元数据）。
-- [ ] **T4.10** 检查 `main.py` 启动：`seed_terminology` 与 `init_db` **分两个 try/except**（术语加载失败只告警不阻塞启动）；新种子加载后调用 `invalidate_synonym_cache()`（如异步启动中尚未调用则补）。
+- [x] **T4.6** 种子加载/校验：按幂等键 `(system,code)`、`(concept_id,synonym,lang,type)`、`(source_id,target_id,relationship_id)`、`(source_id,target_id,map_type)` 写入；引用完整性校验失败报具体条目（不静默跳过）；**白名单校验**：任何 `system` 不在 `{LOINC, ICD-10, 自建}` 或 code 不在 `coding_allowlist.json` 的标准码一律抛明确错误；双时态字段写入 `effective_time=now(UTC)`、`obsolete_time=NULL`。
+- [x] **T4.7** 种子加载返回统计 `created/skipped/synonyms_*/relationships_*/maps_*`（供 API 返回与日志）。
+- [x] **T4.8** `invalidate_synonym_cache()`；`synonym_expansion(message, db)` 追加同义词 + `concept_maps` 本地别名对应规范名；表空/异常零副作用。
+- [x] **T4.9** `resolve_term` 支持 `SYSTEM:CODE` 精确查询；`search_concepts(db, q, system, limit)` 实现 Spec §5.5.4 排序/去重/大小写不敏感；`get_concept_detail` 组装同义词/出/入关系/出/入映射（可含审核元数据）。
+- [x] **T4.10** 检查 `main.py` 启动：`seed_terminology` 与 `init_db` **分两个 try/except**（术语加载失败只告警不阻塞启动）；新种子加载后调用 `invalidate_synonym_cache()`（如异步启动中尚未调用则补）。
 
 ### 5.3 路由（`backend/app/routers/ontology.py` 或新增 `ontology_terminology.py` 并注册到 `main.py`）
 
-- [ ] **T4.11** `GET /api/ontology/terminology/search?q=&system=&limit=`：`q` 必填且 `len(q.strip())>=1`（否则 422）、`limit` 默认 20 最大 100；返回 `{total, items:[...]}`（Spec §4.5.1）。
-- [ ] **T4.12** `GET /api/ontology/terminology/concepts/{concept_id}`：不存在 404；返回 Spec §4.5.2 全部字段。
-- [ ] **T4.13** `GET /api/ontology/terminology/maps?source=&target=`：`source/target` 可选 `SYSTEM:CODE`，非法 422；返回 `{items:[...]}`。
-- [ ] **T4.14** `POST /api/ontology/terminology/seed`：`require_roles("operator","regulator")`；幂等重载，返回统计；写后清缓存；`DEMO_MODE=false` 下越权 403。
-- [ ] **T4.15** 写操作（seed）沿用现有审计留痕模式记录操作者与统计。
+- [x] **T4.11** `GET /api/ontology/terminology/search?q=&system=&limit=`：`q` 必填且 `len(q.strip())>=1`（否则 422）、`limit` 默认 20 最大 100；返回 `{total, items:[...]}`（Spec §4.5.1）。
+- [x] **T4.12** `GET /api/ontology/terminology/concepts/{concept_id}`：不存在 404；返回 Spec §4.5.2 全部字段。
+- [x] **T4.13** `GET /api/ontology/terminology/maps?source=&target=`：`source/target` 可选 `SYSTEM:CODE`，非法 422；返回 `{items:[...]}`。
+- [x] **T4.14** `POST /api/ontology/terminology/seed`：`require_roles("operator","regulator")`；幂等重载，返回统计；写后清缓存；`DEMO_MODE=false` 下越权 403。
+- [x] **T4.15** 写操作（seed）沿用现有审计留痕模式记录操作者与统计。
 
 ### 5.4 `term` 绑定与 schema 更新
 
-- [ ] **T4.16** `schema.py` 更新 `term`：**仅 `observation.name→LOINC:*`**；`encounter.diagnosis`、`condition.description` 为自由文本，**移除 `ICD-10` 并置空 `""`**（描述注明“待结构化编码”），不得标 `ICD-10:*` 制造虚假精度；`SCHEMA_VERSION` 升 `3.0`、`SCHEMA_CHANGELOG` 追加条目（具体与 WP5 T5.2 同步一次完成，避免重复 bump）。
-- [ ] **T4.17** 为可绑定编码的 HPCV 属性（如 `test_method`、`endo_class`、`atrophy_type` 等）补 `自建:CODE` 绑定（须先在术语条目登记）；未登记/未核定前保持空并豁免说明；**不得新增标准码绑定**。
-- [ ] **T4.18** 检查 `services/ontology/ask.py` 同义词展开联动，确保 Ask 能命中新增术语/映射；相关测试更新。
+- [x] **T4.16** `schema.py` 更新 `term`：**仅 `observation.name→LOINC:*`**；`encounter.diagnosis`、`condition.description` 为自由文本，**移除 `ICD-10` 并置空 `""`**（描述注明“待结构化编码”），不得标 `ICD-10:*` 制造虚假精度；`SCHEMA_VERSION` 升 `3.0`、`SCHEMA_CHANGELOG` 追加条目（具体与 WP5 T5.2 同步一次完成，避免重复 bump）。
+- [x] **T4.17** 为可绑定编码的 HPCV 属性（如 `test_method`、`endo_class`、`atrophy_type` 等）补 `自建:CODE` 绑定（须先在术语条目登记）；未登记/未核定前保持空并豁免说明；**不得新增标准码绑定**。
+- [x] **T4.18** 检查 `services/ontology/ask.py` 同义词展开联动，确保 Ask 能命中新增术语/映射；相关测试更新。
 
 ### 5.5 测试（新增 `tests/test_ontology_terminology.py`）
 
-- [ ] **T4.19** 种子幂等：连续加载两次，第二次 `created/skipped` 统计正确、行数不增；数量断言（概念≥60、同义词≥150、关系≥25、映射≥15，且新增概念全 `自建:`、标准概念仅既有 10 个）；文件缺失回退内置种子 vs 文件可解析但引用缺失抛错。
-- [ ] **T4.20** 引用完整性：构造非法关系/映射种子断言加载失败并报错；正常种子全部通过；构造未在白名单内的标准码（如 `SNOMED:*`/`ATC:*`/未登记 `LOINC:*`）断言拒绝。
-- [ ] **T4.21** API 测试：search 命中“胃痛”→上腹痛（含同义词）、system 过滤、limit、空 q 422；concept 详情 404/200；maps 过滤与非法格式 422；seed 权限在 `DEMO_MODE=false` 下（member 403、operator 200）。
-- [ ] **T4.22** `synonym_expansion` 命中映射别名与同义词；`resolve_term("LOINC:8480-6")` 可用；`OBSERVATION_LOINC` 6 项映射存在断言；`encounter.diagnosis`/`condition.description` 的 `term == ""` 断言。
-- [ ] **T4.23** 既有 `test_ontology.py` 术语对象测试更新；运行 `python -m pytest tests/test_ontology_terminology.py tests/test_ontology.py -q --no-cov` 全绿。
+- [x] **T4.19** 种子幂等：连续加载两次，第二次 `created/skipped` 统计正确、行数不增；数量断言（概念≥60、同义词≥150、关系≥25、映射≥15，且新增概念全 `自建:`、标准概念仅既有 10 个）；文件缺失回退内置种子 vs 文件可解析但引用缺失抛错。
+- [x] **T4.20** 引用完整性：构造非法关系/映射种子断言加载失败并报错；正常种子全部通过；构造未在白名单内的标准码（如 `SNOMED:*`/`ATC:*`/未登记 `LOINC:*`）断言拒绝。
+- [x] **T4.21** API 测试：search 命中“胃痛”→上腹痛（含同义词）、system 过滤、limit、空 q 422；concept 详情 404/200；maps 过滤与非法格式 422；seed 权限在 `DEMO_MODE=false` 下（member 403、operator 200）。
+- [x] **T4.22** `synonym_expansion` 命中映射别名与同义词；`resolve_term("LOINC:8480-6")` 可用；`OBSERVATION_LOINC` 6 项映射存在断言；`encounter.diagnosis`/`condition.description` 的 `term == ""` 断言。
+- [x] **T4.23** 既有 `test_ontology.py` 术语对象测试更新；运行 `python -m pytest tests/test_ontology_terminology.py tests/test_ontology.py -q --no-cov` 全绿。
 
 ### 5.6 WP4 完成检查
 
-- [ ] **T4.24** 更新清单；提交；**核对：本轮不新增标准编码**（仅既有 6 LOINC + 4 ICD-10），`coding_allowlist.json` 与 `docs/术语编码审核记录.md` 已落盘且审核人占位如实标注（T0.6）。
+- [x] **T4.24** 更新清单；提交；**核对：本轮不新增标准编码**（仅既有 6 LOINC + 4 ICD-10），`coding_allowlist.json` 与 `docs/术语编码审核记录.md` 已落盘且审核人占位如实标注（T0.6）。
+
+> **WP4 实测结果（2026-12-18）**：种子 `data/ontology/terminology_seed.json` 落盘 86 概念（6 LOINC + 4 ICD-10 + 76 自建）/ 293 同义词 / 76 关系 / 20 映射（含 OBSERVATION_LOINC 6 项）；`docs/术语编码审核记录.md` 第四节已逐条登记 76 个自建术语（外部顾问与内部审核人均占位：待实名签署，未视为已完成实名审核）；`tests/test_ontology_terminology.py` 19 项 + `tests/test_ontology.py` 31 项 + `tests/test_terminology.py` 6 项 = 56 passed；T4.18 核查：`ask.py` 经 `synonym_expansion` 联动同义词与映射本地别名（`test_ask_chain_with_synonym_expansion` 通过）。
 
 ---
 

@@ -23,6 +23,7 @@ from app.services.ontology import (
     graph,
     mapping,
     relations,
+    terminology,
 )
 from app.services.ontology import propagation
 from app.services.ontology.schema import (
@@ -446,3 +447,89 @@ async def get_propagation_event(event_id: str,
     if event is None:
         raise HTTPException(status_code=404, detail=f"传播事件 {event_id} 不存在")
     return propagation.event_to_dict(event)
+
+
+# ---------------------------------------------------------------------------
+# WP4 术语与映射 API（Spec §4.5）
+# ---------------------------------------------------------------------------
+
+@router.get("/terminology/search")
+async def search_terminology(
+    q: str = Query(..., description="规范名/编码/同义词子串（大小写不敏感）"),
+    system: str | None = Query(None, description="编码体系过滤（LOINC/ICD-10/自建）"),
+    limit: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    _session: str = SessionDep,
+):
+    """术语搜索（Spec §4.5.1）：q 必填且去空白后非空；排序见 §5.5.4。"""
+    if len((q or "").strip()) < 1:
+        raise HTTPException(status_code=422, detail="查询词 q 不能为空")
+    return await terminology.search_concepts(db, q, system=system, limit=limit)
+
+
+@router.get("/terminology/concepts/{concept_id}")
+async def get_terminology_concept(
+    concept_id: int,
+    db: AsyncSession = Depends(get_db),
+    _session: str = SessionDep,
+):
+    """术语概念详情（Spec §4.5.2）：不存在 404。"""
+    detail = await terminology.get_concept_detail(db, concept_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"术语概念 {concept_id} 不存在")
+    return detail
+
+
+@router.get("/terminology/maps")
+async def terminology_maps(
+    source: str | None = Query(None, description="源概念 SYSTEM:CODE"),
+    target: str | None = Query(None, description="目标概念 SYSTEM:CODE"),
+    db: AsyncSession = Depends(get_db),
+    _session: str = SessionDep,
+):
+    """术语映射查询（Spec §4.5.3）：source/target 非法格式 422。"""
+    try:
+        return await terminology.list_concept_maps(db, source=source, target=target)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@router.post("/terminology/seed")
+async def reload_terminology_seed(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    actor: dict = Depends(require_roles("operator", "regulator")),
+):
+    """术语种子幂等重载（Spec §4.5.4）：仅 operator/regulator；写后清缓存。
+
+    白名单/引用完整性失败返回 400 并指出条目且不写入；成功写入可核查审计
+    （复用 AccessDenialLog：操作者/路径/200/统计摘要，无敏感内容）。
+    """
+    try:
+        stats = await terminology.seed_terminology(db)
+    except (terminology.SeedValidationError,
+            terminology.SeedReferenceError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    reason = (f"terminology_seed:created={stats.get('created', 0)}:"
+              f"skipped={stats.get('skipped', 0)}:"
+              f"maps={stats.get('maps_created', 0)}")[:60]
+    db.add(AccessDenialLog(
+        method=request.method if request else "POST",
+        path=(request.url.path if request else "/api/ontology/terminology/seed"),
+        target_user_id=str(actor.get("public_id") or ""),
+        status_code=200,
+        reason=reason,
+        client_ip=(request.client.host if request and request.client else ""),
+        token_present=not bool(actor.get("demo_mode", False)),
+    ))
+    try:
+        await db.commit()
+    except Exception as e:  # noqa: BLE001
+        await db.rollback()
+        logger.exception("术语种子重载审计写入失败")
+        raise HTTPException(status_code=500,
+                            detail="审计记录写入失败，已中止返回") from e
+    return stats

@@ -1,0 +1,3478 @@
+{
+  "version": "1.0",
+  "updated_at": "2026-12-18",
+  "scope": "本体升级 v3.0 受控术语种子：标准概念冻结既有 6 LOINC + 4 ICD-10，其余全部 system=自建；审核人字段为占位（待真实审核人实名签署），不得视为已完成实名校定。",
+  "concepts": [
+    {
+      "system": "LOINC",
+      "code": "8480-6",
+      "display": "收缩压",
+      "definition": "跨院特征对齐锚（observation 数值观测）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "LOINC 2.80（待复核）",
+      "synonyms": [
+        {
+          "text": "血压",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "高压",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "SBP",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "收缩压值",
+          "lang": "zh",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "LOINC",
+      "code": "39156-5",
+      "display": "体质指数",
+      "definition": "跨院特征对齐锚（observation 数值观测）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "LOINC 2.80（待复核）",
+      "synonyms": [
+        {
+          "text": "BMI",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "体重指数",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "体质指数BMI",
+          "lang": "zh",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "LOINC",
+      "code": "4548-4",
+      "display": "糖化血红蛋白",
+      "definition": "跨院特征对齐锚（observation 数值观测）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "LOINC 2.80（待复核）",
+      "synonyms": [
+        {
+          "text": "HbA1c",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "糖化",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "糖化血红蛋白A1c",
+          "lang": "zh",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "LOINC",
+      "code": "2160-0",
+      "display": "肌酐",
+      "definition": "跨院特征对齐锚（observation 数值观测）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "LOINC 2.80（待复核）",
+      "synonyms": [
+        {
+          "text": "血肌酐",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Cr",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "血清肌酐",
+          "lang": "zh",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "LOINC",
+      "code": "2951-2",
+      "display": "钠",
+      "definition": "跨院特征对齐锚（observation 数值观测）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "LOINC 2.80（待复核）",
+      "synonyms": [
+        {
+          "text": "血钠",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Na",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "血清钠",
+          "lang": "zh",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "LOINC",
+      "code": "718-7",
+      "display": "血红蛋白",
+      "definition": "跨院特征对齐锚（observation 数值观测）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "LOINC 2.80（待复核）",
+      "synonyms": [
+        {
+          "text": "血色素",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Hb",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "HGB",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "全血血红蛋白",
+          "lang": "zh",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "ICD-10",
+      "code": "C16",
+      "display": "胃恶性肿瘤",
+      "definition": "HPCV 专病常用 ICD-10（胃癌筛查域）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "ICD-10-WHO 2019（待复核）",
+      "synonyms": [
+        {
+          "text": "胃癌",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃部恶性肿瘤",
+          "lang": "zh",
+          "type": "别名"
+        },
+        {
+          "text": "gastric cancer",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "ICD-10",
+      "code": "C16.0",
+      "display": "贲门恶性肿瘤",
+      "definition": "HPCV 专病常用 ICD-10（胃癌筛查域）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "ICD-10-WHO 2019（待复核）",
+      "synonyms": [
+        {
+          "text": "贲门癌",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "贲门部胃癌",
+          "lang": "zh",
+          "type": "别名"
+        },
+        {
+          "text": "cardia cancer",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "ICD-10",
+      "code": "K25",
+      "display": "胃溃疡",
+      "definition": "HPCV 专病常用 ICD-10（胃癌筛查域）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "ICD-10-WHO 2019（待复核）",
+      "synonyms": [
+        {
+          "text": "胃溃疡病",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "消化性胃溃疡",
+          "lang": "zh",
+          "type": "别名"
+        },
+        {
+          "text": "gastric ulcer",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "ICD-10",
+      "code": "K29",
+      "display": "胃炎和胃十二指肠炎",
+      "definition": "HPCV 专病常用 ICD-10（胃癌筛查域）",
+      "reviewed_by": "待医学/医保顾问实名核定",
+      "reviewed_at": "2026-12-18",
+      "source_version": "ICD-10-WHO 2019（待复核）",
+      "synonyms": [
+        {
+          "text": "慢性胃炎",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "浅表性胃炎",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "萎缩性胃炎",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "gastritis",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-EPIGASTRIC-PAIN",
+      "display": "上腹痛",
+      "definition": "HPCV 症状因子口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "胃痛",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "心口痛",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "上腹部疼痛",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "epigastric pain",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-BLOATING",
+      "display": "腹胀",
+      "definition": "HPCV 症状因子口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "肚子胀",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "腹部胀满",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "bloating",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-REFLUX",
+      "display": "反酸",
+      "definition": "HPCV 症状因子口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "泛酸",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "烧心",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "acid reflux",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-NAUSEA",
+      "display": "恶心",
+      "definition": "HPCV 症状因子口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "恶心感",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "想吐",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "nausea",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-WEIGHT-LOSS",
+      "display": "消瘦",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "体重下降",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "体重减轻",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "明显变瘦",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "weight loss",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-ANEMIA",
+      "display": "贫血",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "血虚",
+          "lang": "zh",
+          "type": "历史名"
+        },
+        {
+          "text": "血红蛋白偏低",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "anemia",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-MELENA",
+      "display": "黑便",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "柏油样便",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "黑色大便",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "大便发黑",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "melena",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-DYSPHAGIA",
+      "display": "吞咽困难",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "咽不下去",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "进食梗阻",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "吞咽不畅",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "dysphagia",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-ANOREXIA",
+      "display": "食欲不振",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "没胃口",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "食欲减退",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃口差",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "anorexia",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-BELCHING",
+      "display": "嗳气",
+      "definition": "HPCV 上消化道症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "打嗝",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "饱嗝",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "belching",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-EARLY-SATIETY",
+      "display": "早饱",
+      "definition": "HPCV 上消化道症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "吃一点就饱",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "早饱感",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "early satiety",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-VOMITING",
+      "display": "呕吐",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "吐了",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "反胃呕吐",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "vomiting",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-HEMATEMESIS",
+      "display": "呕血",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "吐血",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "呕鲜血",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "hematemesis",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-HEARTBURN",
+      "display": "胃灼热",
+      "definition": "HPCV 上消化道症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "胃部灼热",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃灼热感",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃部烧灼感",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "heartburn",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-UPPER-GI-BLEEDING",
+      "display": "上消化道出血",
+      "definition": "HPCV 报警症状口语表达（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "消化道出血",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "呕血黑便",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "upper GI bleeding",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-GROUP-UPPER-GI",
+      "display": "上消化道症状群",
+      "definition": "上消化道相关症状的自建分组（part-of 层级）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "上消化道症状",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃部症状群",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "upper GI symptom group",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "SYM-GROUP-ALARM",
+      "display": "报警症状群",
+      "definition": "HPCV 筛查关注报警症状的自建分组（消瘦/贫血/黑便/吞咽困难等）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "报警症状",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "警示症状",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "alarm symptoms",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ENDO-GRADE",
+      "display": "内镜分级",
+      "definition": "内镜分级 E1-E5 自建值域概念（管线规则 R-E1~R-E5 重判口径）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "内镜E分级",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "内镜精查分级",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "内镜分级值域",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "endoscopy grade",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ENDO-E1",
+      "display": "内镜分级E1",
+      "definition": "规则 R-E1：报告明确描述「未见萎缩」→E1；未描述萎缩不得默认 E1（转 A 类人工）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "E1",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "内镜E1",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "未见萎缩",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ENDO-E2",
+      "display": "内镜分级E2",
+      "definition": "规则 R-E2：萎缩分型 C1 → E2（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "E2",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "内镜E2",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "闭合型C1",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ENDO-E3",
+      "display": "内镜分级E3",
+      "definition": "规则 R-E3：萎缩分型 C2-C3 → E3（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "E3",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "内镜E3",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "闭合型C2-C3",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ENDO-E4",
+      "display": "内镜分级E4",
+      "definition": "规则 R-E4：病理提示肠化或萎缩分型 O1-O3 → E4（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "E4",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "内镜E4",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "开放型O1-O3",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ENDO-E5",
+      "display": "内镜分级E5",
+      "definition": "规则 R-E5（从严）：可疑/占位/溃疡/异型增生/立即精查 → E5，人工核实方可降级（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "E5",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "内镜E5",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "高危内镜",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ATROPHY-TYPE",
+      "display": "木村-竹本萎缩分型",
+      "definition": "木村-竹本（Kimura-Takemoto）萎缩分型自建值域 C1-C3/O1-O3（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "萎缩分型",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "木村竹本分型",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Kimura-Takemoto分型",
+          "lang": "zh",
+          "type": "别名"
+        },
+        {
+          "text": "atrophy type",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ATROPHY-C1",
+      "display": "萎缩分型C1",
+      "definition": "木村-竹本闭合型 C1（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "C1",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "闭合型C1",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "木村C1",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ATROPHY-C2",
+      "display": "萎缩分型C2",
+      "definition": "木村-竹本闭合型 C2（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "C2",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "闭合型C2",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "木村C2",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ATROPHY-C3",
+      "display": "萎缩分型C3",
+      "definition": "木村-竹本闭合型 C3（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "C3",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "闭合型C3",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "木村C3",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ATROPHY-O1",
+      "display": "萎缩分型O1",
+      "definition": "木村-竹本开放型 O1（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "O1",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "开放型O1",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "木村O1",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ATROPHY-O2",
+      "display": "萎缩分型O2",
+      "definition": "木村-竹本开放型 O2（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "O2",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "开放型O2",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "木村O2",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "ATROPHY-O3",
+      "display": "萎缩分型O3",
+      "definition": "木村-竹本开放型 O3（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "O3",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "开放型O3",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "木村O3",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "TEST-METHOD",
+      "display": "幽门螺杆菌检测方法",
+      "definition": "HPCV 筛查检测方法自建值域（C13/C14/血清学/粪便抗原/快速尿素酶/组织病理）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "HP检测方法",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "检测方法",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "幽门螺杆菌检查方法",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Hp test method",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "TEST-C13",
+      "display": "碳13尿素呼气试验",
+      "definition": "尿素呼气试验（13C；平台检测方法自建概念，不绑定标准编码）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "13C呼气试验",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "碳13呼气试验",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "C13",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "UBT-C13",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "13C-UBT",
+          "lang": "zh",
+          "type": "简称"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "TEST-C14",
+      "display": "碳14尿素呼气试验",
+      "definition": "尿素呼气试验（14C；平台检测方法自建概念，不绑定标准编码）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "14C呼气试验",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "碳14呼气试验",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "C14",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "UBT-C14",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "14C-UBT",
+          "lang": "zh",
+          "type": "简称"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "TEST-SEROLOGY",
+      "display": "血清学抗体检测",
+      "definition": "幽门螺杆菌血清学抗体检测（自建检测方法）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "血清HP抗体",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "抽血查抗体",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Hp血清学",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "serology",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "TEST-STOOL-ANTIGEN",
+      "display": "粪便抗原检测",
+      "definition": "幽门螺杆菌粪便抗原检测（自建检测方法）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "粪便HP抗原",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "大便抗原",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "HpSA",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "stool antigen",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "TEST-RUT",
+      "display": "快速尿素酶试验",
+      "definition": "胃镜活检快速尿素酶试验（自建检测方法）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "RUT",
+          "lang": "en",
+          "type": "英文缩写"
+        },
+        {
+          "text": "活检快速尿素酶",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃镜快速尿素酶试验",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "rapid urease test",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "TEST-HISTOLOGY",
+      "display": "病理组织学检查",
+      "definition": "胃镜活检病理组织学检查（自建检测方法）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "病理活检",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "组织病理学检查",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃镜活检病理",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "histology",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "VISIT-STATUS",
+      "display": "推流随访到诊状态",
+      "definition": "推流随访到诊状态自建值域（V1 到诊/V2 待随访/V3 失访）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "随访到诊状态",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "到诊状态分级",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "visit status",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "VISIT-V1",
+      "display": "到诊V1",
+      "definition": "推流随访状态 V1：已到诊（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "V1",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "已到诊",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "到诊",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "arrived",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "VISIT-V2",
+      "display": "待随访V2",
+      "definition": "推流随访状态 V2：待随访（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "V2",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "待随访",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "未到诊",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "pending follow-up",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "VISIT-V3",
+      "display": "失访V3",
+      "definition": "推流随访状态 V3：失访（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "V3",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "失访",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "无法联系",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "lost to follow-up",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RETEST-NEGATIVE",
+      "display": "复查阴性",
+      "definition": "根除治疗后复查结果：阴性（具体临床口径待医学顾问核定）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "阴性",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "复查转阴",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "根除后转阴",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "retest negative",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RETEST-POSITIVE",
+      "display": "复查阳性",
+      "definition": "根除治疗后复查结果：阳性（具体临床口径待医学顾问核定）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "阳性",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "复查未转阴",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "根除失败",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "retest positive",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "REGIMEN-TYPE",
+      "display": "治疗方案类别",
+      "definition": "HPCV 根除治疗方案自建分类（不绑定 ATC 编码；具体用药口径待医学/医保顾问核定）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "治疗方案",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "根除方案类别",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "用药方案类别",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "regimen type",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "REGIMEN-TRIPLE",
+      "display": "三联疗法",
+      "definition": "根除治疗三联方案类别（自建描述，不标 ATC）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "三联方案",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "标准三联",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "triple therapy",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "REGIMEN-QUAD",
+      "display": "四联疗法",
+      "definition": "根除治疗四联方案类别（自建描述，不标 ATC）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "四联方案",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "四联用药",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "quadruple therapy",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "REGIMEN-BISMUTH-QUAD",
+      "display": "铋剂四联疗法",
+      "definition": "含铋剂四联方案类别（自建描述，不标 ATC）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "含铋四联",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "铋剂四联",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "铋剂四联方案",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "bismuth quadruple therapy",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "REGIMEN-SEQUENTIAL",
+      "display": "序贯疗法",
+      "definition": "序贯方案类别（自建描述，不标 ATC）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "序贯方案",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "序贯治疗",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "sequential therapy",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "REGIMEN-CONCOMITANT",
+      "display": "伴同疗法",
+      "definition": "伴同方案类别（自建描述，不标 ATC）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "伴同方案",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "伴同治疗",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "concomitant therapy",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "INFECT-STATE",
+      "display": "感染状态分级",
+      "definition": "HPCV 队列感染状态预标自建值域（S1-S5；仅为平台规则预标，非临床确诊）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "感染状态",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "HP感染状态",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "感染分级",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "infection state",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "INFECT-S1",
+      "display": "S1未感染",
+      "definition": "感染状态预标 S1：未感染/阴性口径（平台规则预标，非临床确诊）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "S1",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "未感染",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "阴性状态",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "未感染状态",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "INFECT-S2",
+      "display": "S2现症感染",
+      "definition": "感染状态预标 S2：现症阳性口径（平台规则预标，非临床确诊）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "S2",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "现症感染",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "现症阳性",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "阳性状态",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "INFECT-S3",
+      "display": "S3已根除",
+      "definition": "感染状态预标 S3：已根除口径（平台规则预标，非临床确诊）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "S3",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "已根除",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "根除后状态",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "既往感染已根除",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "INFECT-S4",
+      "display": "S4灰区",
+      "definition": "感染状态预标 S4：灰区/复检未回（平台规则预标，非临床确诊）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "S4",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "灰区",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "灰区待复检",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "复检未回",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "INFECT-S5",
+      "display": "S5无效",
+      "definition": "感染状态预标 S5：无效/缺失（平台规则预标）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "S5",
+          "lang": "zh",
+          "type": "简称"
+        },
+        {
+          "text": "无效结果",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "判定无效",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "数据缺失状态",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RISK-HP-INFECTION",
+      "display": "幽门螺杆菌感染",
+      "definition": "HPCV 慢病风险因素：幽门螺杆菌感染（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "HP感染",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "幽门螺杆菌阳性",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Hp感染",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "H. pylori infection",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RISK-FAMILY-HISTORY",
+      "display": "胃癌家族史",
+      "definition": "HPCV 慢病风险因素：胃癌家族史（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "家族史",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃癌遗传史",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "一级亲属胃癌史",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "family history of gastric cancer",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RISK-HIGH-SALT",
+      "display": "高盐饮食",
+      "definition": "HPCV 慢病风险因素：高盐饮食（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "口味重",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "吃得咸",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "高钠饮食",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "high salt diet",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RISK-SMOKING",
+      "display": "吸烟",
+      "definition": "HPCV 慢病风险因素：吸烟（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "抽烟",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "烟草暴露",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "吸烟史",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "smoking",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RISK-ALCOHOL",
+      "display": "饮酒",
+      "definition": "HPCV 慢病风险因素：饮酒（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "喝酒",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "长期饮酒",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "饮酒史",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "alcohol consumption",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RISK-PICKLED-FOOD",
+      "display": "腌制食物摄入",
+      "definition": "HPCV 慢病风险因素：腌制食物摄入（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "咸菜",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "腌制品",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "腊味",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "高盐腌制食品",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "pickled food",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "RISK-AGE-40",
+      "display": "年龄≥40岁",
+      "definition": "HPCV 慢病风险因素：年龄 40 岁及以上（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "40岁以上",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "年龄40",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "中老年",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "age over 40",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "systolic_bp",
+      "display": "收缩压特征",
+      "definition": "自建特征名，映射到 LOINC:8480-6（收缩压）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "收缩压指标",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "SBP特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "收缩压特征名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "bmi",
+      "display": "体质指数特征",
+      "definition": "自建特征名，映射到 LOINC:39156-5（体质指数）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "体重指数特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "BMI特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "体质指数特征名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "hba1c",
+      "display": "糖化血红蛋白特征",
+      "definition": "自建特征名，映射到 LOINC:4548-4（糖化血红蛋白）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "糖化特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "HbA1c特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "糖化血红蛋白特征名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "creatinine",
+      "display": "肌酐特征",
+      "definition": "自建特征名，映射到 LOINC:2160-0（肌酐）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "血肌酐特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Cr特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "肌酐特征名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "sodium",
+      "display": "钠特征",
+      "definition": "自建特征名，映射到 LOINC:2951-2（钠）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "血钠特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Na特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "钠特征名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "hemoglobin",
+      "display": "血红蛋白特征",
+      "definition": "自建特征名，映射到 LOINC:718-7（血红蛋白）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "血色素特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "Hb特征",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "血红蛋白特征名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "DIS-GASTRIC-CANCER",
+      "display": "胃癌（自建别名）",
+      "definition": "自建别名概念，等价映射 ICD-10:C16（不新增标准码）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "胃癌别名",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "胃恶性肿瘤自建别名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "DIS-GASTRIC-CANCER-CARDIA",
+      "display": "贲门癌（自建别名）",
+      "definition": "自建别名概念，等价映射 ICD-10:C16.0（不新增标准码）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "贲门部胃癌别名",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "贲门恶性肿瘤自建别名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "DIS-GASTRIC-ULCER",
+      "display": "胃溃疡（自建别名）",
+      "definition": "自建别名概念，等价映射 ICD-10:K25（不新增标准码）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "胃溃疡自建别名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "DIS-GASTRITIS",
+      "display": "慢性胃炎（自建别名）",
+      "definition": "自建别名概念，等价映射 ICD-10:K29（不新增标准码）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "慢性胃炎自建别名",
+          "lang": "zh",
+          "type": "同义词"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "COND-PREGNANCY",
+      "display": "妊娠期",
+      "definition": "用药禁忌评估相关自建状态概念（具体禁忌口径待医学/医保顾问实名核定）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "怀孕",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "妊娠",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "pregnancy",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "COND-LACTATION",
+      "display": "哺乳期",
+      "definition": "用药禁忌评估相关自建状态概念（具体禁忌口径待医学/医保顾问实名核定）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "哺乳",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "喂奶期",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "lactation",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "COND-CHILD",
+      "display": "儿童",
+      "definition": "用药禁忌评估相关自建状态概念（具体禁忌口径待医学/医保顾问实名核定）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "儿童期",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "小儿",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "child",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    },
+    {
+      "system": "自建",
+      "code": "COND-PENICILLIN-ALLERGY",
+      "display": "青霉素过敏史",
+      "definition": "用药禁忌评估相关自建状态概念（具体禁忌口径待医学/医保顾问实名核定）（HPCV 场景自建；审核人占位，待实名签署）",
+      "reviewed_by": "待项目负责人指定内部审核人实名签署",
+      "reviewed_at": "2026-12-18",
+      "source_version": "平台自建 v1.0（内部待实名签署）",
+      "synonyms": [
+        {
+          "text": "青霉素过敏",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "过敏史",
+          "lang": "zh",
+          "type": "同义词"
+        },
+        {
+          "text": "penicillin allergy",
+          "lang": "en",
+          "type": "别名"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-EPIGASTRIC-PAIN"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-UPPER-GI"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-BLOATING"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-UPPER-GI"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-REFLUX"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-UPPER-GI"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-NAUSEA"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-UPPER-GI"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-BELCHING"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-UPPER-GI"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-EARLY-SATIETY"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-UPPER-GI"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-HEARTBURN"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-UPPER-GI"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-WEIGHT-LOSS"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-ANEMIA"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-MELENA"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-DYSPHAGIA"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-ANOREXIA"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-VOMITING"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-HEMATEMESIS"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-UPPER-GI-BLEEDING"
+      },
+      "target": {
+        "system": "自建",
+        "code": "SYM-GROUP-ALARM"
+      },
+      "relationship_id": "part-of"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ENDO-E1"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ENDO-GRADE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ENDO-E2"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ENDO-GRADE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ENDO-E3"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ENDO-GRADE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ENDO-E4"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ENDO-GRADE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ENDO-E5"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ENDO-GRADE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ATROPHY-C1"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ATROPHY-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ATROPHY-C2"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ATROPHY-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ATROPHY-C3"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ATROPHY-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ATROPHY-O1"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ATROPHY-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ATROPHY-O2"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ATROPHY-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "ATROPHY-O3"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ATROPHY-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-C13"
+      },
+      "target": {
+        "system": "自建",
+        "code": "TEST-METHOD"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-C14"
+      },
+      "target": {
+        "system": "自建",
+        "code": "TEST-METHOD"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-SEROLOGY"
+      },
+      "target": {
+        "system": "自建",
+        "code": "TEST-METHOD"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-STOOL-ANTIGEN"
+      },
+      "target": {
+        "system": "自建",
+        "code": "TEST-METHOD"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-RUT"
+      },
+      "target": {
+        "system": "自建",
+        "code": "TEST-METHOD"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-HISTOLOGY"
+      },
+      "target": {
+        "system": "自建",
+        "code": "TEST-METHOD"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-TRIPLE"
+      },
+      "target": {
+        "system": "自建",
+        "code": "REGIMEN-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-QUAD"
+      },
+      "target": {
+        "system": "自建",
+        "code": "REGIMEN-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-BISMUTH-QUAD"
+      },
+      "target": {
+        "system": "自建",
+        "code": "REGIMEN-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-SEQUENTIAL"
+      },
+      "target": {
+        "system": "自建",
+        "code": "REGIMEN-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-CONCOMITANT"
+      },
+      "target": {
+        "system": "自建",
+        "code": "REGIMEN-TYPE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "INFECT-S1"
+      },
+      "target": {
+        "system": "自建",
+        "code": "INFECT-STATE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "INFECT-S2"
+      },
+      "target": {
+        "system": "自建",
+        "code": "INFECT-STATE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "INFECT-S3"
+      },
+      "target": {
+        "system": "自建",
+        "code": "INFECT-STATE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "INFECT-S4"
+      },
+      "target": {
+        "system": "自建",
+        "code": "INFECT-STATE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "INFECT-S5"
+      },
+      "target": {
+        "system": "自建",
+        "code": "INFECT-STATE"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "VISIT-V1"
+      },
+      "target": {
+        "system": "自建",
+        "code": "VISIT-STATUS"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "VISIT-V2"
+      },
+      "target": {
+        "system": "自建",
+        "code": "VISIT-STATUS"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "VISIT-V3"
+      },
+      "target": {
+        "system": "自建",
+        "code": "VISIT-STATUS"
+      },
+      "relationship_id": "is-a"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-C13"
+      },
+      "target": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "relationship_id": "检查对应"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-C14"
+      },
+      "target": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "relationship_id": "检查对应"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-SEROLOGY"
+      },
+      "target": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "relationship_id": "检查对应"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-STOOL-ANTIGEN"
+      },
+      "target": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "relationship_id": "检查对应"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-RUT"
+      },
+      "target": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "relationship_id": "检查对应"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-HISTOLOGY"
+      },
+      "target": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "relationship_id": "检查对应"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "TEST-HISTOLOGY"
+      },
+      "target": {
+        "system": "自建",
+        "code": "ENDO-GRADE"
+      },
+      "relationship_id": "检查对应"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "诱发"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-SMOKING"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "诱发"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-ALCOHOL"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "诱发"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-PICKLED-FOOD"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "诱发"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-FAMILY-HISTORY"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "诱发"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "relationship_id": "诱发"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-EPIGASTRIC-PAIN"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-EPIGASTRIC-PAIN"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K25"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-REFLUX"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-BLOATING"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-MELENA"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-HEMATEMESIS"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-DYSPHAGIA"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16.0"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-ANEMIA"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-WEIGHT-LOSS"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-HEARTBURN"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-UPPER-GI-BLEEDING"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "relationship_id": "相关"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-TRIPLE"
+      },
+      "target": {
+        "system": "自建",
+        "code": "COND-PREGNANCY"
+      },
+      "relationship_id": "禁忌"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-TRIPLE"
+      },
+      "target": {
+        "system": "自建",
+        "code": "COND-PENICILLIN-ALLERGY"
+      },
+      "relationship_id": "禁忌"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-QUAD"
+      },
+      "target": {
+        "system": "自建",
+        "code": "COND-PREGNANCY"
+      },
+      "relationship_id": "禁忌"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-BISMUTH-QUAD"
+      },
+      "target": {
+        "system": "自建",
+        "code": "COND-PREGNANCY"
+      },
+      "relationship_id": "禁忌"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-SEQUENTIAL"
+      },
+      "target": {
+        "system": "自建",
+        "code": "COND-PENICILLIN-ALLERGY"
+      },
+      "relationship_id": "禁忌"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "REGIMEN-CONCOMITANT"
+      },
+      "target": {
+        "system": "自建",
+        "code": "COND-PREGNANCY"
+      },
+      "relationship_id": "禁忌"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "DIS-GASTRIC-CANCER-CARDIA"
+      },
+      "target": {
+        "system": "自建",
+        "code": "DIS-GASTRIC-CANCER"
+      },
+      "relationship_id": "is-a"
+    }
+  ],
+  "maps": [
+    {
+      "source": {
+        "system": "自建",
+        "code": "systolic_bp"
+      },
+      "target": {
+        "system": "LOINC",
+        "code": "8480-6"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "bmi"
+      },
+      "target": {
+        "system": "LOINC",
+        "code": "39156-5"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "hba1c"
+      },
+      "target": {
+        "system": "LOINC",
+        "code": "4548-4"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "creatinine"
+      },
+      "target": {
+        "system": "LOINC",
+        "code": "2160-0"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "sodium"
+      },
+      "target": {
+        "system": "LOINC",
+        "code": "2951-2"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "hemoglobin"
+      },
+      "target": {
+        "system": "LOINC",
+        "code": "718-7"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "DIS-GASTRIC-CANCER"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "DIS-GASTRIC-CANCER-CARDIA"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16.0"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "DIS-GASTRIC-ULCER"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K25"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "DIS-GASTRITIS"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "map_type": "等价"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-EPIGASTRIC-PAIN"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-REFLUX"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-BLOATING"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-MELENA"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-WEIGHT-LOSS"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "SYM-ANEMIA"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "K29"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-HP-INFECTION"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-SMOKING"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "map_type": "宽到窄"
+    },
+    {
+      "source": {
+        "system": "自建",
+        "code": "RISK-ALCOHOL"
+      },
+      "target": {
+        "system": "ICD-10",
+        "code": "C16"
+      },
+      "map_type": "宽到窄"
+    }
+  ]
+}
