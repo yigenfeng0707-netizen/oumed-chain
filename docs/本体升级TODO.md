@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 清单版本 | v1.1 |
-| 状态 | 进行中（WP6 P0、WP1、WP2 已完成并提交；WP3–WP5、WP7–WP8 待推进） |
+| 状态 | 进行中（WP6 P0、WP1、WP2、WP3 已完成并提交；WP4–WP5、WP7–WP8 待推进） |
 | 基线提交 | `4399718`（2026-12-18） |
 | 依据方案 | `docs/本体升级方案.md`、`docs/本体升级决策记录.md` |
 | 对应规格 | `docs/本体升级Spec.md`（v1.1） |
@@ -24,7 +24,7 @@
 |---|---|---|---|---|---|---|---|
 | WP1 | 本体契约可消费（对象详情/元信息/训练预览 API） | P0 | 3–4 人日 | ✅ 已完成 | `routers/ontology.py`、`training.py`（裁剪 T2 列）、`test_ontology_training_api.py` | `feat(本体): 对象契约元数据与训练预览接口` | 113 passed（HPCV 全套+本体+迁移+一致性）；`/preview` 本地库实测 n_ads_rows=1200/n_rows=0/n_certified=0；本地库已迁移至 `6f4a9c2e7b1d` |
 | WP2 | 关系图补全（35 条）与邻接全覆盖 + 居民图加固 | P0 | 3–4 人日 | ✅ 已完成 | `relations.py`（7 新边/35 条）、`graph.py`（31 对象 resolver + 软关联 + resident_graph）、`routers/ontology.py`（居民图 403/401/429/审计/字段最小化）、`test_ontology_graph.py` | `feat(本体): 补全 HPCV 关系边与全对象邻接查询` | 102 passed（test_ontology + test_ontology_graph + test_ontology_training_api）；`tests/test_ontology.py tests/test_ontology_graph.py` 89 passed；本地库 `followup_endoscopy` 实测 245/245 命中；居民图 p95 < 500ms（夹具库实测）；T2.13 可选政策桥接本轮不做 |
-| WP3 | 变更传播图驱动化与动作目录 | P0 | 3–4 人日 | ⬜ 未开始 | `propagation.py`、`/actions`、`/events/verify`、`verify_chain()->bool` 兼容、`test_ontology_propagation.py` | `feat(本体): 传播规则接入关系边并补 HPCV 事件` | |
+| WP3 | 变更传播图驱动化与动作目录 | P0 | 3–4 人日 | ✅ 已完成 | `propagation.py`（EVENT_SOURCE_OBJECT 10 项、4 条 HPCV 规则 resolver、ACTION/动作目录、验链 report）、`routers/ontology.py`（`/actions`、`/events/verify`）、`test_ontology_propagation.py` | `feat(本体): 传播规则接入关系边并补 HPCV 事件` | 28 项新增测试 + 既有传播/冲突/分诊/规则演化/HPCV 集成共 118 passed；10 条规则 source_object 均规范 CDM 前缀（product→data_product、cohort→cohort_resident），动态 resolver 事件保持 `prefix:ref` 兼容 |
 | WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ⬜ 未开始 | `data/ontology/terminology_seed.json`、`coding_allowlist.json`、`docs/术语编码审核记录.md`、术语 API、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | |
 | WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ⬜ 未开始 | `schema.py` 3.0（`TASKS` 上移）、指纹/锁、Alembic（`down_revision='b3d7f9a1c5e8'`）、`test_ontology_contracts.py` | `feat(本体): 新增契约门禁与 schema 版本锁` | |
 | WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | ✅ 已完成（7.0–7.3 + T6.6 复验） | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
@@ -161,38 +161,38 @@
 
 ### 4.1 传播定义与引擎（`backend/app/services/ontology/propagation.py`）
 
-- [ ] **T3.1** 新增 `EVENT_SOURCE_OBJECT: dict[str, str]`（10 项，逐项对齐 Spec §5.2）：`encounter.cancelled→encounter`、`patient.transferred→patient`、`authorization.revoked→authorization`、`product.delisted→data_product`、`cohort.merged→cohort_resident`、`cohort.consent_withdrawn→cohort_resident`、`screening.positive→screening_visit`、`endoscopy.graded→endoscopy_exam`、`label.certified→cohort_label`、`treatment.completed→eradication_treatment`。
-- [ ] **T3.2** `execute_event` 改用 `EVENT_SOURCE_OBJECT` 为**目录规则事件**生成 `source_object=f"{canonical_key}:{source_ref}"`；写入前断言 key ∈ `CDM_OBJECTS`；修正旧的 `product:`/`cohort:` 前缀不一致（读取旧事件不报错，新目录事件一律规范）；**动态注册 resolver 的事件**（`conflict.adjudicated`、`triage.reviewed`、`rule.activated|retired|rejected` 及历史 `conflict:` 前缀事件）沿用既有 `prefix:ref` 逻辑，不强制前缀 ∈ `CDM_OBJECTS`（可标 `source_cdm=false`），避免打断既有业务。
-- [ ] **T3.3** 扩展 `PropagationRule`：新增 `relations: tuple[str, ...]`、`actions: tuple[str, ...]`；补齐现有 6 条规则的 `relations/actions` 声明（Spec §5.2 表格 1–6；规则 7–10 按实际修正）。
-- [ ] **T3.4** 新增 4 条 HPCV 规则及 resolver（Spec §5.2 表格 7–10，**已按真实桥键修正**）：
+- [x] **T3.1** 新增 `EVENT_SOURCE_OBJECT: dict[str, str]`（10 项，逐项对齐 Spec §5.2）：`encounter.cancelled→encounter`、`patient.transferred→patient`、`authorization.revoked→authorization`、`product.delisted→data_product`、`cohort.merged→cohort_resident`、`cohort.consent_withdrawn→cohort_resident`、`screening.positive→screening_visit`、`endoscopy.graded→endoscopy_exam`、`label.certified→cohort_label`、`treatment.completed→eradication_treatment`。
+- [x] **T3.2** `execute_event` 改用 `EVENT_SOURCE_OBJECT` 为**目录规则事件**生成 `source_object=f"{canonical_key}:{source_ref}"`；写入前断言 key ∈ `CDM_OBJECTS`；修正旧的 `product:`/`cohort:` 前缀不一致（读取旧事件不报错，新目录事件一律规范）；**动态注册 resolver 的事件**（`conflict.adjudicated`、`triage.reviewed`、`rule.activated|retired|rejected` 及历史 `conflict:` 前缀事件）沿用既有 `prefix:ref` 逻辑，不强制前缀 ∈ `CDM_OBJECTS`（可标 `source_cdm=false`），避免打断既有业务。
+- [x] **T3.3** 扩展 `PropagationRule`：新增 `relations: tuple[str, ...]`、`actions: tuple[str, ...]`；补齐现有 6 条规则的 `relations/actions` 声明（Spec §5.2 表格 1–6；规则 7–10 按实际修正）。
+- [x] **T3.4** 新增 4 条 HPCV 规则及 resolver（Spec §5.2 表格 7–10，**已按真实桥键修正**）：
   - [ ] `screening.positive`：查 `screening_visit` 阳性 → 经 `cohort_resident_screening_visit` 对所属居民 `flag_review`/`notify`（无 `referral_no`/日期桥键，不直接圈内镜/随访，note 说明）
   - [ ] `endoscopy.graded`：查 `endoscopy_exam` → 经 `endoscopy_label` 标记 `cohort_label` 待复核/待认证、经 `followup_endoscopy` 对存在的 `referral_followup` 标记复核
   - [ ] `label.certified`：查 `cohort_label` → 经 `cohort_label_ads` 标记 `hpcv_cohort` 同步导出复核、经 `cohort_resident_label` 通知居民、经 `endoscopy_label` 通知关联内镜
   - [ ] `treatment.completed`：查 `eradication_treatment` → 经 `cohort_resident_treatment` 通知/标记居民（不直接圈筛查记录，note 说明）
   - 约束：新规则 actions 仅 `flag_review`/`notify`；源对象不存在返回 None → 路由 404 且不写事件；规则 `relations` 不得引用已删除的 5 个 key。
-- [ ] **T3.5** 新增动作目录 `ACTIONS: list[ActionSpec]`（`update/flag_review/notify`，含 `label/description/requires_review`）；`applied` 语义与 Spec §5.3 对齐。
-- [ ] **T3.6** `rules_catalog()`（或现有规则列表函数）返回每条规则的 `label/description/relations/actions`；`resolve`/dry-run 不写库（新增 `apply: bool = False` 或等价机制，保证 `resolve()` 零写入）。
-- [ ] **T3.7** 验链改造：排序键统一为 `(seq if seq is not None else -1, created_at, id)`（无 `seq` 旧事件排前，避免把 `seq=1` 排后误报断链）；**保留 `verify_chain(events) -> bool` 原签名与返回类型**（现有测试断言 `is True` 不破坏）；新增 `verify_chain_report(events) -> dict` 返回 `{valid, count, broken_at}`（`broken_at` 为断裂处事件 id，首条不匹配则第一条 id）。
+- [x] **T3.5** 新增动作目录 `ACTIONS: list[ActionSpec]`（`update/flag_review/notify`，含 `label/description/requires_review`）；`applied` 语义与 Spec §5.3 对齐。
+- [x] **T3.6** `rules_catalog()`（或现有规则列表函数）返回每条规则的 `label/description/relations/actions`；`resolve`/dry-run 不写库（新增 `apply: bool = False` 或等价机制，保证 `resolve()` 零写入）。
+- [x] **T3.7** 验链改造：排序键统一为 `(seq if seq is not None else -1, created_at, id)`（无 `seq` 旧事件排前，避免把 `seq=1` 排后误报断链）；**保留 `verify_chain(events) -> bool` 原签名与返回类型**（现有测试断言 `is True` 不破坏）；新增 `verify_chain_report(events) -> dict` 返回 `{valid, count, broken_at}`（`broken_at` 为断裂处事件 id，首条不匹配则第一条 id）。
 
 ### 4.2 路由（`backend/app/routers/ontology.py`）
 
-- [ ] **T3.8** 扩展 `GET /api/ontology/propagation/rules`：每条新增 `relations/actions`（现有字段不变）。
-- [ ] **T3.9** 新增 `GET /api/ontology/actions`：返回 `{"actions":[...]}`（登录会话）。
-- [ ] **T3.10** 新增 `GET /api/ontology/propagation/events/verify`：调 `verify_chain_report` 返回 `{valid,count,broken_at}`；权限登录会话。
-- [ ] **T3.11** `POST /api/ontology/propagation/events` 行为校验：未知事件/源对象不存在/受影响为空 → 404；成功响应保留 `source_object` 为规范 `object:ref`；动态注册事件仍可执行。
+- [x] **T3.8** 扩展 `GET /api/ontology/propagation/rules`：每条新增 `relations/actions`（现有字段不变）。
+- [x] **T3.9** 新增 `GET /api/ontology/actions`：返回 `{"actions":[...]}`（登录会话）。
+- [x] **T3.10** 新增 `GET /api/ontology/propagation/events/verify`：调 `verify_chain_report` 返回 `{valid,count,broken_at}`；权限登录会话。
+- [x] **T3.11** `POST /api/ontology/propagation/events` 行为校验：未知事件/源对象不存在/受影响为空 → 404；成功响应保留 `source_object` 为规范 `object:ref`；动态注册事件仍可执行。
 
 ### 4.3 测试（新增 `tests/test_ontology_propagation.py`）
 
-- [ ] **T3.12** 规则目录测试：≥10 条；10 条目录规则 `source_object ∈ CDM_OBJECTS`；`relations` 全部存在于 `CDM_RELATIONS`（不得含已删除边）；非空时至少一条边与 `source_object` 直接相连；`actions ⊆ ACTIONS`。
-- [ ] **T3.13** `EVENT_SOURCE_OBJECT` 覆盖全部目录规则 event_type；目录规则 `execute_event` 产出的 `source_object` 前缀全部为合法 CDM key（特别断言 `product.delisted → data_product:`、`cohort.* → cohort_resident:`）；动态 resolver 事件（`conflict.adjudicated`/`triage.reviewed`/`rule.*` 及历史 `conflict:`）仍可执行且不因 CDM 校验失败。
-- [ ] **T3.14** dry-run 零写入：`resolve`/规则预演前后事件表行数、业务表不变。
-- [ ] **T3.15** 4 条 HPCV 新规则各一个夹具用例：源对象存在 → 受影响非空 → `execute_event` 入链 → `verify` 通过；源对象不存在 → None/404 且不写事件。
-- [ ] **T3.16** 验链测试：正常链 `valid=true`；篡改 `event_hash`/`prev_hash`/删中间事件后 `valid=false` 且 `broken_at` 指向正确；同 `created_at` 场景按 `seq` 排序不误判；含无 `seq` 旧事件与 `seq=1` 混排不误报；`verify_chain()` 仍返回 bool。
-- [ ] **T3.17** 既有传播测试不回归；运行 `python -m pytest tests/test_ontology_propagation.py -q --no-cov` 全绿。
+- [x] **T3.12** 规则目录测试：≥10 条；10 条目录规则 `source_object ∈ CDM_OBJECTS`；`relations` 全部存在于 `CDM_RELATIONS`（不得含已删除边）；非空时至少一条边与 `source_object` 直接相连；`actions ⊆ ACTIONS`。
+- [x] **T3.13** `EVENT_SOURCE_OBJECT` 覆盖全部目录规则 event_type；目录规则 `execute_event` 产出的 `source_object` 前缀全部为合法 CDM key（特别断言 `product.delisted → data_product:`、`cohort.* → cohort_resident:`）；动态 resolver 事件（`conflict.adjudicated`/`triage.reviewed`/`rule.*` 及历史 `conflict:`）仍可执行且不因 CDM 校验失败。
+- [x] **T3.14** dry-run 零写入：`resolve`/规则预演前后事件表行数、业务表不变。
+- [x] **T3.15** 4 条 HPCV 新规则各一个夹具用例：源对象存在 → 受影响非空 → `execute_event` 入链 → `verify` 通过；源对象不存在 → None/404 且不写事件。
+- [x] **T3.16** 验链测试：正常链 `valid=true`；篡改 `event_hash`/`prev_hash`/删中间事件后 `valid=false` 且 `broken_at` 指向正确；同 `created_at` 场景按 `seq` 排序不误判；含无 `seq` 旧事件与 `seq=1` 混排不误报；`verify_chain()` 仍返回 bool。
+- [x] **T3.17** 既有传播测试不回归；运行 `python -m pytest tests/test_ontology_propagation.py -q --no-cov` 全绿。
 
 ### 4.4 WP3 完成检查
 
-- [ ] **T3.18** 更新清单；提交；相关套件全绿。
+- [x] **T3.18** 更新清单；提交；相关套件全绿。
 
 ---
 

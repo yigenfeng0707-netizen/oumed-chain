@@ -379,8 +379,14 @@ async def resident_graph_endpoint(
 
 @router.get("/propagation/rules")
 async def propagation_rules(_session: str = SessionDep):
-    """传播规则目录：事件类型 → 沿 CDM 关系边的传播路径说明。"""
+    """传播规则目录：事件类型 + 传播所沿 CDM 关系边 + 可用动作（Spec §4.6.1）。"""
     return propagation.rules_catalog()
+
+
+@router.get("/actions")
+async def propagation_actions(_session: str = SessionDep):
+    """传播动作目录：update / flag_review / notify（Spec §4.6.2）。"""
+    return {"actions": propagation.actions_catalog()}
 
 
 @router.get("/writeback-levels")
@@ -420,6 +426,16 @@ async def list_propagation_events(limit: int = 20,
         .order_by(PropagationEvent.created_at.desc())
         .limit(max(1, min(limit, 100))))).scalars().all()
     return [propagation.event_to_dict(e) for e in rows]
+
+
+@router.get("/propagation/events/verify")
+async def verify_propagation_events(db: AsyncSession = Depends(get_db),
+                                    _session: str = SessionDep):
+    """存证链连续性校验（Spec §4.6.4）：全量事件按 seq 排序验链，返回
+    `{valid, count, broken_at}`。必须声明在 `/events/{event_id}` 之前。"""
+    events = (await db.execute(
+        select(PropagationEvent).order_by(PropagationEvent.seq.asc()))).scalars().all()
+    return propagation.verify_chain_report(list(events))
 
 
 @router.get("/propagation/events/{event_id}")
