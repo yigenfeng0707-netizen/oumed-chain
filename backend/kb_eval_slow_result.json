@@ -1,0 +1,1359 @@
+{
+  "mode": "evidence",
+  "top_k": 3,
+  "hops": 1,
+  "n": 50,
+  "R@K": 1.0,
+  "MRR": 1.0,
+  "by_type": {
+    "direct": {
+      "n": 24,
+      "R@K": 1.0,
+      "MRR": 1.0
+    },
+    "paraphrase": {
+      "n": 26,
+      "R@K": 1.0,
+      "MRR": 1.0
+    }
+  },
+  "degraded_count": 5,
+  "elapsed_s": 194.3,
+  "generated_at": "2026-12-18 08:06:45",
+  "citation_coverage": 1.0,
+  "citation_precision": 0.9716,
+  "uncited_answer_rate": 0.0,
+  "not_covered_rate": 0.0,
+  "latency_p50_s": 3.39,
+  "latency_p95_s": 7.02,
+  "latency_max_s": 8.13,
+  "degraded_all": false,
+  "items": [
+    {
+      "q": "门诊慢特病待遇怎么申请？",
+      "type": "direct",
+      "expected": [
+        "policy_001"
+      ],
+      "got": [
+        "policy_001",
+        "policy_001",
+        "policy_001"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）",
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）",
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_001",
+        "policy_001",
+        "policy_001"
+      ],
+      "uncited": false,
+      "latency_s": 7.83
+    },
+    {
+      "q": "高血压糖尿病门诊报销比例比普通门诊高多少？",
+      "type": "direct",
+      "expected": [
+        "policy_001"
+      ],
+      "got": [
+        "policy_001",
+        "policy_001",
+        "policy_001"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）",
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）",
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_001",
+        "policy_001",
+        "policy_001"
+      ],
+      "uncited": false,
+      "latency_s": 3.41
+    },
+    {
+      "q": "职工医保和居民医保的慢病报销比例分别是多少？",
+      "type": "direct",
+      "expected": [
+        "policy_001"
+      ],
+      "got": [
+        "policy_001"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_001"
+      ],
+      "uncited": false,
+      "latency_s": 3.12
+    },
+    {
+      "q": "多种慢性病一起申请认定，限额怎么算？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_001"
+      ],
+      "got": [
+        "policy_001"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_001"
+      ],
+      "uncited": false,
+      "latency_s": 3.43
+    },
+    {
+      "q": "跨省异地就医怎么备案？",
+      "type": "direct",
+      "expected": [
+        "policy_002"
+      ],
+      "got": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": true,
+      "citations": [
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "uncited": false,
+      "latency_s": 8.13
+    },
+    {
+      "q": "异地长期居住和临时外出就医，报销比例有什么区别？",
+      "type": "direct",
+      "expected": [
+        "policy_002"
+      ],
+      "got": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "uncited": false,
+      "latency_s": 3.1
+    },
+    {
+      "q": "没备案就直接去外地看病，报销会受影响吗？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_002"
+      ],
+      "got": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": true,
+      "citations": [
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "uncited": false,
+      "latency_s": 6.56
+    },
+    {
+      "q": "急诊抢救来不及备案怎么办？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_002"
+      ],
+      "got": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "uncited": false,
+      "latency_s": 3.09
+    },
+    {
+      "q": "什么是 DRG 付费？",
+      "type": "direct",
+      "expected": [
+        "policy_003"
+      ],
+      "got": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "uncited": false,
+      "latency_s": 3.49
+    },
+    {
+      "q": "DIP 和 DRG 有什么区别？",
+      "type": "direct",
+      "expected": [
+        "policy_003"
+      ],
+      "got": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "uncited": false,
+      "latency_s": 3.42
+    },
+    {
+      "q": "医保支付方式改革对我住院费用有什么影响？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_003"
+      ],
+      "got": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": true,
+      "citations": [
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "uncited": false,
+      "latency_s": 6.95
+    },
+    {
+      "q": "费用特别高的复杂病例会不会被医院推诿？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_003"
+      ],
+      "got": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "uncited": false,
+      "latency_s": 3.88
+    },
+    {
+      "q": "大病保险要另外交钱吗？",
+      "type": "direct",
+      "expected": [
+        "policy_004"
+      ],
+      "got": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "uncited": false,
+      "latency_s": 3.23
+    },
+    {
+      "q": "大病保险的起付线是多少？",
+      "type": "direct",
+      "expected": [
+        "policy_004"
+      ],
+      "got": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "uncited": false,
+      "latency_s": 3.55
+    },
+    {
+      "q": "大病保险分段报销比例是怎么规定的？",
+      "type": "direct",
+      "expected": [
+        "policy_004"
+      ],
+      "got": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "uncited": false,
+      "latency_s": 3.7
+    },
+    {
+      "q": "困难群体大病报销有什么倾斜政策？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_004"
+      ],
+      "got": [
+        "policy_004",
+        "policy_004",
+        "policy_012"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_004",
+        "policy_004",
+        "policy_012"
+      ],
+      "uncited": false,
+      "latency_s": 3.27
+    },
+    {
+      "q": "职工医保和居民医保缴费方式有什么不同？",
+      "type": "direct",
+      "expected": [
+        "policy_005"
+      ],
+      "got": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "uncited": false,
+      "latency_s": 3.68
+    },
+    {
+      "q": "职工医保住院报销比例是多少？",
+      "type": "direct",
+      "expected": [
+        "policy_005"
+      ],
+      "got": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "uncited": false,
+      "latency_s": 3.6
+    },
+    {
+      "q": "居民医保有没有个人账户？",
+      "type": "direct",
+      "expected": [
+        "policy_005"
+      ],
+      "got": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "uncited": false,
+      "latency_s": 3.99
+    },
+    {
+      "q": "医保交多少年退休后就不用再交了？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_005"
+      ],
+      "got": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "uncited": false,
+      "latency_s": 4.75
+    },
+    {
+      "q": "什么是国家医保谈判药品双通道？",
+      "type": "direct",
+      "expected": [
+        "policy_006"
+      ],
+      "got": [
+        "policy_006",
+        "policy_006",
+        "policy_006"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）",
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）",
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_006",
+        "policy_006",
+        "policy_006"
+      ],
+      "uncited": false,
+      "latency_s": 2.99
+    },
+    {
+      "q": "凭处方能不能直接在药店买谈判药并医保结算？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_006"
+      ],
+      "got": [
+        "policy_006",
+        "policy_006",
+        "policy_006"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）",
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）",
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_006",
+        "policy_006",
+        "policy_006"
+      ],
+      "uncited": false,
+      "latency_s": 3.32
+    },
+    {
+      "q": "双通道药店的药品目录会变化吗？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_006"
+      ],
+      "got": [
+        "policy_006"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_006"
+      ],
+      "uncited": false,
+      "latency_s": 3.41
+    },
+    {
+      "q": "换城市工作，医保关系怎么转移？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_007"
+      ],
+      "got": [
+        "policy_007",
+        "policy_007",
+        "policy_007"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）",
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）",
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_007",
+        "policy_007",
+        "policy_007"
+      ],
+      "uncited": false,
+      "latency_s": 3.16
+    },
+    {
+      "q": "医保转移接续要办哪些手续？",
+      "type": "direct",
+      "expected": [
+        "policy_007"
+      ],
+      "got": [
+        "policy_007",
+        "policy_007",
+        "policy_007"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）",
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）",
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_007",
+        "policy_007",
+        "policy_007"
+      ],
+      "uncited": false,
+      "latency_s": 3.31
+    },
+    {
+      "q": "居民医保的缴费年限能折算成职工医保年限吗？",
+      "type": "direct",
+      "expected": [
+        "policy_007"
+      ],
+      "got": [
+        "policy_007"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_007"
+      ],
+      "uncited": false,
+      "latency_s": 3.6
+    },
+    {
+      "q": "转移接续期间看病报销怎么办？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_007"
+      ],
+      "got": [
+        "policy_007",
+        "policy_007",
+        "policy_007"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）",
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）",
+        "《医保关系转移接续办理政策》（2021-11-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_007",
+        "policy_007",
+        "policy_007"
+      ],
+      "uncited": false,
+      "latency_s": 3.13
+    },
+    {
+      "q": "医保数据是怎么分类分级保护的？",
+      "type": "direct",
+      "expected": [
+        "policy_008"
+      ],
+      "got": [
+        "policy_008",
+        "policy_008",
+        "policy_008"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）",
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）",
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_008",
+        "policy_008",
+        "policy_008"
+      ],
+      "uncited": false,
+      "latency_s": 3.13
+    },
+    {
+      "q": "科研单位能用我的医保数据吗？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_008"
+      ],
+      "got": [
+        "policy_008",
+        "policy_008",
+        "policy_008"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）",
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）",
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_008",
+        "policy_008",
+        "policy_008"
+      ],
+      "uncited": false,
+      "latency_s": 3.35
+    },
+    {
+      "q": "门诊共济改革后个人账户还有什么用？",
+      "type": "direct",
+      "expected": [
+        "policy_009"
+      ],
+      "got": [
+        "policy_009",
+        "policy_009",
+        "policy_009"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_009",
+        "policy_009",
+        "policy_009"
+      ],
+      "uncited": false,
+      "latency_s": 3.16
+    },
+    {
+      "q": "我个人账户的钱能给家人用吗？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_009"
+      ],
+      "got": [
+        "policy_009",
+        "policy_009",
+        "policy_009"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_009",
+        "policy_009",
+        "policy_009"
+      ],
+      "uncited": false,
+      "latency_s": 3.35
+    },
+    {
+      "q": "普通门诊统筹报销比例是多少？",
+      "type": "direct",
+      "expected": [
+        "policy_009"
+      ],
+      "got": [
+        "policy_009",
+        "policy_009",
+        "policy_009"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_009",
+        "policy_009",
+        "policy_009"
+      ],
+      "uncited": false,
+      "latency_s": 3.47
+    },
+    {
+      "q": "定点药店买药能报销吗？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_009"
+      ],
+      "got": [
+        "policy_009",
+        "policy_005",
+        "policy_006"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保门诊共济保障改革政策》（2021-04-22） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《国家医保谈判药品'双通道'供应保障政策》（2021-05-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_009",
+        "policy_005",
+        "policy_006"
+      ],
+      "uncited": false,
+      "latency_s": 3.63
+    },
+    {
+      "q": "长期护理保险是保什么的？",
+      "type": "direct",
+      "expected": [
+        "policy_010"
+      ],
+      "got": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": true,
+      "citations": [
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "uncited": false,
+      "latency_s": 6.97
+    },
+    {
+      "q": "失能老人怎么申请长护险？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_010"
+      ],
+      "got": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "uncited": false,
+      "latency_s": 3.44
+    },
+    {
+      "q": "长护险的待遇形式有哪些？",
+      "type": "direct",
+      "expected": [
+        "policy_010"
+      ],
+      "got": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "uncited": false,
+      "latency_s": 3.02
+    },
+    {
+      "q": "欺诈骗保有哪些典型行为？",
+      "type": "direct",
+      "expected": [
+        "policy_011"
+      ],
+      "got": [
+        "policy_011",
+        "policy_011",
+        "policy_011"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": true,
+      "citations": [
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）",
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）",
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_011",
+        "policy_011",
+        "policy_011"
+      ],
+      "uncited": false,
+      "latency_s": 7.02
+    },
+    {
+      "q": "把医保卡借给别人用会有什么后果？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_011"
+      ],
+      "got": [
+        "policy_011",
+        "policy_011",
+        "policy_011"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）",
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）",
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_011",
+        "policy_011",
+        "policy_011"
+      ],
+      "uncited": false,
+      "latency_s": 3.11
+    },
+    {
+      "q": "举报骗保有奖励吗？",
+      "type": "direct",
+      "expected": [
+        "policy_011"
+      ],
+      "got": [
+        "policy_011",
+        "policy_011",
+        "policy_011"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）",
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）",
+        "《医保基金监管与欺诈骗保举报奖励政策》（2022-05-25） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_011",
+        "policy_011",
+        "policy_011"
+      ],
+      "uncited": false,
+      "latency_s": 3.07
+    },
+    {
+      "q": "医疗救助对象参保要自己交钱吗？",
+      "type": "direct",
+      "expected": [
+        "policy_012"
+      ],
+      "got": [
+        "policy_012",
+        "policy_012",
+        "policy_012"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）",
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）",
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_012",
+        "policy_012",
+        "policy_012"
+      ],
+      "uncited": false,
+      "latency_s": 3.11
+    },
+    {
+      "q": "经基本医保和大病保险报销后个人负担还有困难怎么办？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_012"
+      ],
+      "got": [
+        "policy_012",
+        "policy_012",
+        "policy_004"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）",
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_012",
+        "policy_012",
+        "policy_004"
+      ],
+      "uncited": false,
+      "latency_s": 3.01
+    },
+    {
+      "q": "看不起病导致生活困难可以申请什么救助？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_012"
+      ],
+      "got": [
+        "policy_012",
+        "policy_012",
+        "policy_012"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）",
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）",
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_012",
+        "policy_012",
+        "policy_012"
+      ],
+      "uncited": false,
+      "latency_s": 5.86
+    },
+    {
+      "q": "家里老人瘫痪在床，照护费用有保障吗？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_010"
+      ],
+      "got": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）",
+        "《长期护理保险制度试点政策》（2020-09-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_010",
+        "policy_010",
+        "policy_010"
+      ],
+      "uncited": false,
+      "latency_s": 3.38
+    },
+    {
+      "q": "医保信息的三个保护等级是怎么划分的？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_008"
+      ],
+      "got": [
+        "policy_008",
+        "policy_008"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）",
+        "《医保数据安全与个人信息保护政策》（2022-03-10） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_008",
+        "policy_008"
+      ],
+      "uncited": false,
+      "latency_s": 3.21
+    },
+    {
+      "q": "自由职业者应该参加职工医保还是居民医保？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_005"
+      ],
+      "got": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）",
+        "《职工医保与居民医保参保及待遇对比》（2023-03-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_005",
+        "policy_005",
+        "policy_005"
+      ],
+      "uncited": false,
+      "latency_s": 3.91
+    },
+    {
+      "q": "大病保险和基本医保怎么一起结算？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_004"
+      ],
+      "got": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_004",
+        "policy_004",
+        "policy_004"
+      ],
+      "uncited": false,
+      "latency_s": 3.39
+    },
+    {
+      "q": "慢病患者的门诊用药怎么报销更划算？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_001",
+        "policy_009"
+      ],
+      "got": [
+        "policy_001",
+        "policy_001",
+        "policy_001"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）",
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）",
+        "《基本医疗保险门诊慢特病保障政策》（2023-09-15） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_001",
+        "policy_001",
+        "policy_001"
+      ],
+      "uncited": false,
+      "latency_s": 3.25
+    },
+    {
+      "q": "随迁老人跟着子女去外地生活，医保怎么办？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_002",
+        "policy_007"
+      ],
+      "got": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）",
+        "《跨省异地就医直接结算与备案政策》（2023-01-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_002",
+        "policy_002",
+        "policy_002"
+      ],
+      "uncited": false,
+      "latency_s": 2.97
+    },
+    {
+      "q": "住院时医生说过度检查会受什么约束？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_003"
+      ],
+      "got": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）",
+        "《DRG/DIP 医保支付方式改革政策》（2021-11-26） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_003",
+        "policy_003",
+        "policy_003"
+      ],
+      "uncited": false,
+      "latency_s": 3.24
+    },
+    {
+      "q": "低保户住院报销有什么优惠？",
+      "type": "paraphrase",
+      "expected": [
+        "policy_012",
+        "policy_004"
+      ],
+      "got": [
+        "policy_012",
+        "policy_004",
+        "policy_004"
+      ],
+      "hit": true,
+      "mrr": 1.0,
+      "degraded": false,
+      "citations": [
+        "《医疗救助与困难群众参保资助政策》（2022-10-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）",
+        "《城乡居民大病保险政策》（2023-06-01） · 国家医疗保障局（演示知识库整理）"
+      ],
+      "cited_docs": [
+        "policy_012",
+        "policy_004",
+        "policy_004"
+      ],
+      "uncited": false,
+      "latency_s": 3.15
+    }
+  ]
+}

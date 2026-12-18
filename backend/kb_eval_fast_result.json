@@ -4,19 +4,24 @@
   "hops": 0,
   "n": 50,
   "R@K": 0.9,
-  "MRR": 0.8233,
+  "MRR": 0.8567,
   "by_type": {
     "direct": {
       "n": 24,
       "R@K": 0.9583,
-      "MRR": 0.9097
+      "MRR": 0.9167
     },
     "paraphrase": {
       "n": 26,
       "R@K": 0.8462,
-      "MRR": 0.7436
+      "MRR": 0.8013
     }
   },
   "degraded_count": 0,
-  "elapsed_s": 85.6
+  "elapsed_s": 45.6,
+  "generated_at": "2026-12-18 08:07:50",
+  "citation_coverage": 1.0,
+  "citation_precision": 0.5608,
+  "uncited_answer_rate": 0.0,
+  "not_covered_rate": 0.0
 }
