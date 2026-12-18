@@ -86,6 +86,9 @@ TABLE_MAPPINGS: dict[str, TableMapping] = {
                                  "置信度分流台账（智能体结论人工复核队列，含复核存证链）"),
     "governance_rules": TableMapping("governance_rules", None, "infrastructure",
                                      "可演化治理规则表（版本行存证链）"),
+    "training_dataset_manifests": TableMapping(
+        "training_dataset_manifests", None, "infrastructure",
+        "训练数据集构建清单（聚合快照+特征契约哈希，无行级数据）"),
     # ---- HPCV-GV1.0 专病数据集（一主五源、三层六门、双标一裁） ----
     "hpcv_residents": TableMapping("hpcv_residents", "cohort_resident", "primary",
                                    "队列居民主索引（R1-R4 合并后一人一行）"),

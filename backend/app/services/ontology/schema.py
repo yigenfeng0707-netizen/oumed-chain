@@ -36,6 +36,10 @@ class CDMAttribute:
     unit: str = ""
     value_domain: str = ""
     term: str = ""
+    # 版本化元数据（本轮新增，默认空向后兼容）：3.x 起随 SCHEMA_CHANGELOG 管理
+    since: str = ""  # 引入版本，如 "3.0"
+    deprecated_at: str = ""  # 废弃版本/日期（空=未废弃）
+    replaced_by: str = ""  # 替代属性名（空=无）
 
 
 @dataclass(frozen=True)
@@ -48,6 +52,9 @@ class CDMObject:
     attributes: tuple[CDMAttribute, ...] = field(default_factory=tuple)
     primary_tables: tuple[str, ...] = ()  # 权威源表（派生/外部对象为空）
     kind: str = "entity"  # entity / derived / external
+    since: str = ""  # 引入版本
+    deprecated_at: str = ""  # 废弃版本/日期（空=未废弃）
+    replaced_by: str = ""  # 替代对象 key（空=无）
 
     def attribute(self, name: str) -> CDMAttribute | None:
         for a in self.attributes:
@@ -67,13 +74,18 @@ def _obj(key: str, label: str, description: str, attrs: list[CDMAttribute],
 # 训练产物引用训练时的 ontology_version）
 # ---------------------------------------------------------------------------
 
-SCHEMA_VERSION = "2.0"
+SCHEMA_VERSION = "3.0"
 SCHEMA_CHANGELOG = [
     ("1.0", "2026-12-04", "初版 22 对象：平台通用域（患者/就诊/医保/治理/联邦）"),
     ("1.1", "2026-12-08", "HPCV 专病域 +7 对象（队列/检测/内镜/治疗/随访/标注/ADS）"),
     ("2.0", "2026-12-12",
      "训练契约：CDMAttribute 增 time_point/role/unit/value_domain/term 五元组；"
      "HPCV 七对象按物理表全列回填（train-ready）；observation LOINC 绑定提升为本体元数据"),
+    ("3.0", "2026-12-18",
+     "本体能力升级：对象/属性版本化元数据（since/deprecated_at/replaced_by）；"
+     "term 仅 observation.name=\"LOINC:*\"，自由文本诊断留空（不伪造 ICD-10 绑定）；"
+     "关系边 35 条（新增 7 删 5，主体关系以真实桥键为准）；TASKS 训练任务注册表上移 schema；"
+     "新增 schema_fingerprint/feature_contract_hash 契约指纹与 schema.lock.json 门禁"),
 ]
 
 # observation 数值观测的 LOINC 绑定（自 synthea.py 提升为本体元数据，
@@ -116,16 +128,17 @@ CDM_OBJECTS: dict[str, CDMObject] = {
           CDMAttribute("hospital", "就诊机构", "string", "机构名（与 hospital 对象软关联）", "medical_records.hospital"),
           CDMAttribute("department", "科室", "string", "", "medical_records.department"),
           CDMAttribute("diagnosis", "诊断", "string", "本次就诊诊断（加密字段；"
-                       "目标术语 ICD-10，当前为自由文本、编码待结构化）", "medical_records.diagnosis",
-                       term="ICD-10"),
+                       "自由文本，待结构化编码——本轮不绑定 ICD-10 标准码）", "medical_records.diagnosis",
+                       term=""),
           CDMAttribute("visit_type", "就诊类型", "string", "门诊/住院/急诊", "medical_records.visit_type"),
           CDMAttribute("total_cost", "总费用", "float", "元", "medical_records.total_cost"),
           CDMAttribute("reimbursed_amount", "报销金额", "float", "元", "medical_records.reimbursed_amount")],
          ("medical_records",)),
     "condition": _obj("condition", "诊断/健康问题", "患者被诊断或自述的健康问题（统一视图：就诊诊断 + 档案自述）。",
-         [CDMAttribute("description", "描述", "string", "诊断原文或自述转述（目标术语 ICD-10，"
-                       "当前自由文本）", "derived:medical_records.diagnosis + body_records.description",
-                       term="ICD-10"),
+         [CDMAttribute("description", "描述", "string", "诊断原文或自述转述（自由文本，"
+                       "待结构化编码——本轮不绑定 ICD-10 标准码）",
+                       "derived:medical_records.diagnosis + body_records.description",
+                       term=""),
           CDMAttribute("organ", "部位/器官", "string", "档案管家器官分类（就诊来源为空）", "derived:body_records.organ"),
           CDMAttribute("event_date", "发生时间", "string", "允许不完整日期", "derived:body_records.event_date"),
           CDMAttribute("source_type", "来源", "string", "encounter（就诊）/ chat / upload", "derived:body_records.source_type")],
@@ -144,8 +157,9 @@ CDM_OBJECTS: dict[str, CDMObject] = {
          [CDMAttribute("observation_id", "观测ID", "string", "外部源行标识", "external:federation_ehr.row_id"),
           CDMAttribute("patient_id", "患者ID", "string", "外部源患者标识", "external:federation_ehr.patient_id"),
           CDMAttribute("name", "观测名", "string", "统一特征名（OBSERVATION_LOINC 注册表"
-                       "给出 LOINC 绑定，如 systolic_bp→8480-6）", "external:federation_ehr.feature",
-                       term="LOINC"),
+                       "给出 LOINC 绑定，如 systolic_bp→8480-6；按行值查映射表）",
+                       "external:federation_ehr.feature",
+                       term="LOINC:*"),
           CDMAttribute("value", "观测值", "float", "统一单位下的数值", "external:federation_ehr.value"),
           CDMAttribute("unit", "单位", "string", "CDM 统一单位", "derived:mapper 归一"),
           CDMAttribute("recorded_at", "记录时间", "datetime", "", "external:federation_ehr.row_date")],
@@ -563,3 +577,61 @@ def get_object(key: str) -> CDMObject | None:
 
 def object_keys() -> list[str]:
     return list(CDM_OBJECTS)
+
+
+# ---------------------------------------------------------------------------
+# 训练任务注册表（WP1 T1.10：由 services/hpcv/training.py 上移，避免循环导入）
+# ---------------------------------------------------------------------------
+
+TASKS: dict[str, dict] = {
+    "gastric_risk_t0t1": {
+        "title": "胃癌风险分层（T0/T1 特征，防泄漏）",
+        "feature_time_points": ("T0", "T1"),
+        "label_types": ("感染状态",),
+        # 特征-标签循环：感染状态标签由 test_judge/dob/dpm 派生（B7）
+        "exclude_features": ("latest_judge", "latest_dob_value", "latest_dpm_value",
+                             "test_judge"),
+    },
+    "gastric_outcome_t0t1": {
+        "title": "胃癌结局预测（T0/T1；结局标签当前 n=0，已登记待回填）",
+        "feature_time_points": ("T0", "T1"),
+        "label_types": ("胃癌结局",),
+        "exclude_features": ("latest_judge", "latest_dob_value", "latest_dpm_value"),
+    },
+    "endo_assist_t2": {
+        "title": "内镜文本→E1-E5 辅助判读（T2 输入可用，仅限判读类任务）",
+        "feature_time_points": ("T0", "T1", "T2"),
+        "label_types": ("内镜分级",),
+        "exclude_features": (),  # 标签列由 role=label 自动排除
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# 规范化 JSON 与本体指纹（Spec §3.2）
+# ---------------------------------------------------------------------------
+
+def canonical_json(value: object) -> str:
+    """规范化 JSON：ensure_ascii=False、sort_keys=True、紧凑分隔符。"""
+    import json
+
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def schema_fingerprint() -> str:
+    """本体定义指纹：CDM_OBJECTS 全字段 + CDM_RELATIONS 全字段 + TASKS 定义。
+
+    - 不包含 SCHEMA_CHANGELOG 文本与 SCHEMA_VERSION 本身（仅改版本号不改变指纹）；
+    - 对象/关系按 key 排序，语义不变时重排定义不影响指纹；
+    - 返回 ``"sha256:<hex>"``。
+    """
+    import hashlib
+    from dataclasses import asdict
+
+    from app.services.ontology.relations import CDM_RELATIONS
+
+    objects = [asdict(CDM_OBJECTS[k]) for k in sorted(CDM_OBJECTS)]
+    relations = [asdict(r) for r in sorted(CDM_RELATIONS, key=lambda r: r.key)]
+    payload = {"objects": objects, "relations": relations, "tasks": TASKS}
+    digest = hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+    return f"sha256:{digest}"

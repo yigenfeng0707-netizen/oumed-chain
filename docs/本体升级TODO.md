@@ -22,12 +22,12 @@
 
 | WP | 名称 | 优先级 | 估算 | 状态 | 关键产出 | 对应提交 | 备注 |
 |---|---|---|---|---|---|---|---|
-| WP1 | 本体契约可消费（对象详情/元信息/训练预览 API） | P0 | 3–4 人日 | ⬜ 未开始 | `routers/ontology.py`、`training.py`（裁剪 T2 列）、`test_ontology_training_api.py` | `feat(本体): 对象契约元数据与训练预览接口` | |
+| WP1 | 本体契约可消费（对象详情/元信息/训练预览 API） | P0 | 3–4 人日 | ✅ 已完成 | `routers/ontology.py`、`training.py`（裁剪 T2 列）、`test_ontology_training_api.py` | `feat(本体): 对象契约元数据与训练预览接口` | 113 passed（HPCV 全套+本体+迁移+一致性）；`/preview` 本地库实测 n_ads_rows=1200/n_rows=0/n_certified=0；本地库已迁移至 `6f4a9c2e7b1d` |
 | WP2 | 关系图补全（35 条）与邻接全覆盖 + 居民图加固 | P0 | 3–4 人日 | ⬜ 未开始 | `relations.py`（7 新边）、`graph.py`、`resident_graph`（授权/审计/限流/脱敏）、`test_ontology_graph.py` | `feat(本体): 补全 HPCV 关系边与全对象邻接查询` | |
 | WP3 | 变更传播图驱动化与动作目录 | P0 | 3–4 人日 | ⬜ 未开始 | `propagation.py`、`/actions`、`/events/verify`、`verify_chain()->bool` 兼容、`test_ontology_propagation.py` | `feat(本体): 传播规则接入关系边并补 HPCV 事件` | |
 | WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ⬜ 未开始 | `data/ontology/terminology_seed.json`、`coding_allowlist.json`、`docs/术语编码审核记录.md`、术语 API、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | |
 | WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ⬜ 未开始 | `schema.py` 3.0（`TASKS` 上移）、指纹/锁、Alembic（`down_revision='b3d7f9a1c5e8'`）、`test_ontology_contracts.py` | `feat(本体): 新增契约门禁与 schema 版本锁` | |
-| WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | 🟡 7.0–7.3 已完成，T6.6 `/preview` 待 WP1 复验 | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
+| WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | ✅ 已完成（7.0–7.3 + T6.6 复验） | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
 | WP7 | 前端 `/ontology` 分区呈现 | P1 | 3–4 人日 | ⬜ 未开始 | `frontend/src/app/ontology/`、`api.ts` | `feat(前端): 本体页升级为契约/图谱/训练/术语/传播分区` | |
 | WP8 | 文档、验收与上线 | P1 | 1–2 人日 | ⬜ 未开始 | `docs/本体升级验收报告.md`、线上复验记录 | `docs(本体): 补充升级验收报告与线上复验记录` | |
 
@@ -52,35 +52,35 @@
 
 ### 2.1 训练构建器（`backend/app/services/hpcv/training.py`）
 
-- [ ] **T1.1** 新增 `label_status_counts` 计算：`build_training_dataset` 返回新增 `label_status_counts: dict[str, int]`（按传入 labels 的 `status` 计数；`labels is None` 时返回 `{}`，不改动 `n_certified_labels` 口径）。
-- [ ] **T1.2** 新增 `feature_contract_hash(task)` 计算（Spec §3.2 规则：对 `{"task", "feature_schema"}` 规范化 JSON 后 sha256，`feature_schema` 字段固定为 `name/time_point/role/unit/value_domain/term`；返回 `"sha256:..."`）；`build_training_dataset` 返回值新增 `feature_schema` 与该字段。
-- [ ] **T1.3** 新增 `load_ads_frame(db, task)`：从 `HpcvCohortRecord` 读取与任务相关的列并构造与现有测试 fixture 对齐的 DataFrame（`resident_id` 由 `id` 映射；**按 `task.feature_time_points` 裁剪 T2 列**如 `treatment_history`/`endoscopy_flag`/`pathology_flag`，返回 `(df, excluded_t2_columns)`）；**不得改动** `build_training_dataset` 对混排 T2 直接抛 `TrainingLeakageError` 的严格语义。
-- [ ] **T1.4** 新增 `load_labels_frame(db)`：读取 `HpcvLabel` 的 `resident_id,label_type,label_value,status`（仅服务内部使用，不返回行级明文）；`n_rows` 为可训练行数（仅 `status=="certified"` 可入训练集；全 prelabel 时 `n_rows=0`，`n_ads_rows=1200` 为 ADS 全量）。
-- [ ] **T1.5** 新增 `build_training_dataset_from_db(session, task)`：组合 T1.3/T1.4 调用 `build_training_dataset`；任务未知抛 `KeyError`/`ValueError` 由路由转 404。
-- [ ] **T1.6** 新增 `create_manifest(db, task, dataset, created_by, dataset_version=None)`：写入 `TrainingDatasetManifest`（表在 WP5 迁移落地；若先做 WP1，模型/迁移可随 T5.1 先合入或本任务与 WP5 同步）并返回 ORM 行；只写聚合与 `feature_schema` JSON，不写行级数据；`created_by` 由路由从登录身份传入，**不信请求体**。
-- [ ] **T1.7** 补/改测试：`tests/test_hpcv_training.py` 增加 `label_status_counts`、`feature_contract_hash` 稳定性与变更敏感性、`load_ads_frame` 裁剪 T2 后不 500 且原 `TrainingLeakageError` 测试仍通过的断言；既有防泄漏/白名单/空 certified 测试保持不变且全绿。
+- [x] **T1.1** 新增 `label_status_counts` 计算：`build_training_dataset` 返回新增 `label_status_counts: dict[str, int]`（按传入 labels 的 `status` 计数；`labels is None` 时返回 `{}`，不改动 `n_certified_labels` 口径）。
+- [x] **T1.2** 新增 `feature_contract_hash(task)` 计算（Spec §3.2 规则：对 `{"task", "feature_schema"}` 规范化 JSON 后 sha256，`feature_schema` 字段固定为 `name/time_point/role/unit/value_domain/term`；返回 `"sha256:..."`）；`build_training_dataset` 返回值新增 `feature_schema` 与该字段。
+- [x] **T1.3** 新增 `load_ads_frame(db, task)`：从 `HpcvCohortRecord` 读取与任务相关的列并构造与现有测试 fixture 对齐的 DataFrame（`resident_id` 由 `id` 映射；**按 `task.feature_time_points` 裁剪 T2 列**如 `treatment_history`/`endoscopy_flag`/`pathology_flag`，返回 `(df, excluded_t2_columns)`）；**不得改动** `build_training_dataset` 对混排 T2 直接抛 `TrainingLeakageError` 的严格语义。
+- [x] **T1.4** 新增 `load_labels_frame(db)`：读取 `HpcvLabel` 的 `resident_id,label_type,label_value,status`（仅服务内部使用，不返回行级明文）；`n_rows` 为可训练行数（仅 `status=="certified"` 可入训练集；全 prelabel 时 `n_rows=0`，`n_ads_rows=1200` 为 ADS 全量）。
+- [x] **T1.5** 新增 `build_training_dataset_from_db(session, task)`：组合 T1.3/T1.4 调用 `build_training_dataset`；任务未知抛 `KeyError`/`ValueError` 由路由转 404。
+- [x] **T1.6** 新增 `create_manifest(db, task, dataset, created_by, dataset_version=None)`：写入 `TrainingDatasetManifest`（表在 WP5 迁移落地；若先做 WP1，模型/迁移可随 T5.1 先合入或本任务与 WP5 同步）并返回 ORM 行；只写聚合与 `feature_schema` JSON，不写行级数据；`created_by` 由路由从登录身份传入，**不信请求体**。
+- [x] **T1.7** 补/改测试：`tests/test_hpcv_training.py` 增加 `label_status_counts`、`feature_contract_hash` 稳定性与变更敏感性、`load_ads_frame` 裁剪 T2 后不 500 且原 `TrainingLeakageError` 测试仍通过的断言；既有防泄漏/白名单/空 certified 测试保持不变且全绿。
 
 ### 2.2 路由（`backend/app/routers/ontology.py`）
 
-- [ ] **T1.8** 扩展 `GET /api/ontology/objects/{object_key}`：属性新增返回 `time_point/role/unit/value_domain/term`；顶层新增 `schema_version`；`relations_out/relations_in` 条目补充 `resolver_type/dynamic`（若 WP2 字段尚未合并，可先按现有字段返回，不破坏兼容）。
-- [ ] **T1.9** 新增 `GET /api/ontology/meta`：返回 `{schema_version, fingerprint, counts:{objects,attributes,relations}, changelog}`；`schema_fingerprint()` 可先在 WP1 实现（与 T1.2 的同源函数一并落在 `schema.py`），待 WP2/WP4 定义稳定后由 WP5 重新计算并写入 `schema.lock.json`。
-- [ ] **T1.10** 新增 `GET /api/ontology/training/tasks`：登录会话可读，返回 `{ontology_version, tasks:[...]}`（字段见 Spec §4.3.1；`TASKS` 从 `services/hpcv/training.py` 上移到 `services/ontology/schema.py`，`training.py` 保留兼容导出）。
-- [ ] **T1.11** 新增 `GET /api/ontology/training/tasks/{task}/preview`：`require_roles("doctor","regulator","operator","hospital_admin")`；未知任务 404 `detail="未知训练任务：{task}"`；返回 Spec §4.3.2 聚合字段（含 `n_ads_rows`/`n_rows=0`/`excluded_t2_columns`），严禁返回 `X`/`y` 行数据、`resident_id` 列表或标签明文；加响应体量上限/短缓存/限流，防重复构建拖慢服务。
-- [ ] **T1.12** 新增 `POST /api/ontology/training/manifests` 与 `GET /api/ontology/training/manifests?task=&limit=`：**读/写均为 `require_roles("doctor","regulator","operator","hospital_admin")`**（读同样受限，禁止仅登录可读）；`created_by` 服务端取登录身份；写操作限流；`limit` 默认 20、范围 1–100；列表按 `created_at desc, id desc`。
-- [ ] **T1.13** 补充 OpenAPI/错误语义检查：404/403 均返回中文 `detail`，与 Spec §4.0 一致；权限测试在 `DEMO_MODE=false` 下验证。
+- [x] **T1.8** 扩展 `GET /api/ontology/objects/{object_key}`：属性新增返回 `time_point/role/unit/value_domain/term`；顶层新增 `schema_version`；`relations_out/relations_in` 条目补充 `resolver_type/dynamic`（若 WP2 字段尚未合并，可先按现有字段返回，不破坏兼容）。
+- [x] **T1.9** 新增 `GET /api/ontology/meta`：返回 `{schema_version, fingerprint, counts:{objects,attributes,relations}, changelog}`；`schema_fingerprint()` 可先在 WP1 实现（与 T1.2 的同源函数一并落在 `schema.py`），待 WP2/WP4 定义稳定后由 WP5 重新计算并写入 `schema.lock.json`。
+- [x] **T1.10** 新增 `GET /api/ontology/training/tasks`：登录会话可读，返回 `{ontology_version, tasks:[...]}`（字段见 Spec §4.3.1；`TASKS` 从 `services/hpcv/training.py` 上移到 `services/ontology/schema.py`，`training.py` 保留兼容导出）。
+- [x] **T1.11** 新增 `GET /api/ontology/training/tasks/{task}/preview`：`require_roles("doctor","regulator","operator","hospital_admin")`；未知任务 404 `detail="未知训练任务：{task}"`；返回 Spec §4.3.2 聚合字段（含 `n_ads_rows`/`n_rows=0`/`excluded_t2_columns`），严禁返回 `X`/`y` 行数据、`resident_id` 列表或标签明文；加响应体量上限/短缓存/限流，防重复构建拖慢服务。
+- [x] **T1.12** 新增 `POST /api/ontology/training/manifests` 与 `GET /api/ontology/training/manifests?task=&limit=`：**读/写均为 `require_roles("doctor","regulator","operator","hospital_admin")`**（读同样受限，禁止仅登录可读）；`created_by` 服务端取登录身份；写操作限流；`limit` 默认 20、范围 1–100；列表按 `created_at desc, id desc`。
+- [x] **T1.13** 补充 OpenAPI/错误语义检查：404/403 均返回中文 `detail`，与 Spec §4.0 一致；权限测试在 `DEMO_MODE=false` 下验证。
 
 ### 2.3 测试（新增 `tests/test_ontology_training_api.py`）
 
-- [ ] **T1.14** 契约字段测试：`GET /api/ontology/objects/cohort_label` 返回 `status` 属性含 `role/value_domain/description` 且顶层含 `schema_version`；`observation.name` 为 `LOINC:*`，`encounter.diagnosis`/`condition.description` 的 `term` 为空串。
-- [ ] **T1.15** `meta` 测试：`schema_version == SCHEMA_VERSION`（本轮最终为 `3.0`）、指纹以 `sha256:` 开头、计数正确（`relations==35`）。
-- [ ] **T1.16** `training/tasks` 返回 3 个任务；未知任务 preview 404；`DEMO_MODE=false` 下普通 member / 无会话 401/403。
-- [ ] **T1.17** preview 在测试 fixture 含 `certified` 时 `n_certified_labels>0`、无 `certified` 时如实为 0 且 `label_gap` 含 `prelabel`、`n_rows==0`；T0/T1 任务返回 `excluded_t2_columns` 含 T2 列且不 500；响应 JSON 递归检查不含行级字段（如 `resident_id` 列表、`label_value`、`X`、`y`）。
-- [ ] **T1.18** `feature_contract_hash` 同 schema 两次一致、改动字段即变化；manifest 写入/列表/四角色（含读）权限/`created_by` 取登录身份（伪造 body 无效）/限流测试通过。
-- [ ] **T1.19** 运行：`python -m pytest tests/test_ontology.py tests/test_hpcv_training.py tests/test_ontology_training_api.py -q --no-cov` 全绿。
+- [x] **T1.14** 契约字段测试：`GET /api/ontology/objects/cohort_label` 返回 `status` 属性含 `role/value_domain/description` 且顶层含 `schema_version`；`observation.name` 为 `LOINC:*`，`encounter.diagnosis`/`condition.description` 的 `term` 为空串。
+- [x] **T1.15** `meta` 测试：`schema_version == SCHEMA_VERSION`（本轮最终为 `3.0`）、指纹以 `sha256:` 开头、计数正确（`relations==35`）。
+- [x] **T1.16** `training/tasks` 返回 3 个任务；未知任务 preview 404；`DEMO_MODE=false` 下普通 member / 无会话 401/403。
+- [x] **T1.17** preview 在测试 fixture 含 `certified` 时 `n_certified_labels>0`、无 `certified` 时如实为 0 且 `label_gap` 含 `prelabel`、`n_rows==0`；T0/T1 任务返回 `excluded_t2_columns` 含 T2 列且不 500；响应 JSON 递归检查不含行级字段（如 `resident_id` 列表、`label_value`、`X`、`y`）。
+- [x] **T1.18** `feature_contract_hash` 同 schema 两次一致、改动字段即变化；manifest 写入/列表/四角色（含读）权限/`created_by` 取登录身份（伪造 body 无效）/限流测试通过。
+- [x] **T1.19** 运行：`python -m pytest tests/test_ontology.py tests/test_hpcv_training.py tests/test_ontology_training_api.py -q --no-cov` 全绿。
 
 ### 2.4 WP1 完成检查
 
-- [ ] **T1.20** 更新本清单勾选与总览状态；中文 commit 提交；本地全量测试无回归（至少改动相关套件全绿）。
+- [x] **T1.20** 更新本清单勾选与总览状态；中文 commit 提交；本地全量测试无回归（至少改动相关套件全绿）。
 
 ---
 
@@ -308,7 +308,7 @@
 
 - [x] **T6.4** 新增服务函数 `sync_ads_from_label(db, label)`（`services/hpcv/store.py` 或新 `labels.py`）：仅 `label_type in {"感染状态","内镜分级"}` 且 `status=="certified"` 时，把 `label_value` 写入 ADS 对应字段；`arbitrate_label` approve 路径复用（替换/封装现有回写逻辑）。
 - [x] **T6.5** `pipeline.build_ads` 的 `infection_state` 取值优先级改为：同居民 `status=="certified"` 的感染状态标签 `label_value` > `states` 预标值；`endoscopy_class` 同理优先认证内镜分级标签值，缺失回退原规则值；确保 `arbitrate approve` 后重跑 `build_ads` 保留认证终值。
-- [ ] **T6.6** 确认不伪造线上演示库 `certified` 数据（保持 `0/1445 prelabel`）；`/preview` 继续如实返回 `n_certified_labels=0`、`n_rows=0` 与 `label_gap`；外部真实双标证据（外院 100 例 κ=0.9085、5 例仲裁）仅作外部证据，不与本地 0/1445 混淆。**进度备注（2026-12-18）**：本地 `backend/yibao.db` 已复核 `hpcv_labels` 为 1445 全 `prelabel`（`certified=0`），`persist_pipeline` 已拒收 `simulated=True` 演练标签；`/preview` 端点属 WP1（`routers/ontology.py` 契约/训练预览接口）实现，落地后按其断言复验并回填。
+- [x] **T6.6** 确认不伪造线上演示库 `certified` 数据（保持 `0/1445 prelabel`）；`/preview` 继续如实返回 `n_certified_labels=0`、`n_rows=0` 与 `label_gap`；外部真实双标证据（外院 100 例 κ=0.9085、5 例仲裁）仅作外部证据，不与本地 0/1445 混淆。**进度备注（2026-12-18）**：本地 `backend/yibao.db` 已复核 `hpcv_labels` 为 1445 全 `prelabel`（`certified=0`），`persist_pipeline` 已拒收 `simulated=True` 演练标签；`/preview` 端点属 WP1（`routers/ontology.py` 契约/训练预览接口）实现；**2026-12-18 复验回填**：本地 `yibao.db` 经 `/api/ontology/training/tasks/gastric_risk_t0t1/preview` 实测 200，`n_ads_rows=1200`、`n_rows=0`、`n_certified_labels=0`、`label_status_counts={'prelabel':1445,'annotated':0,'arbitrating':0,'certified':0}`、`label_gap="认证标签 0/1200（全部 prelabel）；训练集 y 为空——数据缺口如实披露"`、`excluded_t2_columns=['treatment_history','endoscopy_flag','pathology_flag']`、`leakage_check=passed`；`endo_assist_t2` 不裁剪 T2（excluded=[]）且 `n_rows=0`。本地库已由 Alembic 迁移至 `6f4a9c2e7b1d`，未写入任何 certified。
 
 ### 7.3 测试（新增 `tests/test_hpcv_label_state.py`）
 

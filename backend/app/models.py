@@ -385,6 +385,9 @@ class FederationJob(Base):
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
     seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
+    # WP5 本体契约持久化（alembic ontology v3）：训练时可复现口径
+    ontology_version = Column(String(16), nullable=True)
+    feature_contract_hash = Column(String(80), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 
@@ -540,6 +543,9 @@ class DistributedJob(Base):
     prev_hash = Column(String(64), nullable=True)
     event_hash = Column(String(64), nullable=True)
     seq = Column(Integer, nullable=True)  # 存证链单调序（并发安全取前驱，UNIQUE 索引见 migration）
+    # WP5 本体契约持久化（alembic ontology v3）：训练时可复现口径
+    ontology_version = Column(String(16), nullable=True)
+    feature_contract_hash = Column(String(80), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 
@@ -1075,6 +1081,29 @@ class HpcvCohortRecord(Base):
     auth_complete = Column(String(4), nullable=False, default="否")
     valid_person = Column(String(4), nullable=False, default="否")
     dataset_version = Column(String(20), nullable=False, default="GV1.0")
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class TrainingDatasetManifest(Base):
+    """训练数据集构建清单（WP1 / Spec §3.6.3）。
+
+    只持久化聚合统计与 feature_schema JSON（本体版本 + 特征契约哈希 +
+    规模 + 标签就绪度快照），不存行级数据与标签明文；created_by 由路由从
+    登录身份写入，不信任请求体。
+    """
+
+    __tablename__ = "training_dataset_manifests"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    task = Column(String(64), nullable=False, index=True)
+    ontology_version = Column(String(16), nullable=False)
+    feature_contract_hash = Column(String(80), nullable=False)
+    dataset_version = Column(String(32), nullable=True)
+    n_rows = Column(Integer, nullable=False, default=0)
+    n_features = Column(Integer, nullable=False, default=0)
+    n_certified_labels = Column(Integer, nullable=False, default=0)
+    feature_schema = Column(Text, nullable=False)
+    created_by = Column(String(64), nullable=False, default="")
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
 
 

@@ -311,7 +311,7 @@ def test_router_mappings(client):
     resp = client.get("/api/ontology/mappings")
     assert resp.status_code == 200
     body = resp.json()
-    assert len(body["mappings"]) == 46  # P3 术语四表入册
+    assert len(body["mappings"]) == 47  # P3 术语四表 + WP1 训练清单表入册
     assert body["validation"] == {}
     assert "federation_ehr" in body["external_sources"]
 
@@ -395,8 +395,9 @@ def test_hpcv_training_contract_metadata():
 
 
 def test_ontology_schema_version():
-    """P0-7：本体自版本化（训练产物引用 ontology_version）。"""
+    """P0-7 / WP5：本体自版本化（训练产物引用 ontology_version）。"""
     from app.services.ontology import schema
-    assert schema.SCHEMA_VERSION == "2.0"
-    assert len(schema.SCHEMA_CHANGELOG) >= 3
+    assert schema.SCHEMA_VERSION == "3.0"
+    assert len(schema.SCHEMA_CHANGELOG) >= 4
+    assert schema.SCHEMA_CHANGELOG[-1][0] == "3.0"
     assert schema.OBSERVATION_LOINC["systolic_bp"] == "8480-6"
