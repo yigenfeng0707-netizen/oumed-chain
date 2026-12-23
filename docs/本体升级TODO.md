@@ -335,45 +335,47 @@
 
 ### 8.1 API 客户端类型与函数（`frontend/src/lib/api.ts`）
 
-- [ ] **T7.1** `OntologyAttribute` 类型增加 `time_point/role/unit/value_domain/term`；新增/扩展类型：`OntologyMeta`、`TrainingTask`、`TrainingPreview`、`TrainingManifest`、`TerminologyConcept`、`TerminologyConceptDetail`、`TerminologyMapRow`、`ResidentGraph`、`PropagationRule`（含 `relations/actions`）、`ActionSpec`、`ChainVerify`、neighbors 响应的 `supported/notes/reason`。
-- [ ] **T7.2** 新增/复用 API 函数：`getOntologyMeta`、`getTrainingTasks`、`getTrainingPreview`、`createTrainingManifest`、`listTrainingManifests`、`getOntologyResidentGraph`、`getOntologyNeighbors`（如无则新增）、`searchTerminology`、`getTerminologyConcept`、`getTerminologyMaps`、`reseedTerminology`、`getPropagationActions`、`verifyPropagationEvents`；保持现有函数签名不破坏旧调用。
+- [x] **T7.1** `OntologyAttribute` 类型增加 `time_point/role/unit/value_domain/term`；新增/扩展类型：`OntologyMeta`、`TrainingTask`、`TrainingPreview`、`TrainingManifest`、`TerminologyConcept`、`TerminologyConceptDetail`、`TerminologyMapRow`、`ResidentGraph`、`PropagationRule`（含 `relations/actions`）、`ActionSpec`、`ChainVerify`、neighbors 响应的 `supported/notes/reason`。
+- [x] **T7.2** 新增/复用 API 函数：`getOntologyMeta`、`getTrainingTasks`、`getTrainingPreview`、`createTrainingManifest`、`listTrainingManifests`、`getOntologyResidentGraph`、`getOntologyNeighbors`（如无则新增）、`searchTerminology`、`getTerminologyConcept`、`getTerminologyMaps`、`reseedTerminology`、`getPropagationActions`、`verifyPropagationEvents`；保持现有函数签名不破坏旧调用。
 
 ### 8.2 页面分区（`frontend/src/app/ontology/page.tsx`，拆分为独立组件文件如需要）
 
-- [ ] **T7.3** 顶部概要：标题/说明 + `schema_version`/指纹短显示/对象数/关系数（调 `/meta`）；加载错误有提示，不白屏。
-- [ ] **T7.4** Tab 结构（6 个：对象与契约 / 关系与图 / 训练契约 / 术语映射 / 变更传播 / 扩展能力；默认「对象与契约」）；保留现有 Ask-数链、回写分级、标杆 KPI、证据透明至「扩展能力」。
-- [ ] **T7.5** **对象与契约**：
+- [x] **T7.3** 顶部概要：标题/说明 + `schema_version`/指纹短显示/对象数/关系数（调 `/meta`）；加载错误有提示，不白屏。
+- [x] **T7.4** Tab 结构（6 个：对象与契约 / 关系与图 / 训练契约 / 术语映射 / 变更传播 / 扩展能力；默认「对象与契约」）；保留现有 Ask-数链、回写分级、标杆 KPI、证据透明至「扩展能力」。
+- [x] **T7.5** **对象与契约**：
   - [ ] 对象目录列表 + 详情属性表新增列：训练契约（T0/T1/T2、feature/label 徽章）、单位、值域、术语绑定、权威来源（Spec §6.2 列顺序）；`neither`/空值显示 `—`。
   - [ ] 关系入/出边展示，可点击触发 neighbors 查询并在结果区展示节点/边/关系使用列表。
-- [ ] **T7.6** **关系与图**：
+- [x] **T7.6** **关系与图**：
   - [ ] 患者跨域图谱（现有能力保留）。
   - [ ] HPCV 队列图：输入/选择 `resident_id` → 调 `/residents/{id}/graph`，用现有 ECharts 力导向图展示 7 类节点与边（基于真实桥键，无 `screening_endoscopy` 等已删边）；展示节点数/边数/关系使用列表；仅对 `doctor`/`regulator`/`hospital_admin` 展示调用入口，`operator`/403/429/404/空态显示后端固定中文提示。
   - [ ] 邻接查询结果：**仅当 `supported === false`** 显示提示条“该对象邻接查询暂未实现：{reason}”（禁止 `!supported`，以免旧后端 `undefined` 被误判为不支持）；`supported=true` 空结果展示 `notes`。
-- [ ] **T7.7** **训练契约**：
+- [x] **T7.7** **训练契约**：
   - [ ] 任务列表（3 个任务）→ 选择任务调 preview；统计卡展示 `n_ads_rows`（1200）与 `n_rows`（可训练行数，全 prelabel 为 0）、`n_features`、`n_certified_labels`、`label_status_counts`。
   - [ ] `label_gap` 用醒目但不误导的提示展示（不得隐藏）；`leakage_check` 以通过/失败标签展示。
   - [ ] `feature_schema` 表格带 T0/T1/T2 与 role 徽章、单位、值域、术语（`observation.name` 显示 `LOINC:*`，自由文本显示 `—`）；展示 `excluded_t2_columns` 与 `feature_contract_hash`。
   - [ ] manifest 页面/按钮为可选（可延后，不阻塞 DoD）。
-- [ ] **T7.8** **术语映射**：
+- [x] **T7.8** **术语映射**：
   - [ ] 搜索框 + 系统过滤 + 结果列表（调 search）；点击查看概念详情（同义词/出/入关系/出/入映射）；映射区可查 `maps`。
   - [ ] 重载种子按钮仅 `operator`/`regulator` 角色可见（按现有用户信息 hook 判断），成功后刷新并提示 created/skipped 统计，失败展示错误。
-- [ ] **T7.9** **变更传播**：
+- [x] **T7.9** **变更传播**：
   - [ ] 规则下拉展示 `relations` 路径与 `actions` 标签（含 `/actions` 动作目录映射）；源对象引用输入 + 可选 payload JSON + 执行按钮（loading 防重复点击）。
   - [ ] 结果表：`source_object`（等宽字体）、受影响对象列表、存证哈希；事件列表展示。
   - [ ] “验证事件链”按钮调 `/events/verify`，展示 `valid/count`；`valid=false` 高亮 `broken_at`。
-- [ ] **T7.10** **扩展能力**：原 Ask-数链、智能体回写分级、标杆 KPI、证据透明保持功能不回归。
-- [ ] **T7.11** 交互与错误态：所有异步请求有 loading/错误/空态；区域级错误处理（某接口失败不影响其他 Tab）；旧后端缺字段时对新增字段做可选兜底避免白屏。
-- [ ] **T7.12** 视觉与性能：继续用现有 Tailwind 卡片与 ECharts，不新增重依赖；Tab 切换/数据加载做懒加载或按需请求；长文本可截断/title 提示。
+- [x] **T7.10** **扩展能力**：原 Ask-数链、智能体回写分级、标杆 KPI、证据透明保持功能不回归。
+- [x] **T7.11** 交互与错误态：所有异步请求有 loading/错误/空态；区域级错误处理（某接口失败不影响其他 Tab）；旧后端缺字段时对新增字段做可选兜底避免白屏。
+- [x] **T7.12** 视觉与性能：继续用现有 Tailwind 卡片与 ECharts，不新增重依赖；Tab 切换/数据加载做懒加载或按需请求；长文本可截断/title 提示。
 
 ### 8.3 构建与自检
 
-- [ ] **T7.13** 本地 Windows 构建：`cd frontend; $env:NEXT_DISABLE_STANDALONE='1'; $env:NEXT_PUBLIC_API_URL=''; $env:ENABLE_API_PROXY='1'; pnpm build` 成功（注意 Windows 必须加 `NEXT_DISABLE_STANDALONE=1` 防 symlink EPERM）。
-- [ ] **T7.14** 本地 `next start -p 3199` 后 `/ontology` 返回 200；因 AuthGate 客户端渲染，SSR 文本不可见时检查 `.next` 构建 chunk 含新增模块标识（如“训练契约”“术语映射”“HPCV 队列图”）。
+- [x] **T7.13** 本地 Windows 构建：`cd frontend; $env:NEXT_DISABLE_STANDALONE='1'; $env:NEXT_PUBLIC_API_URL=''; $env:ENABLE_API_PROXY='1'; pnpm build` 成功（注意 Windows 必须加 `NEXT_DISABLE_STANDALONE=1` 防 symlink EPERM）。
+- [x] **T7.14** 本地 `next start -p 3199` 后 `/ontology` 返回 200；因 AuthGate 客户端渲染，SSR 文本不可见时检查 `.next` 构建 chunk 含新增模块标识（如“训练契约”“术语映射”“HPCV 队列图”）。
 - [ ] **T7.15** 检查页面不因缺登录/403 崩溃；管理员账号下按 Tab 逐项手动验证 DoD（Spec §8.1 WP7）。
 
 ### 8.4 WP7 完成检查
 
-- [ ] **T7.16** 更新清单；提交；确认旧页面能力（Ask、回写分级、KPI、证据透明）可用。
+- [x] **T7.16** 更新清单；提交；确认旧页面能力（Ask、回写分级、KPI、证据透明）可用。
+
+> **本地验证记录（2026-12-23）**：`pnpm build` 通过（`/ontology` 4.52 kB，6 分区经 `next/dynamic` 代码分割）；`next start -p 3199` 后 `/ontology` 200，构建 chunk 含「对象与契约/训练契约/术语映射/HPCV 居民专病链图」标识。后端实测（DEMO_OFFLINE，`/api/ontology/*`）：meta 200（v3.0，31 对象/307 属性/35 关系边）、training preview 200（n_ads_rows=1200、n_rows=0、n_features=11）、terminology search 200、maps 200（20 条）、residents/HPCV000001 200（5 节点/5 边）、HPCV000143 403「居民未授权数据使用，禁止查询」、不存在居民 404、连续 31 次触发 429「请求过于频繁，请稍后再试」、events/verify 200 valid=true。T7.15 管理员逐 Tab 手动验证待办。
 
 ---
 

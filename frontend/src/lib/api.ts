@@ -106,6 +106,35 @@ async function apiFetch<T>(
   }
 }
 
+/** 带 HTTP 状态码的 fetch：403/429/404 等需按状态展示固定中文提示的场景用 */
+export async function apiFetchWithStatus<T>(
+  path: string,
+  options?: RequestInit,
+): Promise<{ status: number; data: T | null; detail: string }> {
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...authHeaders(),
+        ...options?.headers,
+      },
+      signal: options?.signal ?? AbortSignal.timeout(90000),
+    });
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      return { status: res.status, data: null, detail: "" };
+    }
+    const body = (await res.json()) as T & { detail?: string };
+    if (!res.ok) {
+      return { status: res.status, data: null, detail: body?.detail || "" };
+    }
+    return { status: res.status, data: body as T, detail: "" };
+  } catch {
+    return { status: 0, data: null, detail: "" };
+  }
+}
+
 async function apiUpload<T>(
   path: string,
   file: File,
@@ -1268,6 +1297,16 @@ export interface OntologyAttribute {
   dtype: string;
   description: string;
   source: string;
+  /** 训练契约五元组（WP1/WP4）：T0 筛查前 / T1 检测时 / T2 筛查后 */
+  time_point?: string;
+  role?: "feature" | "label" | "neither" | string;
+  unit?: string;
+  value_domain?: string;
+  term?: string;
+  /** 版本化元数据（WP5）：since 引入版本 / deprecated_at 废弃版本 / replaced_by 替代属性 */
+  since?: string;
+  deprecated_at?: string;
+  replaced_by?: string;
 }
 
 export interface OntologyRelation {
@@ -1277,6 +1316,8 @@ export interface OntologyRelation {
   label: string;
   cardinality: string;
   soft?: boolean;
+  resolver_type?: "fk" | "soft" | "dynamic" | string;
+  dynamic?: boolean;
 }
 
 export interface OntologyGraphNode {
@@ -1315,6 +1356,10 @@ export interface PropagationRule {
   source_object: string;
   label: string;
   description: string;
+  /** 传播所沿的 CDM 关系边 key（WP3） */
+  relations?: string[];
+  /** 规则可产生的动作 key（⊆ ACTIONS，WP3） */
+  actions?: string[];
 }
 
 export interface PropagationAffected {
@@ -1395,6 +1440,228 @@ export async function executePropagation(
 /** 最近传播事件列表 */
 export async function listPropagationEvents(limit = 20): Promise<PropagationEventDetail[] | null> {
   return apiFetch(`/api/ontology/propagation/events?limit=${limit}`);
+}
+
+// ==================== 本体升级（WP1–WP5 · Spec §4） ====================
+
+export interface OntologyMeta {
+  schema_version: string;
+  fingerprint: string;
+  counts: { objects: number; attributes: number; relations: number };
+  changelog: { version: string; date: string; notes: string }[];
+}
+
+export interface TrainingTask {
+  key: string;
+  title: string;
+  feature_time_points: string[];
+  label_types: string[];
+  exclude_features: string[];
+}
+
+export interface TrainingFeatureSchemaItem {
+  name: string;
+  time_point: string;
+  role: string;
+  unit: string;
+  value_domain: string;
+  term: string;
+}
+
+/** 训练集聚合预览（后端保证不返回行级数据/标签明文） */
+export interface TrainingPreview {
+  task: string;
+  title: string;
+  ontology_version: string;
+  feature_contract_hash: string;
+  n_ads_rows: number;
+  n_rows: number;
+  n_features: number;
+  n_certified_labels: number;
+  label_status_counts: Record<string, number>;
+  label_gap: string;
+  feature_schema: TrainingFeatureSchemaItem[];
+  excluded_t2_columns: string[];
+  leakage_check: string;
+}
+
+export interface TrainingManifest {
+  id: number;
+  task: string;
+  ontology_version: string;
+  feature_contract_hash: string;
+  dataset_version: string;
+  n_rows: number;
+  n_features: number;
+  n_certified_labels: number;
+  feature_schema: TrainingFeatureSchemaItem[];
+  created_by: string;
+  created_at: string;
+}
+
+/** 邻接/居民图统一响应（WP2）：supported=false 仅表示未实现 */
+export interface OntologyNeighbors {
+  object?: string;
+  ref?: string;
+  supported: boolean;
+  reason: string;
+  notes: string[];
+  nodes: OntologyGraphNode[];
+  edges: OntologyGraphEdge[];
+  counts: Record<string, number>;
+  relations_used: string[];
+}
+
+export interface TerminologySearchItem {
+  id: number;
+  system: string;
+  code: string;
+  display: string;
+  definition: string;
+  synonyms: string[];
+}
+
+export interface TerminologyConceptBrief {
+  id: number;
+  system: string;
+  code: string;
+  display: string;
+}
+
+export interface TerminologyConceptDetail {
+  id: number;
+  system: string;
+  code: string;
+  display: string;
+  definition: string;
+  effective_time: string | null;
+  obsolete_time: string | null;
+  synonyms: { synonym: string; lang: string; type: string }[];
+  relationships_out: { relationship_id: string; target: TerminologyConceptBrief }[];
+  relationships_in: { relationship_id: string; source: TerminologyConceptBrief }[];
+  maps_out: { map_type: string; target: TerminologyConceptBrief }[];
+  maps_in: { map_type: string; source: TerminologyConceptBrief }[];
+}
+
+export interface TerminologyMapRow {
+  map_type: string;
+  source: TerminologyConceptBrief;
+  target: TerminologyConceptBrief;
+}
+
+export interface TerminologySeedStats {
+  created: number;
+  skipped: number;
+  synonyms_created: number;
+  synonyms_skipped: number;
+  relationships_created: number;
+  relationships_skipped: number;
+  maps_created: number;
+  maps_skipped: number;
+}
+
+export interface PropagationAction {
+  key: string;
+  label: string;
+  description: string;
+  requires_review: boolean;
+}
+
+export interface ChainVerifyReport {
+  valid: boolean;
+  count: number;
+  broken_at: string | null;
+}
+
+/** 本体元信息（版本/指纹/计数/changelog） */
+export async function getOntologyMeta(): Promise<OntologyMeta | null> {
+  return apiFetch("/api/ontology/meta");
+}
+
+/** 训练任务注册表（3 个任务） */
+export async function getTrainingTasks(): Promise<{ ontology_version: string; tasks: TrainingTask[] } | null> {
+  return apiFetch("/api/ontology/training/tasks");
+}
+
+/** 训练集聚合预览（聚合与 schema，无行级数据） */
+export async function getTrainingPreview(task: string): Promise<TrainingPreview | null> {
+  return apiFetch(`/api/ontology/training/tasks/${encodeURIComponent(task)}/preview`);
+}
+
+/** 创建训练数据集构建清单（写操作限四角色，created_by 取登录身份） */
+export async function createTrainingManifest(
+  task: string,
+  datasetVersion?: string,
+): Promise<TrainingManifest | null> {
+  return apiFetch("/api/ontology/training/manifests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ task, dataset_version: datasetVersion || null }),
+  });
+}
+
+/** 训练清单列表（读同样限四角色） */
+export async function listTrainingManifests(task?: string, limit = 20): Promise<{ items: TrainingManifest[] } | null> {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (task) q.set("task", task);
+  return apiFetch(`/api/ontology/training/manifests?${q.toString()}`);
+}
+
+/** 任意对象邻接查询（supported=false 仅表示未实现，禁止 !supported 判断） */
+export async function getOntologyNeighbors(objectKey: string, ref: string): Promise<OntologyNeighbors | null> {
+  return apiFetch(`/api/ontology/objects/${encodeURIComponent(objectKey)}/neighbors/${encodeURIComponent(ref)}`);
+}
+
+/** HPCV 居民专病链图（doctor/regulator/hospital_admin；字段最小化） */
+export async function getOntologyResidentGraph(residentId: string): Promise<OntologyNeighbors | null> {
+  return apiFetch(`/api/ontology/residents/${encodeURIComponent(residentId)}/graph`);
+}
+
+/** 居民专病链图（带状态码：403 未授权 / 429 限流 / 404 不存在分别提示） */
+export async function getOntologyResidentGraphWithStatus(
+  residentId: string,
+): Promise<{ status: number; data: OntologyNeighbors | null; detail: string }> {
+  return apiFetchWithStatus(`/api/ontology/residents/${encodeURIComponent(residentId)}/graph`);
+}
+
+/** 术语搜索（规范名/编码/同义词子串，大小写不敏感） */
+export async function searchTerminology(
+  q: string,
+  system?: string,
+  limit = 20,
+): Promise<{ total: number; items: TerminologySearchItem[] } | null> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  if (system) params.set("system", system);
+  return apiFetch(`/api/ontology/terminology/search?${params.toString()}`);
+}
+
+/** 术语概念详情（同义词/出/入关系/出/入映射） */
+export async function getTerminologyConcept(conceptId: number): Promise<TerminologyConceptDetail | null> {
+  return apiFetch(`/api/ontology/terminology/concepts/${conceptId}`);
+}
+
+/** 术语映射查询（source/target 可选 SYSTEM:CODE 过滤） */
+export async function getTerminologyMaps(source?: string, target?: string): Promise<{ items: TerminologyMapRow[] } | null> {
+  const params = new URLSearchParams();
+  if (source) params.set("source", source);
+  if (target) params.set("target", target);
+  const qs = params.toString();
+  return apiFetch(`/api/ontology/terminology/maps${qs ? `?${qs}` : ""}`);
+}
+
+/** 重载术语种子（operator/regulator；幂等，返回统计） */
+export async function reseedTerminology(): Promise<TerminologySeedStats | null> {
+  return apiFetch("/api/ontology/terminology/seed", { method: "POST" });
+}
+
+/** 传播动作目录（update/flag_review/notify） */
+export async function getPropagationActions(): Promise<{ actions: PropagationAction[] } | null> {
+  return apiFetch("/api/ontology/actions");
+}
+
+/** 存证链连续性校验报告 */
+export async function verifyPropagationEvents(): Promise<ChainVerifyReport | null> {
+  return apiFetch("/api/ontology/propagation/events/verify");
 }
 
 /** Ask-数链：LLM 经本体语义查询（返回含 ontology_trace 可解释面板） */
