@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 清单版本 | v1.1 |
-| 状态 | 进行中（WP6 P0、WP1、WP2、WP3、WP4 已完成并提交；WP5、WP7–WP8 待推进） |
+| 状态 | 进行中（WP6 P0、WP1、WP2、WP3、WP4、WP5 已完成并提交；WP7–WP8 待推进） |
 | 基线提交 | `4399718`（2026-12-18） |
 | 依据方案 | `docs/本体升级方案.md`、`docs/本体升级决策记录.md` |
 | 对应规格 | `docs/本体升级Spec.md`（v1.1） |
@@ -26,7 +26,7 @@
 | WP2 | 关系图补全（35 条）与邻接全覆盖 + 居民图加固 | P0 | 3–4 人日 | ✅ 已完成 | `relations.py`（7 新边/35 条）、`graph.py`（31 对象 resolver + 软关联 + resident_graph）、`routers/ontology.py`（居民图 403/401/429/审计/字段最小化）、`test_ontology_graph.py` | `feat(本体): 补全 HPCV 关系边与全对象邻接查询` | 102 passed（test_ontology + test_ontology_graph + test_ontology_training_api）；`tests/test_ontology.py tests/test_ontology_graph.py` 89 passed；本地库 `followup_endoscopy` 实测 245/245 命中；居民图 p95 < 500ms（夹具库实测）；T2.13 可选政策桥接本轮不做 |
 | WP3 | 变更传播图驱动化与动作目录 | P0 | 3–4 人日 | ✅ 已完成 | `propagation.py`（EVENT_SOURCE_OBJECT 10 项、4 条 HPCV 规则 resolver、ACTION/动作目录、验链 report）、`routers/ontology.py`（`/actions`、`/events/verify`）、`test_ontology_propagation.py` | `feat(本体): 传播规则接入关系边并补 HPCV 事件` | 28 项新增测试 + 既有传播/冲突/分诊/规则演化/HPCV 集成共 118 passed；10 条规则 source_object 均规范 CDM 前缀（product→data_product、cohort→cohort_resident），动态 resolver 事件保持 `prefix:ref` 兼容 |
 | WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ✅ 已完成 | `data/ontology/terminology_seed.json`（86 概念/293 同义词/76 关系/20 映射）、`coding_allowlist.json`、`docs/术语编码审核记录.md`（第 4 节 76 个自建术语逐条登记）、术语 API（search/concepts/maps/seed）、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | 56 passed（terminology + ontology + ontology_terminology）；本轮未新增标准编码（仅既有 6 LOINC + 4 ICD-10）；白名单外 SNOMED/ATC/未登记 LOINC·ICD 一律拒绝；外部审核人与内部审核人均占位待实名签署；`DEMO_MODE=false` 下 seed 401/403/200 + 审计留痕已验证 |
-| WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ⬜ 未开始 | `schema.py` 3.0（`TASKS` 上移）、指纹/锁、Alembic（`down_revision='b3d7f9a1c5e8'`）、`test_ontology_contracts.py` | `feat(本体): 新增契约门禁与 schema 版本锁` | |
+| WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ✅ 已完成 | `schema.py`（3.0/指纹/SYSTEM_COLUMNS/业务列映射）、`data/ontology/schema.lock.json`、`scripts/ontology_lock.py`、联邦两路由契约写入、`test_ontology_contracts.py` | `feat(本体): schema 3.0 列级契约映射与传播边口径修正` + `feat(本体): schema.lock.json 版本锁与 ontology_lock 校验脚本` + `feat(联邦): 任务创建持久化本体版本与特征契约哈希` + `test(本体): 新增契约门禁测试（列级/关系/术语/锁/任务）` | 19 项门禁全绿；相关套件 192 passed + 联邦 52 passed；迁移演练（副本 downgrade→upgrade 往返）hpcv_labels 1445/hpcv_residents 1200/hpcv_endoscopies 245 全保留；18 条无规则引用边改标 propagation=False 并说明 |
 | WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | ✅ 已完成（7.0–7.3 + T6.6 复验） | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
 | WP7 | 前端 `/ontology` 分区呈现 | P1 | 3–4 人日 | ⬜ 未开始 | `frontend/src/app/ontology/`、`api.ts` | `feat(前端): 本体页升级为契约/图谱/训练/术语/传播分区` | |
 | WP8 | 文档、验收与上线 | P1 | 1–2 人日 | ⬜ 未开始 | `docs/本体升级验收报告.md`、线上复验记录 | `docs(本体): 补充升级验收报告与线上复验记录` | |
@@ -256,35 +256,37 @@
 
 ### 6.1 Schema 版本与指纹（`backend/app/services/ontology/schema.py`）
 
-- [ ] **T5.1** 新增 `schema_fingerprint()`（包含对象/属性全部字段含 `since/deprecated_at/replaced_by`、关系全部字段、`TASKS` 定义；不包含 changelog 与 `SCHEMA_VERSION` 本身；规范化 JSON 规则见 Spec §3.2.2）；新增 `feature_contract_hash(task)`（与 T1.2 合并实现，避免两处定义）；**`TASKS` 常量从 `services/hpcv/training.py` 上移到 `services/ontology/schema.py`**（`training.py` 反向 import `schema.py` 并保留 `TASKS`/`available_tasks()` 兼容导出），避免 `schema_fingerprint()` 引用 `TASKS` 时循环导入。
-- [ ] **T5.2** `SCHEMA_VERSION` 升 `3.0`；`SCHEMA_CHANGELOG` 追加 `("3.0", <实施日期>, <说明>)`；`CDMObject`/`CDMAttribute` 增加可选字段 `since/deprecated_at/replaced_by`（默认空）；**同提交更新 `tests/test_ontology.py::test_ontology_schema_version` 的硬断言 `"2.0"` → `"3.0"`**。
-- [ ] **T5.3** 新建 `data/ontology/schema.lock.json`（`{schema_version, fingerprint, updated_at}`）与脚本 `backend/scripts/ontology_lock.py`：
-  - [ ] `--check`：比较锁文件与当前定义，不一致非 0 退出；
-  - [ ] `--write`（可选开发辅助，JIT 紧张可只保留 `--check` 由人工更新）：校验版本变化且 changelog 末尾有对应条目后才允许写入，否则拒绝并提示流程。
+- [x] **T5.1** 新增 `schema_fingerprint()`（包含对象/属性全部字段含 `since/deprecated_at/replaced_by`、关系全部字段、`TASKS` 定义；不包含 changelog 与 `SCHEMA_VERSION` 本身；规范化 JSON 规则见 Spec §3.2.2）；新增 `feature_contract_hash(task)`（与 T1.2 合并实现，避免两处定义）；**`TASKS` 常量从 `services/hpcv/training.py` 上移到 `services/ontology/schema.py`**（`training.py` 反向 import `schema.py` 并保留 `TASKS`/`available_tasks()` 兼容导出），避免 `schema_fingerprint()` 引用 `TASKS` 时循环导入。（已随 WP1 落地并实测）
+- [x] **T5.2** `SCHEMA_VERSION` 升 `3.0`；`SCHEMA_CHANGELOG` 追加 `("3.0", <实施日期>, <说明>)`；`CDMObject`/`CDMAttribute` 增加可选字段 `since/deprecated_at/replaced_by`（默认空）；**同提交更新 `tests/test_ontology.py::test_ontology_schema_version` 的硬断言 `"2.0"` → `"3.0"`**。（已随 WP1 落地；changelog 条目 `("3.0", "2026-12-18", ...)`）
+- [x] **T5.3** 新建 `data/ontology/schema.lock.json`（`{schema_version, fingerprint, updated_at}`）与脚本 `backend/scripts/ontology_lock.py`：
+  - [x] `--check`：比较锁文件与当前定义，不一致非 0 退出（实测通过，指纹 `sha256:8031d9f5…`）；
+  - [x] `--write`（可选开发辅助，JIT 紧张可只保留 `--check` 由人工更新）：校验版本变化且 changelog 末尾有对应条目后才允许写入，否则拒绝并提示流程（实测：指纹变化而版本未变时正确拒绝；3.0 首锁按规格走人工更新路径）。
 
 ### 6.2 迁移与模型（Alembic）
 
-- [ ] **T5.4** 检查 `backend/migrations/versions/` 当前 head 与 `models.py`；生成新 revision `<rev>_ontology_v3.py`（**`down_revision='b3d7f9a1c5e8'`**，实施前再跑 `alembic heads` 核对）：
-  - [ ] `federation_jobs` 增 `ontology_version VARCHAR(16) NULL`、`feature_contract_hash VARCHAR(80) NULL`
-  - [ ] `distributed_federation_jobs` 增同两列
-  - [ ] 新表 `training_dataset_manifests`（列/约束见 Spec §3.6.3）
-  - [ ] 可选（仅在实施政策只读桥接时）：`policy_documents` 增 nullable `kb_id VARCHAR(64)`
-- [ ] **T5.5** 更新 `backend/app/models.py`：对应列 + `TrainingDatasetManifest` 模型；确认 `tests/test_schema_consistency.py` 通过（alembic head 与 models 一致）；**联邦新列与写入代码同提交**。
-- [ ] **T5.6** 联邦任务创建处（服务/路由）记录 `ontology_version=SCHEMA_VERSION`（任务已知时同时写 `feature_contract_hash`；旧记录保持 NULL，不批量回填）。
-- [ ] **T5.7** 迁移演练：复制 `yibao.db` 到临时目录执行 `alembic upgrade head`，检查关键表行数保留（如 `hpcv_labels` 1445、`concepts` 等），旧库可启动；将结果记录到验收报告。
+- [x] **T5.4** 检查 `backend/migrations/versions/` 当前 head 与 `models.py`；生成新 revision `<rev>_ontology_v3.py`（**`down_revision='b3d7f9a1c5e8'`**，实施前再跑 `alembic heads` 核对）：
+  - [x] `federation_jobs` 增 `ontology_version VARCHAR(16) NULL`、`feature_contract_hash VARCHAR(80) NULL`
+  - [x] `distributed_federation_jobs` 增同两列
+  - [x] 新表 `training_dataset_manifests`（列/约束见 Spec §3.6.3）
+  - [ ] 可选（仅在实施政策只读桥接时）：`policy_documents` 增 nullable `kb_id VARCHAR(64)`（P2 未实施，T2.13 同口径）
+- [x] **T5.5** 更新 `backend/app/models.py`：对应列 + `TrainingDatasetManifest` 模型；确认 `tests/test_schema_consistency.py` 通过（alembic head 与 models 一致）；**联邦新列与写入代码同提交**。（迁移/模型随 WP1 提交 `6f4a9c2e7b1d`；联邦写入见 T5.6 同批提交）
+- [x] **T5.6** 联邦任务创建处（服务/路由）记录 `ontology_version=SCHEMA_VERSION`（任务已知时同时写 `feature_contract_hash`；旧记录保持 NULL，不批量回填）。（`routers/federation.py` 与 `routers/federation_nodes.py` 两处创建点已写；响应透出两列）
+- [x] **T5.7** 迁移演练：复制 `yibao.db` 到临时目录执行 `alembic upgrade head`，检查关键表行数保留（如 `hpcv_labels` 1445、`concepts` 等），旧库可启动；将结果记录到验收报告。（2026-12-23 实测：副本 `downgrade b3d7f9a1c5e8 → upgrade head` 往返，`hpcv_labels` 1445/`hpcv_residents` 1200/`hpcv_endoscopies` 245/`concepts` 14 全保留，`training_dataset_manifests` 重建、联邦契约列在位；演练副本已清理）
 
 ### 6.3 契约门禁测试（新增 `tests/test_ontology_contracts.py`）
 
-- [ ] **T5.8** **列级覆盖**：全部 CDM 主表，除去 `SYSTEM_COLUMNS` 显式白名单（每项注释理由）后，每个物理列必须被某属性 `source` 映射；先用脚本列出缺口（`users/eeg_records/imaging_records/body_records/body_archive_files/policy_documents/data_products/data_transactions/payment_orders/federation_jobs/distributed_federation_jobs/federated_nodes/propagation_events/exchange_applications/governed_records/concepts` 等），逐表补映射或加入白名单并在测试中说明；HPCV 七对象保持现有 100% 覆盖断言。
-- [ ] **T5.9** **关系覆盖**：`key` 唯一、总数 35；非动态边端点合法（`dynamic=True`/`target=="*"` 跳过）；每对象有边或在 `ISOLATED_EXEMPT`；非动态边 resolver 实现或 `NEIGHBOR_UNSUPPORTED`；每条边声明 `resolver_type` 合法；每条边被规则引用或标 `propagation=False` 且有说明。
-- [ ] **T5.10** **术语合法性**：全部 `term` 匹配允许格式且体系仅 `LOINC|ICD-10|自建`（`SNOMED`/`ATC` 不得出现）；具体 code 在种子/库中存在且在 `coding_allowlist.json` 白名单内（仅 6 LOINC + 4 ICD-10）；`SYSTEM:*` 仅 `observation.name → LOINC:*` 有映射机制（`OBSERVATION_LOINC`）；`encounter.diagnosis`/`condition.description` 的 `term` 必须为空。
-- [ ] **T5.11** **schema 锁**：断言 `lock.schema_version == SCHEMA_VERSION` 且 `lock.fingerprint == schema_fingerprint()`；缺失/不一致失败；防静默改定义（指纹变化必须伴随版本+changelog 条目）。
-- [ ] **T5.12** **任务契约**：`TASKS`（来自 `schema.py`）每个任务 `feature_time_points/label_types` 合法；`feature_schema` 字段全部有 `time_point/role`；T0/T1 任务对混排 ADS 仍抛 `TrainingLeakageError`（与现有测试对齐），并验证 `load_ads_frame(db, task)` 裁剪 T2 列后 API 预览不 500。
-- [ ] **T5.13** 运行 `python -m pytest tests/test_ontology_contracts.py -q --no-cov` 全绿；并运行 `tests/test_schema_consistency.py` 全绿。
+- [x] **T5.8** **列级覆盖**：全部 CDM 主表，除去 `SYSTEM_COLUMNS` 显式白名单（每项注释理由）后，每个物理列必须被某属性 `source` 映射；先用脚本列出缺口（`users/eeg_records/imaging_records/body_records/body_archive_files/policy_documents/data_products/data_transactions/payment_orders/federation_jobs/distributed_federation_jobs/federated_nodes/propagation_events/exchange_applications/governed_records/concepts` 等），逐表补映射或加入白名单并在测试中说明；HPCV 七对象保持现有 100% 覆盖断言。（实测：补 30+ 业务列映射（全 role=neither 不动训练契约）+ `SYSTEM_COLUMNS` 25 表白名单；列级门禁全通过）
+- [x] **T5.9** **关系覆盖**：`key` 唯一、总数 35；非动态边端点合法（`dynamic=True`/`target=="*"` 跳过）；每对象有边或在 `ISOLATED_EXEMPT`；非动态边 resolver 实现或 `NEIGHBOR_UNSUPPORTED`；每条边声明 `resolver_type` 合法；每条边被规则引用或标 `propagation=False` 且有说明。（实测：18 条无规则引用的图谱/派生边改标 `propagation=False` 并补 description 说明；门禁全通过）
+- [x] **T5.10** **术语合法性**：全部 `term` 匹配允许格式且体系仅 `LOINC|ICD-10|自建`（`SNOMED`/`ATC` 不得出现）；具体 code 在种子/库中存在且在 `coding_allowlist.json` 白名单内（仅 6 LOINC + 4 ICD-10）；`SYSTEM:*` 仅 `observation.name → LOINC:*` 有映射机制（`OBSERVATION_LOINC`）；`encounter.diagnosis`/`condition.description` 的 `term` 必须为空。（门禁全通过）
+- [x] **T5.11** **schema 锁**：断言 `lock.schema_version == SCHEMA_VERSION` 且 `lock.fingerprint == schema_fingerprint()`；缺失/不一致失败；防静默改定义（指纹变化必须伴随版本+changelog 条目）。（`test_schema_lock_matches` 通过）
+- [x] **T5.12** **任务契约**：`TASKS`（来自 `schema.py`）每个任务 `feature_time_points/label_types` 合法；`feature_schema` 字段全部有 `time_point/role`；T0/T1 任务对混排 ADS 仍抛 `TrainingLeakageError`（与现有测试对齐），并验证 `load_ads_frame(db, task)` 裁剪 T2 列后 API 预览不 500。（门禁全通过）
+- [x] **T5.13** 运行 `python -m pytest tests/test_ontology_contracts.py -q --no-cov` 全绿；并运行 `tests/test_schema_consistency.py` 全绿。（19 项全绿；192 项相关套件 + 52 项联邦测试全绿）
 
 ### 6.4 WP5 完成检查
 
-- [ ] **T5.14** 更新清单；分提交（schema/锁 → Alembic/models → CI 门禁 → manifest 接口接通），每个提交过 CI；记录迁移演练结果。
+- [x] **T5.14** 更新清单；分提交（schema/锁 → Alembic/models → CI 门禁 → manifest 接口接通），每个提交过 CI；记录迁移演练结果。（2026-12-23 分四提交：`be8ba40` schema 列映射+传播边口径 → `5f76f04` schema 锁+脚本 → `e8d4fd2` 联邦契约写入 → `8cc09c6` 契约门禁测试；Alembic/models 已随 WP1 提交；manifest 路由 T1.12 已随 WP1 接通；迁移演练见 T5.7）
+
+> **WP5 实测结果（2026-12-23）**：`SCHEMA_VERSION=3.0` + 指纹锁 `sha256:8031d9f58872fd55ccecdeec9d2065c35a39dbbeeccf67f1ec5e6673e5c87c27`（`data/ontology/schema.lock.json` + `scripts/ontology_lock.py --check/--write`）；列级门禁覆盖全部 CDM 主表（业务列 30+ 补映射，系统列白名单 25 表逐项注理由）；关系边 35 条全量契约校验（18 条查询边 `propagation=False`）；`test_ontology_contracts.py` 19 项全绿；相关套件 192 passed + 联邦 52 passed；迁移演练副本往返通过（行数全保留）。
 
 ---
 
