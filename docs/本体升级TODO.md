@@ -369,13 +369,13 @@
 
 - [x] **T7.13** 本地 Windows 构建：`cd frontend; $env:NEXT_DISABLE_STANDALONE='1'; $env:NEXT_PUBLIC_API_URL=''; $env:ENABLE_API_PROXY='1'; pnpm build` 成功（注意 Windows 必须加 `NEXT_DISABLE_STANDALONE=1` 防 symlink EPERM）。
 - [x] **T7.14** 本地 `next start -p 3199` 后 `/ontology` 返回 200；因 AuthGate 客户端渲染，SSR 文本不可见时检查 `.next` 构建 chunk 含新增模块标识（如“训练契约”“术语映射”“HPCV 队列图”）。
-- [ ] **T7.15** 检查页面不因缺登录/403 崩溃；管理员账号下按 Tab 逐项手动验证 DoD（Spec §8.1 WP7）。
+- [x] **T7.15** 检查页面不因缺登录/403 崩溃；管理员账号下按 Tab 逐项手动验证 DoD（Spec §8.1 WP7）。**（2026-12-23 Edge 实测：新建 hospital_admin 账号 wp7admin@oumed.cn 登录，全 6 Tab 逐项验证通过——见下方记录）**
 
 ### 8.4 WP7 完成检查
 
 - [x] **T7.16** 更新清单；提交；确认旧页面能力（Ask、回写分级、KPI、证据透明）可用。
 
-> **本地验证记录（2026-12-23）**：`pnpm build` 通过（`/ontology` 4.52 kB，6 分区经 `next/dynamic` 代码分割）；`next start -p 3199` 后 `/ontology` 200，构建 chunk 含「对象与契约/训练契约/术语映射/HPCV 居民专病链图」标识。后端实测（DEMO_OFFLINE，`/api/ontology/*`）：meta 200（v3.0，31 对象/307 属性/35 关系边）、training preview 200（n_ads_rows=1200、n_rows=0、n_features=11）、terminology search 200、maps 200（20 条）、residents/HPCV000001 200（5 节点/5 边）、HPCV000143 403「居民未授权数据使用，禁止查询」、不存在居民 404、连续 31 次触发 429「请求过于频繁，请稍后再试」、events/verify 200 valid=true。T7.15 管理员逐 Tab 手动验证待办。
+> **本地验证记录（2026-12-23）**：`pnpm build` 通过（`/ontology` 4.52 kB，6 分区经 `next/dynamic` 代码分割）；`next start -p 3199` 后 `/ontology` 200，构建 chunk 含「对象与契约/训练契约/术语映射/HPCV 居民专病链图」标识。后端实测（DEMO_OFFLINE，`/api/ontology/*`）：meta 200（v3.0，31 对象/307 属性/35 关系边）、training preview 200（n_ads_rows=1200、n_rows=0、n_features=11）、terminology search 200、maps 200（20 条）、residents/HPCV000001 200（5 节点/5 边）、HPCV000143 403「居民未授权数据使用，禁止查询」、不存在居民 404、连续 31 次触发 429「请求过于频繁，请稍后再试」、events/verify 200 valid=true。**T7.15 管理员逐 Tab 手动验证完成（Edge 浏览器 + 本地双服务，hospital_admin 账号）**：① 登录页正常无白屏，登录后进入 /admin；② 顶部概要条 v3.0/sha256:8031d/31 对象/307 属性/35 关系边/4 条变更正常；③ 对象与契约：对象目录 31 卡片、患者属性表 7 列（训练契约/单位值域/术语绑定/版本/权威来源）正常；④ 关系与图：患者跨域图谱按钮保留、HPCV 链图 HPCV000001 查得 5 节点·5 边 + 5 类关系使用列表；⑤ 训练契约：3 任务卡（gastric_risk_t0t1 / gastric_outcome_t0t1 如实披露 n=0 待回填 / endo_assist_t2）+ 预览统计 ADS 1200/可训练 0（认证标签为 0，y 为空）/特征 11/认证标签 0/prelabel:1445 全披露；⑥ 术语映射：幽门螺杆菌命中 2 条、概念详情（同义词/描述）打开正常、跨体系映射总表渲染；⑦ 变更传播：10 条规则卡（relations 路径 + actions 标签）、执行区（源对象引用 11 + payload JSON）、事件列表 conflict.adjudicated→1 对象+哈希、验证事件链返回绿色「链条连续 ✓ 共 1 个事件，全部哈希校验通过」；⑧ 扩展能力：Ask-数链面板、智能体回写分级表（L1·5/L2·6/L3·1）、标杆 KPI 看板（病历治理 99.94%/联邦 AUC 0.6914/数据产品 8 件在售）、证据透明（联邦基准/UCI/Synthea 口径·样本·局限·来源）全部保留无回归。WP7 DoD 全部达成。
 
 ---
 
