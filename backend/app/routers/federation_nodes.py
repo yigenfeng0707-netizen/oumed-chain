@@ -33,6 +33,8 @@ from app.deps import require_roles
 from app.models import DistributedJob, DistributedUpdate, FederatedNode, Hospital
 from app.services.federation_coordinator import (aggregate_coef, aggregate_moments,
                                                   open_envelope, weighted_auc)
+from app.services.hpcv.training import feature_contract_hash
+from app.services.ontology.schema import SCHEMA_VERSION, TASKS
 from app.services.privacy_accountant import privacy_report
 from app.services.tenant_usage import record_usage
 
@@ -196,6 +198,8 @@ def _job_to_dict(job: DistributedJob, include_result: bool = True) -> dict:
         "clip_norm": job.clip_norm, "status": job.status,
         "round": job.current_round, "hospital_id": job.hospital_id,
         "nodes": json.loads(job.expected_nodes),
+        "ontology_version": job.ontology_version,
+        "feature_contract_hash": job.feature_contract_hash,
         "prev_hash": job.prev_hash, "event_hash": job.event_hash,
         "created_at": job.created_at.isoformat() if job.created_at else None,
     }
@@ -287,6 +291,10 @@ async def create_job(
         clip_norm=req.clip_norm if req.clip_norm is not None else (0.2 if req.dp_sigma > 0 else 1.0),
         status="collecting", current_round=0, hospital_id=scope,
         expected_nodes=json.dumps(ids, ensure_ascii=False),
+        # WP5 契约持久化：任务创建即记录本体版本；本体 TASKS 注册任务同时写
+        # 特征契约哈希（旧记录保持 NULL，不批量回填）
+        ontology_version=SCHEMA_VERSION,
+        feature_contract_hash=feature_contract_hash(req.task) if req.task in TASKS else None,
     )
     db.add(job)
     await record_usage(db, scope, "federated_jobs")  # 计费计量：任务发起（同事务）

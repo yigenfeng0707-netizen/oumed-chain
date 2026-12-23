@@ -22,6 +22,8 @@ from app.database import get_db
 from app.deps import SessionDep
 from app.models import FederationJob
 from app.services.federated import get_benchmark, get_overview, run_job
+from app.services.ontology.schema import SCHEMA_VERSION, TASKS
+from app.services.hpcv.training import feature_contract_hash
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/federation", tags=["联邦学习协作"])
@@ -67,6 +69,8 @@ def _job_to_dict(job: FederationJob, include_result: bool = True) -> dict:
         "clip_norm": job.clip_norm,
         "status": job.status,
         "duration_ms": job.duration_ms,
+        "ontology_version": job.ontology_version,
+        "feature_contract_hash": job.feature_contract_hash,
         "prev_hash": job.prev_hash,
         "event_hash": job.event_hash,
         "created_at": job.created_at.isoformat() if job.created_at else None,
@@ -93,6 +97,10 @@ async def create_job(req: JobRequest, db: AsyncSession = Depends(get_db), _sessi
         dp_sigma=req.dp_sigma,
         clip_norm=req.clip_norm if req.clip_norm is not None else (0.2 if req.dp_sigma > 0 else 1.0),
         status="running",
+        # WP5 契约持久化：任务创建即记录本体版本；任务在本体 TASKS 注册时
+        # 同时写特征契约哈希（旧记录保持 NULL，不批量回填）
+        ontology_version=SCHEMA_VERSION,
+        feature_contract_hash=feature_contract_hash(req.task) if req.task in TASKS else None,
     )
     db.add(job)
     await db.commit()
