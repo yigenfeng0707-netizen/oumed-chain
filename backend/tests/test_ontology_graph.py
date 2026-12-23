@@ -348,8 +348,15 @@ def test_observation_term_not_propagated():
     rel = next(r for r in relations.CDM_RELATIONS if r.key == "observation_term")
     assert rel.propagation is False
     assert rel.soft is True and rel.resolver_type == "soft"
-    others = [r for r in relations.CDM_RELATIONS if r.key != "observation_term"]
-    assert all(r.propagation is True for r in others)
+    # WP5 契约门禁：每条边要么被传播规则引用（propagation=True），
+    # 要么是仅查询边（propagation=False 且 description 说明用途）——
+    # 全量校验在 tests/test_ontology_contracts.py::test_every_edge_referenced_by_rule_or_non_propagating
+    from app.services.ontology.propagation import PROPAGATION_RULES
+
+    referenced = {rk for rule in PROPAGATION_RULES for rk in rule.relations}
+    for r in relations.CDM_RELATIONS:
+        if r.propagation:
+            assert r.key in referenced, f"{r.key} 参与传播但未被任何规则引用"
     dyn = next(r for r in relations.CDM_RELATIONS if r.key == "propagation_event_source")
     assert dyn.dynamic is True and dyn.target == "*"
 
