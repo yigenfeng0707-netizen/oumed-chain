@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.services import orchestrator
+from app.services.kb_corpus_sync import get_last_sync_result
 from app.services.knowledge_base import (
     KB_DISCLAIMER,
     KB_NOT_COVERED,
@@ -61,6 +62,7 @@ async def kb_stats():
             "total_documents": 0,
             "categories": [],
             "category_count": 0,
+            "corpus_sync": get_last_sync_result(),
             "disclaimer": KB_DISCLAIMER,
         }
     try:
@@ -71,6 +73,7 @@ async def kb_stats():
     return {
         "available": bool(stats.get("total_chunks")),
         **stats,
+        "corpus_sync": get_last_sync_result(),
         "disclaimer": KB_DISCLAIMER,
     }
 

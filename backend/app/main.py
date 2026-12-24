@@ -107,14 +107,37 @@ async def lifespan(app: FastAPI):
     from app.services.kb_corpus_sync import sync_policy_corpus
 
     async def _run_kb_corpus_sync() -> None:
+        import logging
+
+        log = logging.getLogger(__name__)
         try:
             kb = getattr(orchestrator, "_kb", None)
-            if kb is not None:
-                await sync_policy_corpus(kb)
+            if kb is None:
+                return
+            # 最多 3 次尝试：向量写入失败（嵌入/索引异常）或索引仍不一致时
+            # 隔 30s 重试，避免持久卷短暂抖动导致长期只有 FTS 没有向量。
+            for attempt in range(1, 4):
+                res = await sync_policy_corpus(kb)
+                ok = (
+                    bool(res.get("synced"))
+                    and not res.get("error")
+                    and res.get("consistent", True) is not False
+                )
+                if ok:
+                    return
+                log.warning(
+                    "知识库语料同步第 %d 次未完成: %s",
+                    attempt,
+                    {k: res.get(k) for k in (
+                        "reason", "ingested_count", "chunks",
+                        "store_chunks", "chroma_chunks", "error")},
+                )
+                if attempt < 3:
+                    await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            raise
         except Exception:
-            import logging
-
-            logging.getLogger(__name__).exception(
+            log.exception(
                 "知识库语料启动增量同步失败（保留既有索引，不影响服务运行）"
             )
 

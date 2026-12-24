@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -138,6 +139,11 @@ class KnowledgeBase:
         self._initialized = False
         # 迭代（医疗知识库一期）：FTS5 文档仓（独立 knowledge.db，与业务库分离）
         self._store = None
+        # 语料同步诊断：最近一次嵌入/Chroma 写入失败原因（供 /api/kb/stats 观测）
+        self._last_upsert_error = ""
+        self._last_embed_error = ""
+        # 默认 ONNX 嵌入模型线程安全（查询与后台同步可能并发调用）
+        self._embed_lock = threading.Lock()
 
     # ------------------------------------------------------------------
     # 初始化
@@ -474,13 +480,45 @@ class KnowledgeBase:
         # 回退：使用 ChromaDB 默认嵌入（sentence-transformers）
         try:
             from chromadb.utils import embedding_functions
+            self._ensure_onnx_cache(embedding_functions)
             ef = embedding_functions.DefaultEmbeddingFunction()
-            embeddings = ef(texts)
+            with self._embed_lock:
+                embeddings = ef(texts)
+            self._last_embed_error = ""
             logger.debug("通过默认嵌入函数生成 %d 条嵌入向量", len(embeddings))
             return embeddings
         except Exception as e:
+            self._last_embed_error = f"{type(e).__name__}: {e}"[:300]
             logger.error("默认嵌入函数也失败: %s", e)
             raise RuntimeError(f"无法生成嵌入向量: {e}") from e
+
+    @staticmethod
+    def _ensure_onnx_cache(embedding_functions) -> None:
+        """确保默认 ONNX 嵌入模型缓存路径可用。
+
+        镜像构建时模型预置在 /root/.cache/chroma/onnx_models/...；运行时若
+        HOME 与构建期不同（Path.home() 指向别处），默认路径找不到模型会尝试
+        从海外 S3 下载，容器内通常不可达，导致所有嵌入调用失败（向量检索与
+        语料向量化全部退化）。这里探测候选路径里已存在的模型目录并改写
+        ONNXMiniLM_L6_V2.DOWNLOAD_PATH，纯本地文件探测，无网络请求。
+        """
+        try:
+            onnx_cls = embedding_functions.ONNXMiniLM_L6_V2
+            cur = Path(str(onnx_cls.DOWNLOAD_PATH))
+            if (cur / "onnx" / "model.onnx").is_file():
+                return
+            candidates = [
+                Path("/root/.cache/chroma/onnx_models/all-MiniLM-L6-v2"),
+                Path("/app/.cache/chroma/onnx_models/all-MiniLM-L6-v2"),
+                Path(os.path.expanduser("~")) / ".cache/chroma/onnx_models/all-MiniLM-L6-v2",
+            ]
+            for cand in candidates:
+                if (cand / "onnx" / "model.onnx").is_file():
+                    onnx_cls.DOWNLOAD_PATH = cand
+                    logger.info("ONNX 嵌入模型缓存路径修正为 %s", cand)
+                    return
+        except Exception as e:  # noqa: BLE001
+            logger.debug("ONNX 缓存路径探测失败（忽略）: %s", e)
 
     # ------------------------------------------------------------------
     # 文档分块
@@ -686,19 +724,13 @@ class KnowledgeBase:
                 logger.warning("Chroma 过期标记更新失败 (doc_id=%s): %s", doc_id, e)
         return changed
 
-    async def upsert_documents(self, documents: list[dict]) -> int:
-        """增量入库（语料扩充管线，三期）：按 doc_id 替换，不重建全库。
+    def _upsert_chroma_chunks(self, documents: list[dict]) -> int:
+        """把文档块写入 Chroma（同步实现，由 upsert_documents 放线程池执行）。
 
-        - Chroma：先删该 doc_id 的旧 chunk（避免修订变短后残留），再 upsert 新 chunk；
-        - FTS5 文档仓：走 store.upsert_documents 按 doc_id 替换；
-        - 语义：新语料 / 文档修订版本 / 被 supersedes 的旧文档更新（expire_date）
-          都走这里；失败的批逐条重试跳过坏数据，不拖垮整批。
-
-        Returns: 成功写入 Chroma 的文本块数
+        嵌入推理（ONNX，单篇数秒）必须离开事件循环，否则后台语料同步会把
+        整个 FastAPI 服务卡住数分钟（健康探活失败/请求超时）。
+        失败原因记录到 self._last_upsert_error 供诊断。
         """
-        if not self._initialized:
-            raise RuntimeError("知识库未初始化，请先调用 initialize()")
-
         total_indexed = 0
         for doc in documents:
             chunks = self._split_document(doc)
@@ -726,6 +758,8 @@ class KnowledgeBase:
                         metadatas=metadatas)
                     total_indexed += len(batch)
                 except Exception as e:  # noqa: BLE001
+                    if not self._last_upsert_error:
+                        self._last_upsert_error = f"{type(e).__name__}: {e}"[:300]
                     logger.error("增量索引批次失败 (doc_id=%s): %s，逐条重试", doc_id, e)
                     for chunk in batch:
                         try:
@@ -735,7 +769,27 @@ class KnowledgeBase:
                                 embeddings=emb, metadatas=[chunk["metadata"]])
                             total_indexed += 1
                         except Exception as inner_e:  # noqa: BLE001
+                            if not self._last_upsert_error:
+                                self._last_upsert_error = (
+                                    f"{type(inner_e).__name__}: {inner_e}"[:300])
                             logger.error("单条增量索引失败 (%s): %s", chunk["id"], inner_e)
+        return total_indexed
+
+    async def upsert_documents(self, documents: list[dict]) -> int:
+        """增量入库（语料扩充管线，三期）：按 doc_id 替换，不重建全库。
+
+        - Chroma：先删该 doc_id 的旧 chunk（避免修订变短后残留），再 upsert 新 chunk；
+        - FTS5 文档仓：走 store.upsert_documents 按 doc_id 替换；
+        - 语义：新语料 / 文档修订版本 / 被 supersedes 的旧文档更新（expire_date）
+          都走这里；失败的批逐条重试跳过坏数据，不拖垮整批。
+
+        Returns: 成功写入 Chroma 的文本块数
+        """
+        if not self._initialized:
+            raise RuntimeError("知识库未初始化，请先调用 initialize()")
+
+        self._last_upsert_error = ""
+        total_indexed = await asyncio.to_thread(self._upsert_chroma_chunks, documents)
 
         if self._store is not None:
             try:
