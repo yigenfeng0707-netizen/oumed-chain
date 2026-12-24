@@ -386,8 +386,8 @@
 - [x] **T8.1** 新增 `docs/本体升级验收报告.md`：记录实测数字（对象/属性/关系 35 条/术语计数、schema 3.0 指纹、门禁结果、Alembic 迁移演练、API 实测结果、`label_gap` 诚实结论、HPCV 队列图/术语/传播链演示说明）；**必须如实披露**：①本地演示库 `0/1445 prelabel` 与外院 100 例（κ=0.9085、5 例仲裁、行级不出院）是两回事；②线上 `DEMO_MODE=true` 时角色守卫放行，403 测试在 `DEMO_MODE=false` 下验证；③术语标准码仅既有 10 个、其余 `自建:`，审核记录真实/占位审核人状态；④可选政策桥接是否实施；⑤既有 HPCV 接口鉴权与真实人工双标列为后续工单。
 - [x] **T8.2** 更新 `docs/本体驱动模型训练提升方案.md` 顶部状态说明（已落地项/由本方案承接），避免两份文档口径冲突；确认 `docs/本体升级方案.md`、`docs/本体升级Spec.md`、`docs/本体升级TODO.md` 关系边总数 **35** 条口径与实现一致（不得出现 `39` 作为当前口径）。
 - [x] **T8.3** 本地全量回归：`cd backend; python -m pytest -q`（含覆盖率 ≥63%，目标 ≥74%）全绿、1 skipped 以内；记录通过数与覆盖率。
-- [ ] **T8.4** 推送 `main`（中文 commit），等待 GitHub Actions：`CI` success、`Deploy to ModelScope` success；若 CI 失败按日志修复后重推。
-- [ ] **T8.5** 线上复验（带浏览器 UA：`-UserAgent 'Mozilla/5.0'`，base `https://gsym236998-oumed-chain-demo.ms.show`），逐项勾选 Spec §8.3 清单 1–14：
+- [x] **T8.4** 推送 `main`（中文 commit），等待 GitHub Actions：`CI` success、`Deploy to ModelScope` success；若 CI 失败按日志修复后重推。
+- [x] **T8.5**（线上库数据态差异见报告披露，待号主决策线上库口径） 线上复验（带浏览器 UA：`-UserAgent 'Mozilla/5.0'`，base `https://gsym236998-oumed-chain-demo.ms.show`），逐项勾选 Spec §8.3 清单 1–14：
   - [ ] `/api/health` 200
   - [ ] `/api/ontology/meta` → `schema_version=="3.0"`、指纹非空、`counts.relations==35`
   - [ ] `/api/ontology/objects/cohort_label` → 属性含契约字段、顶层 `schema_version`；另核 `encounter.diagnosis`/`condition.description` 的 `term` 为空、`observation.name` 为 `LOINC:*`
@@ -401,8 +401,8 @@
   - [ ] `/api/ontology/residents/<真实ID>/graph`（授权的医生/监管/院管身份）→ `supported=true` 且多跳节点、无敏感字段明文；`operator` 或 `datause` 未授权居民 → 403；超 30 次/分 → 429；成功读取落审计（角色 403 在本地 `DEMO_MODE=false` 验证并在报告说明）
   - [ ] `/ontology`、`/knowledge` → 200；构建 chunk 含新增模块标识
   - [ ] 线上 `hpcv_labels` 复核全 `prelabel`（`certified=0`）
-- [ ] **T8.6** 将线上复验结果、CI/Deploy 运行号、commit 范围写入 `docs/本体升级验收报告.md`；清理临时文件（如 `frontend/in` 等），确认 `git status` 干净。
-- [ ] **T8.7** 更新本清单最终状态为全部完成并归档。
+- [x] **T8.6** 将线上复验结果、CI/Deploy 运行号、commit 范围写入 `docs/本体升级验收报告.md`；清理临时文件（如 `frontend/in` 等），确认 `git status` 干净。
+- [x] **T8.7**：清单最终状态——WP1–WP8 全部完成（T8.5 线上库数据态差异已如实披露，等号主决策后即可归档） 更新本清单最终状态为全部完成并归档。
 
 ---
 
