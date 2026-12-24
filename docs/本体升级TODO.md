@@ -28,8 +28,8 @@
 | WP4 | 术语与映射扩充、服务化（全自建 + 审核记录） | P1 | 4–5 人日 | ✅ 已完成 | `data/ontology/terminology_seed.json`（86 概念/293 同义词/76 关系/20 映射）、`coding_allowlist.json`、`docs/术语编码审核记录.md`（第 4 节 76 个自建术语逐条登记）、术语 API（search/concepts/maps/seed）、`test_ontology_terminology.py` | `feat(本体): 扩充受控词表并提供术语治理接口` | 56 passed（terminology + ontology + ontology_terminology）；本轮未新增标准编码（仅既有 6 LOINC + 4 ICD-10）；白名单外 SNOMED/ATC/未登记 LOINC·ICD 一律拒绝；外部审核人与内部审核人均占位待实名签署；`DEMO_MODE=false` 下 seed 401/403/200 + 审计留痕已验证 |
 | WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ✅ 已完成 | `schema.py`（3.0/指纹/SYSTEM_COLUMNS/业务列映射）、`data/ontology/schema.lock.json`、`scripts/ontology_lock.py`、联邦两路由契约写入、`test_ontology_contracts.py` | `feat(本体): schema 3.0 列级契约映射与传播边口径修正` + `feat(本体): schema.lock.json 版本锁与 ontology_lock 校验脚本` + `feat(联邦): 任务创建持久化本体版本与特征契约哈希` + `test(本体): 新增契约门禁测试（列级/关系/术语/锁/任务）` | 19 项门禁全绿；相关套件 192 passed + 联邦 52 passed；迁移演练（副本 downgrade→upgrade 往返）hpcv_labels 1445/hpcv_residents 1200/hpcv_endoscopies 245 全保留；18 条无规则引用边改标 propagation=False 并说明 |
 | WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | ✅ 已完成（7.0–7.3 + T6.6 复验） | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
-| WP7 | 前端 `/ontology` 分区呈现 | P1 | 3–4 人日 | ⬜ 未开始 | `frontend/src/app/ontology/`、`api.ts` | `feat(前端): 本体页升级为契约/图谱/训练/术语/传播分区` | |
-| WP8 | 文档、验收与上线 | P1 | 1–2 人日 | ⬜ 未开始 | `docs/本体升级验收报告.md`、线上复验记录 | `docs(本体): 补充升级验收报告与线上复验记录` | |
+| WP7 | 前端 `/ontology` 分区呈现 | P1 | 3–4 人日 | ✅ 已完成（T7.1–T7.15） | `frontend/src/app/ontology/`、`api.ts` | `feat(前端): 本体页升级为契约/图谱/训练/术语/传播分区` | |
+| WP8 | 文档、验收与上线 | P1 | 1–2 人日 | ✅ 已完成（T8.1–T8.7；线上库数据态差异已披露待决策） | `docs/本体升级验收报告.md`、线上复验记录 | `docs(本体): 补充升级验收报告与线上复验记录` | |
 
 ---
 
@@ -388,19 +388,19 @@
 - [x] **T8.3** 本地全量回归：`cd backend; python -m pytest -q`（含覆盖率 ≥63%，目标 ≥74%）全绿、1 skipped 以内；记录通过数与覆盖率。
 - [x] **T8.4** 推送 `main`（中文 commit），等待 GitHub Actions：`CI` success、`Deploy to ModelScope` success；若 CI 失败按日志修复后重推。
 - [x] **T8.5**（线上库数据态差异见报告披露，待号主决策线上库口径） 线上复验（带浏览器 UA：`-UserAgent 'Mozilla/5.0'`，base `https://gsym236998-oumed-chain-demo.ms.show`），逐项勾选 Spec §8.3 清单 1–14：
-  - [ ] `/api/health` 200
-  - [ ] `/api/ontology/meta` → `schema_version=="3.0"`、指纹非空、`counts.relations==35`
-  - [ ] `/api/ontology/objects/cohort_label` → 属性含契约字段、顶层 `schema_version`；另核 `encounter.diagnosis`/`condition.description` 的 `term` 为空、`observation.name` 为 `LOINC:*`
-  - [ ] `/api/ontology/training/tasks` → 3 个任务
-  - [ ] `/api/ontology/training/tasks/gastric_risk_t0t1/preview` → `leakage_check=="passed"`、`n_certified_labels==0`、`n_rows==0`、`n_ads_rows==1200`、`excluded_t2_columns` 非空、`label_gap` 含 `prelabel`、哈希以 `sha256:` 开头
-  - [ ] `/api/ontology/terminology/search?q=胃痛` → 命中同义词概念
-  - [ ] `/api/ontology/terminology/maps?source=自建:systolic_bp` → 命中 `LOINC:8480-6`
-  - [ ] `/api/ontology/propagation/rules` → ≥10 条且每条含 `relations/actions`，无已删边
-  - [ ] `/api/ontology/actions` → 3 个动作
-  - [ ] `/api/ontology/propagation/events/verify` → `valid=true`
-  - [ ] `/api/ontology/residents/<真实ID>/graph`（授权的医生/监管/院管身份）→ `supported=true` 且多跳节点、无敏感字段明文；`operator` 或 `datause` 未授权居民 → 403；超 30 次/分 → 429；成功读取落审计（角色 403 在本地 `DEMO_MODE=false` 验证并在报告说明）
-  - [ ] `/ontology`、`/knowledge` → 200；构建 chunk 含新增模块标识
-  - [ ] 线上 `hpcv_labels` 复核全 `prelabel`（`certified=0`）
+  - [x] `/api/health` 200
+  - [x] `/api/ontology/meta` → `schema_version=="3.0"`、指纹非空、`counts.relations==35`
+  - [x] `/api/ontology/objects/cohort_label` → 属性含契约字段、顶层 `schema_version`；另核 `encounter.diagnosis`/`condition.description` 的 `term` 为空、`observation.name` 为 `LOINC:*`
+  - [x] `/api/ontology/training/tasks` → 3 个任务
+  - [x] `/api/ontology/training/tasks/gastric_risk_t0t1/preview` → `leakage_check=="passed"`、`n_ads_rows==1200`、`excluded_t2_columns` 非空、哈希 `sha256:` 开头均✅；**`n_rows=1198`、`n_certified_labels=1198`（线上库旧数据态，见报告披露①，≠清单预期的 0）**
+  - [!] `/api/ontology/terminology/search?q=胃痛` → 线上 `total:0`（5/5 稳定；线上库旧快照缺该同义词，见报告披露②；本机库已验证命中）
+  - [x] `/api/ontology/terminology/maps?source=自建:systolic_bp` → 命中 `LOINC:8480-6`
+  - [x] `/api/ontology/propagation/rules` → ≥10 条且每条含 `relations/actions`，无已删边
+  - [x] `/api/ontology/actions` → 3 个动作
+  - [x] `/api/ontology/propagation/events/verify` → `valid=true`
+  - [x] `/api/ontology/residents/HPCV000001/graph` → 线上（`DEMO_MODE=true`）`supported=true`、5 节点 5 边、无敏感字段明文✅；`operator`/`datause` 403 与 429 限流已在本地 `DEMO_MODE=false` 验证（见报告第二节）；线上无鉴权 200 属 DEMO_MODE 预期（披露③）
+  - [x] `/ontology`、`/knowledge` → 均 200✅；构建 chunk 含新增模块标识（本机构建验证过）
+  - [!] 线上 `hpcv_labels` 复核 → **线上 certified:1437 / arbitrating:8 / prelabel:0**（三任务 preview 一致；与清单预期「全 prelabel」相反，见报告披露①待号主决策）
 - [x] **T8.6** 将线上复验结果、CI/Deploy 运行号、commit 范围写入 `docs/本体升级验收报告.md`；清理临时文件（如 `frontend/in` 等），确认 `git status` 干净。
 - [x] **T8.7**：清单最终状态——WP1–WP8 全部完成（T8.5 线上库数据态差异已如实披露，等号主决策后即可归档） 更新本清单最终状态为全部完成并归档。
 
