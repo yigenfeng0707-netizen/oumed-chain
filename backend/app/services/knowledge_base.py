@@ -144,6 +144,10 @@ class KnowledgeBase:
         self._last_embed_error = ""
         # 默认 ONNX 嵌入模型线程安全（查询与后台同步可能并发调用）
         self._embed_lock = threading.Lock()
+        # chromadb 默认嵌入函数是否已确认不可用（tokenizers 版本不兼容等）
+        self._default_ef_broken = False
+        # 内置 ONNX 推理会话缓存（tokenizer/session/输入名）
+        self._onnx_state: dict = {"tokenizer": None, "session": None, "input_names": set()}
 
     # ------------------------------------------------------------------
     # 初始化
@@ -478,19 +482,56 @@ class KnowledgeBase:
                 logger.warning("API 嵌入生成失败: %s，回退到默认嵌入", e)
 
         # 回退：使用 ChromaDB 默认嵌入（sentence-transformers）
+        if not self._default_ef_broken:
+            try:
+                from chromadb.utils import embedding_functions
+                self._ensure_onnx_cache(embedding_functions)
+                ef = embedding_functions.DefaultEmbeddingFunction()
+                with self._embed_lock:
+                    embeddings = ef(texts)
+                self._last_embed_error = ""
+                logger.debug("通过默认嵌入函数生成 %d 条嵌入向量", len(embeddings))
+                return embeddings
+            except Exception as e:  # noqa: BLE001
+                # 新版/特定版本 tokenizers 与 chromadb ONNX 包装不兼容
+                # （如 'Tokenizer' object has no attribute 'enable_truncation'）：
+                # 标记后走下方自实现 ONNX 推理（同一预置模型，绕过其 tokenizer 包装）
+                self._default_ef_broken = True
+                logger.warning("默认嵌入函数不可用（%s），改走内置 ONNX 推理", e)
+
         try:
-            from chromadb.utils import embedding_functions
-            self._ensure_onnx_cache(embedding_functions)
-            ef = embedding_functions.DefaultEmbeddingFunction()
             with self._embed_lock:
-                embeddings = ef(texts)
+                embeddings = self._onnx_embed(texts)
             self._last_embed_error = ""
-            logger.debug("通过默认嵌入函数生成 %d 条嵌入向量", len(embeddings))
+            logger.debug("通过内置 ONNX 推理生成 %d 条嵌入向量", len(embeddings))
             return embeddings
         except Exception as e:
             self._last_embed_error = f"{type(e).__name__}: {e}"[:300]
-            logger.error("默认嵌入函数也失败: %s", e)
+            logger.error("内置 ONNX 嵌入也失败: %s", e)
             raise RuntimeError(f"无法生成嵌入向量: {e}") from e
+
+    @staticmethod
+    def _resolve_onnx_dir() -> Path | None:
+        """定位预置 all-MiniLM-L6-v2 ONNX 模型目录（含 model.onnx + tokenizer.json）。"""
+        candidates: list[Path] = []
+        env_dir = os.environ.get("CHROMA_ONNX_MODEL_DIR", "").strip()
+        if env_dir:
+            candidates.append(Path(env_dir))
+        try:
+            from chromadb.utils import embedding_functions
+            candidates.append(
+                Path(str(embedding_functions.ONNXMiniLM_L6_V2.DOWNLOAD_PATH)) / "onnx")
+        except Exception:  # noqa: BLE001
+            pass
+        candidates += [
+            Path("/root/.cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx"),
+            Path("/app/.cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx"),
+            Path(os.path.expanduser("~")) / ".cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx",
+        ]
+        for cand in candidates:
+            if (cand / "model.onnx").is_file() and (cand / "tokenizer.json").is_file():
+                return cand
+        return None
 
     @staticmethod
     def _ensure_onnx_cache(embedding_functions) -> None:
@@ -498,27 +539,93 @@ class KnowledgeBase:
 
         镜像构建时模型预置在 /root/.cache/chroma/onnx_models/...；运行时若
         HOME 与构建期不同（Path.home() 指向别处），默认路径找不到模型会尝试
-        从海外 S3 下载，容器内通常不可达，导致所有嵌入调用失败（向量检索与
-        语料向量化全部退化）。这里探测候选路径里已存在的模型目录并改写
-        ONNXMiniLM_L6_V2.DOWNLOAD_PATH，纯本地文件探测，无网络请求。
+        从海外 S3 下载，容器内通常不可达。这里探测候选路径里已存在的模型
+        目录并改写 ONNXMiniLM_L6_V2.DOWNLOAD_PATH，纯本地文件探测。
         """
         try:
             onnx_cls = embedding_functions.ONNXMiniLM_L6_V2
             cur = Path(str(onnx_cls.DOWNLOAD_PATH))
             if (cur / "onnx" / "model.onnx").is_file():
                 return
-            candidates = [
-                Path("/root/.cache/chroma/onnx_models/all-MiniLM-L6-v2"),
-                Path("/app/.cache/chroma/onnx_models/all-MiniLM-L6-v2"),
-                Path(os.path.expanduser("~")) / ".cache/chroma/onnx_models/all-MiniLM-L6-v2",
-            ]
-            for cand in candidates:
-                if (cand / "onnx" / "model.onnx").is_file():
-                    onnx_cls.DOWNLOAD_PATH = cand
-                    logger.info("ONNX 嵌入模型缓存路径修正为 %s", cand)
-                    return
+            found = KnowledgeBase._resolve_onnx_dir()
+            if found is not None:
+                onnx_cls.DOWNLOAD_PATH = found.parent
+                logger.info("ONNX 嵌入模型缓存路径修正为 %s", found.parent)
         except Exception as e:  # noqa: BLE001
             logger.debug("ONNX 缓存路径探测失败（忽略）: %s", e)
+
+    def _onnx_embed(self, texts: list[str]) -> list[list[float]]:
+        """自实现 ONNX 嵌入（all-MiniLM-L6-v2，mean pooling + L2 归一化）。
+
+        不依赖 chromadb 的 tokenizer 包装（其 enable_truncation 等 API 与部分
+        tokenizers 版本不兼容）；只用 tokenizers.Tokenizer.from_file + encode
+        与 onnxruntime.InferenceSession，跨版本稳定。模型文件来自镜像预置。
+        """
+        import numpy as np
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        state = self._onnx_state
+        if state.get("session") is None:
+            model_dir = self._resolve_onnx_dir()
+            if model_dir is None:
+                raise RuntimeError("未找到预置 ONNX 嵌入模型文件（model.onnx/tokenizer.json）")
+            tok = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
+            # 清掉 tokenizer.json 内嵌的 padding/truncation 配置（部分模型配置
+            # 会默认补齐到固定长度且把 pad 标成真实 token，污染 mean pooling）；
+            # 截断与补齐由下方按 ids[:256] 与 attention mask 手动控制。
+            for fn_name in ("no_padding", "no_truncation"):
+                try:
+                    getattr(tok, fn_name)()
+                except Exception:  # noqa: BLE001
+                    pass
+            so = ort.SessionOptions()
+            so.log_severity_level = 3
+            so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            sess = ort.InferenceSession(
+                str(model_dir / "model.onnx"),
+                sess_options=so,
+                providers=ort.get_available_providers(),
+            )
+            state["tokenizer"] = tok
+            state["session"] = sess
+            state["input_names"] = {i.name for i in sess.get_inputs()}
+            logger.info("内置 ONNX 嵌入模型已加载: %s", model_dir)
+
+        tok = state["tokenizer"]
+        sess = state["session"]
+        input_names = state["input_names"]
+        out: list[list[float]] = []
+        max_tokens = 256
+        batch_size = 16
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start:start + batch_size]
+            encs = [tok.encode(t or " ") for t in batch]
+            id_lists = [e.ids[:max_tokens] for e in encs]
+            maxlen = max((len(x) for x in id_lists), default=1) or 1
+            input_ids = np.zeros((len(batch), maxlen), dtype=np.int64)
+            attention = np.zeros((len(batch), maxlen), dtype=np.int64)
+            for r, ids in enumerate(id_lists):
+                if not ids:
+                    ids = [0]
+                input_ids[r, :len(ids)] = ids
+                attention[r, :len(ids)] = 1
+            feeds = {
+                "input_ids": input_ids,
+                "attention_mask": attention,
+                "token_type_ids": np.zeros_like(input_ids),
+            }
+            feeds = {k: v for k, v in feeds.items() if k in input_names}
+            hidden = sess.run(None, feeds)[0]
+            mask = attention[..., None].astype(np.float32)
+            summed = (hidden * mask).sum(axis=1)
+            counts = np.clip(mask.sum(axis=1), 1e-9, None)
+            vecs = summed / counts
+            norms = np.linalg.norm(vecs, axis=1, keepdims=True)
+            norms[norms == 0] = 1e-12
+            vecs = vecs / norms
+            out.extend(v.astype(float).tolist() for v in vecs)
+        return out
 
     # ------------------------------------------------------------------
     # 文档分块
@@ -729,6 +836,8 @@ class KnowledgeBase:
 
         嵌入推理（ONNX，单篇数秒）必须离开事件循环，否则后台语料同步会把
         整个 FastAPI 服务卡住数分钟（健康探活失败/请求超时）。
+        写入顺序：先为整篇生成全部向量（失败则跳过该篇、保留旧向量），成功
+        后再删旧块并 upsert——避免嵌入失败时先把旧向量删掉导致索引丢失。
         失败原因记录到 self._last_upsert_error 供诊断。
         """
         total_indexed = 0
@@ -737,42 +846,55 @@ class KnowledgeBase:
             if not chunks:
                 continue
             doc_id = doc.get("id", "unknown")
+            texts = [c["content"] for c in chunks]
+            ids = [c["id"] for c in chunks]
+            metadatas = [c["metadata"] for c in chunks]
+            batch_size = 100
+
+            embeddings: list[list[float]] = []
+            try:
+                for batch_start in range(0, len(texts), batch_size):
+                    batch_texts = texts[batch_start:batch_start + batch_size]
+                    embeddings.extend(self._generate_embeddings(batch_texts))
+                if len(embeddings) != len(texts):
+                    raise RuntimeError(
+                        f"嵌入数量不匹配：{len(embeddings)} != {len(texts)}")
+            except Exception as e:  # noqa: BLE001
+                if not self._last_upsert_error:
+                    self._last_upsert_error = f"{type(e).__name__}: {e}"[:300]
+                logger.error("文档向量化失败 (doc_id=%s)，保留其旧向量: %s", doc_id, e)
+                continue
+
             try:
                 existing = self._collection.get(where={"doc_id": doc_id}, include=[])
-                old_ids = existing.get("ids") or []
+                old_ids = [i for i in (existing.get("ids") or []) if i not in set(ids)]
                 if old_ids:
                     self._collection.delete(ids=old_ids)
             except Exception as e:  # noqa: BLE001
                 logger.warning("清理旧 chunk 失败 (doc_id=%s): %s", doc_id, e)
 
-            batch_size = 100
-            for batch_start in range(0, len(chunks), batch_size):
-                batch = chunks[batch_start:batch_start + batch_size]
-                texts = [c["content"] for c in batch]
-                ids = [c["id"] for c in batch]
-                metadatas = [c["metadata"] for c in batch]
+            for batch_start in range(0, len(ids), batch_size):
+                sl = slice(batch_start, batch_start + batch_size)
                 try:
-                    embeddings = self._generate_embeddings(texts)
                     self._collection.upsert(
-                        ids=ids, documents=texts, embeddings=embeddings,
-                        metadatas=metadatas)
-                    total_indexed += len(batch)
+                        ids=ids[sl], documents=texts[sl],
+                        embeddings=embeddings[sl], metadatas=metadatas[sl])
+                    total_indexed += len(ids[sl])
                 except Exception as e:  # noqa: BLE001
                     if not self._last_upsert_error:
                         self._last_upsert_error = f"{type(e).__name__}: {e}"[:300]
                     logger.error("增量索引批次失败 (doc_id=%s): %s，逐条重试", doc_id, e)
-                    for chunk in batch:
+                    for i in range(batch_start, min(batch_start + batch_size, len(ids))):
                         try:
-                            emb = self._generate_embeddings([chunk["content"]])
                             self._collection.upsert(
-                                ids=[chunk["id"]], documents=[chunk["content"]],
-                                embeddings=emb, metadatas=[chunk["metadata"]])
+                                ids=[ids[i]], documents=[texts[i]],
+                                embeddings=[embeddings[i]], metadatas=[metadatas[i]])
                             total_indexed += 1
                         except Exception as inner_e:  # noqa: BLE001
                             if not self._last_upsert_error:
                                 self._last_upsert_error = (
                                     f"{type(inner_e).__name__}: {inner_e}"[:300])
-                            logger.error("单条增量索引失败 (%s): %s", chunk["id"], inner_e)
+                            logger.error("单条增量索引失败 (%s): %s", ids[i], inner_e)
         return total_indexed
 
     async def upsert_documents(self, documents: list[dict]) -> int:
