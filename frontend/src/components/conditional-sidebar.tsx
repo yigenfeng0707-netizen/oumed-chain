@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Menu } from "lucide-react";
 import { Sidebar, SidebarNav } from "@/components/sidebar";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Sheet,
   SheetContent,
@@ -18,6 +18,12 @@ export function ConditionalSidebar({ children }: { children: React.ReactNode }) 
   const [navOpen, setNavOpen] = useState(false);
   const { currentUser, loggedIn, logoutUser } = useUser();
   const router = useRouter();
+  const pathname = usePathname();
+
+  // 动态指挥舱为全屏沉浸式大屏：不渲染业务侧栏与顶栏（仍保留 AuthGate 登录校验）
+  if (pathname === "/dashboard") {
+    return <>{children}</>;
+  }
 
   return (
     <div className="flex min-h-screen">

@@ -1,7 +1,12 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import ScreenClient from "@/components/screen/screen-client";
 
-// 可视化大屏（HPCV-GV1.0 驾驶舱）为自包含静态页（public/dashboard/，零外网依赖），
-// 本路由仅做跳转，保持侧边栏 /dashboard 入口与静态资源解耦。
-export default function DashboardRedirect() {
-  redirect("/dashboard/index.html");
+export const metadata: Metadata = {
+  title: "动态指挥舱 · 浙江电信医疗数链平台",
+  description:
+    "浙江电信医疗数链平台实时动态指挥舱：本体与变更传播、治理合规、联邦学习存证、数据要素流通与 HPCV 专病链一屏总览。",
+};
+
+export default function DashboardPage() {
+  return <ScreenClient />;
 }

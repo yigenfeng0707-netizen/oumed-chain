@@ -39,6 +39,7 @@ from app.routers import (
     payments,
     policy,
     rules,
+    screen,
     security,
     triage,
     users,
@@ -100,6 +101,24 @@ async def lifespan(app: FastAPI):
             "术语种子加载失败（保留内置常量降级路径，不阻塞服务启动）"
         )
     await orchestrator.initialize_services()
+    # 知识库语料启动幂等增量同步：线上持久卷已有旧 Chroma（embeddings>0）时
+    # entrypoint 不重拷新镜像 chroma_seed，这里后台按 content_hash 补齐新增/修订篇目，
+    # unchanged 自动跳过；独立后台任务 + 异常兜底，不阻塞服务就绪与启动。
+    from app.services.kb_corpus_sync import sync_policy_corpus
+
+    async def _run_kb_corpus_sync() -> None:
+        try:
+            kb = getattr(orchestrator, "_kb", None)
+            if kb is not None:
+                await sync_policy_corpus(kb)
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).exception(
+                "知识库语料启动增量同步失败（保留既有索引，不影响服务运行）"
+            )
+
+    kb_sync_task = asyncio.create_task(_run_kb_corpus_sync())
     # 存证链定时锚定（周期可配；0 = 关闭仅手动锚定）
     from app.services.anchor_scheduler import start_anchor_task
     anchor_task = start_anchor_task()
@@ -110,7 +129,9 @@ async def lifespan(app: FastAPI):
     from app.services.backup_scheduler import start_backup_task
     backup_task = start_backup_task()
     yield
-    for task in (anchor_task, retention_task, backup_task):
+    if not kb_sync_task.done():
+        kb_sync_task.cancel()
+    for task in (kb_sync_task, anchor_task, retention_task, backup_task):
         if task is not None:
             task.cancel()
             try:
@@ -213,6 +234,7 @@ app.include_router(health_profile.router)
 app.include_router(policy.router)
 app.include_router(kb.router)
 app.include_router(security.router)
+app.include_router(screen.router)
 app.include_router(federation.router)
 app.include_router(federation_nodes.router)
 app.include_router(governance.router)
