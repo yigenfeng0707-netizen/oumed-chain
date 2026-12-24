@@ -1,0 +1,1392 @@
+数链医疗智能体决策治理系统 V1.0
+
+第1页
+数链医疗智能体决策治理系统 V1.0
+"""浙江电信·医疗数链平台 · 置信度分流路由（P1 · 对标 SAGEAgent 不确定性驱动的人工在环）
+
+GET  /api/governance/triage               —— 分流台账（默认只列待复核；status 可筛）
+GET  /api/governance/triage/stats         —— 分流统计 + 复核链校验 + 生效阈值
+POST /api/governance/triage/{id}/review   —— 人工复核（approve / reject）
+
+权限：台账是患者级健康结论（4 级加密存储）——regulator / operator 全局可见；
+doctor / hospital_admin 仅见本院患者的结论（账号未绑定租户则 403）；复核仅
+doctor / regulator；member 无权（生产模式 403 落越权审计）。分流阈值经规则表
+演化（/api/governance/rules），调高后已自动通过的低置信结论回到本队列。
+"""
+
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.deps import require_roles
+from app.models import TriageItem
+from app.services import triage
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/governance/triage", tags=["置信度分流"])
+
+_VIEW_ROLES = ("regulator", "operator", "hospital_admin", "doctor")
+# 仅见本院患者结论的角色（P2.3 多租户：账号未绑定租户 → 403，与租户端点同口径）
+_HOSPITAL_ROLES = ("doctor", "hospital_admin")
+_STATUSES = ("auto", "pending", "approved", "rejected")
+
+
+class ReviewRequest(BaseModel):
+    action: str = Field(description="approve（结论成立）/ reject（结论不成立）")
+    note: str = Field(default="", max_length=200, description="复核意见（入存证链与传播事件）")
+
+
+def _scope(stmt, actor: dict):
+    """医院侧角色强制本院 scope；平台角色全局。"""
+    if actor.get("role") in _HOSPITAL_ROLES:
+        hid = actor.get("hospital_id")
+        if hid is None:
+            raise HTTPException(
+                status_code=403,
+                detail="账号未绑定医院租户，请联系平台分配归属医院后重新登录")
+        stmt = stmt.where(TriageItem.hospital_id == hid)
+    return stmt
+
+
+
+第2页
+数链医疗智能体决策治理系统 V1.0
+@router.get("")
+async def list_triage(status: str = "pending", source: str | None = None,
+                      limit: int = 50, db: AsyncSession = Depends(get_db),
+                      actor: dict = Depends(require_roles(*_VIEW_ROLES))):
+    """分流台账：默认只列待复核队列；status=all 列全部（auto/approved/rejected）。"""
+    if status not in _STATUSES and status != "all":
+        raise HTTPException(status_code=422,
+                            detail=f"status 须为 {'/'.join(_STATUSES)}/all")
+    stmt = _scope(select(TriageItem), actor).order_by(
+        TriageItem.created_at.desc())
+    if status != "all":
+        stmt = stmt.where(TriageItem.status == status)
+    if source:
+        stmt = stmt.where(TriageItem.source == source)
+    rows = (await db.execute(stmt.limit(max(1, min(limit, 200))))).scalars().all()
+    return {"total": len(rows), "status": status, "scope_hospital_id": actor.get("hospital_id"),
+            "items": [triage.item_to_dict(t) for t in rows]}
+
+
+@router.get("/stats")
+async def triage_statistics(db: AsyncSession = Depends(get_db),
+                            actor: dict = Depends(require_roles(*_VIEW_ROLES))):
+    """分流统计（按调用方 scope）+ 复核存证链校验 + 当前生效阈值。"""
+    rows = (await db.execute(_scope(select(TriageItem), actor))).scalars().all()
+    return await triage.stats(db, rows)
+
+
+@router.post("/{item_id}/review")
+async def review_item(item_id: str, req: ReviewRequest,
+                      db: AsyncSession = Depends(get_db),
+                      actor: dict = Depends(require_roles("doctor", "regulator"))):
+    """人工复核待复核结论：approve / reject；复核字段、传播事件同一事务落库。
+
+    医院侧医师只能复核本院患者的结论；非待复核条目 409。
+    """
+    item = await db.get(TriageItem, item_id)
+    if item is not None and actor.get("role") in _HOSPITAL_ROLES:
+        hid = actor.get("hospital_id")
+        if hid is None or item.hospital_id != hid:
+            raise HTTPException(status_code=403, detail="只能复核本院患者的结论")
+    try:
+        return await triage.review(
+            db, item_id, req.action, req.note,
+            reviewer_id=actor.get("public_id") or "reviewer")
+    except ValueError as e:
+        code = str(e)
+        raise HTTPException(
+            status_code=404 if code == "triage_not_found" else 409, detail=code) from e
+
+"""置信度分流服务（P1 · 对标 SAGEAgent 不确定性驱动的决策与人工在环）。
+
+第3页
+数链医疗智能体决策治理系统 V1.0
+
+智能体结论不再「同等对待」：每条结论带 confidence（0-1），低于分流阈值
+（可演化规则 triage.confidence_threshold，默认 0.60）进入人工复核队列，
+不低于则自动通过但留痕。
+
+置信度口径 =「补齐信息后结论不被改写」的估计。它是规则校准的启发式，
+不是经临床验证的校准概率——对外引用须同步这句限定。依据类别：
+- presence             结论基于在场证据（诊断/用药/就诊次数），补数据不会推翻；
+- pattern              结论基于观测到的时序模式（购药间隔），他院记录可能弱化；
+- absence              结论基于数据缺失（超期未购/近期无就诊）——他院就诊、
+                       外购药补齐后即改写，置信低；
+- model                模型自报（泛癌真模型：按就诊序列支撑度与年龄推断偏差折算）；
+- population_baseline  人群基线（队列占比），不是个体结论，置信最低。
+
+confidence / basis / confidence_reason 由各引擎在产出结论时标注
+（health_engine 预警、cancer 引擎风险行）；本服务只做分流、留痕与复核：
+- 幂等键 (source, subject_ref, conclusion_key)；人群级结论 subject_ref 为空；
+- 状态只自动向「更需要人工关注」迁移（auto → pending），离开 pending 须经复核；
+- 复核 approved / rejected 为终态：同一结论再次出现只累计次数，不重新入队；
+- 复核动作经传播事件链留痕（triage.reviewed）+ 复核存证链，两链分别可验证。
+分流只标注不拦截：低置信结论照常下发，接口回注 triage_status 供前端提示。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import TriageItem
+from app.services import rule_evolution
+from app.services.ontology import propagation
+
+logger = logging.getLogger(__name__)
+
+SOURCES = ("cancer", "health_alert")
+BASES = ("presence", "pattern", "absence", "model", "population_baseline")
+BASE_LABELS = {
+    "presence": "在场证据", "pattern": "时序模式", "absence": "数据缺失",
+    "model": "模型自报", "population_baseline": "人群基线",
+}
+REVIEW_ACTIONS = ("approve", "reject")
+# 复核动作 → 台账终态
+REVIEW_OUTCOME = {"approve": "approved", "reject": "rejected"}
+
+
+第4页
+数链医疗智能体决策治理系统 V1.0
+# 分流阈值规则（可演化；默认值见 rule_evolution.RULE_CATALOG）
+_THRESHOLD_RULE = "triage.confidence_threshold"
+
+# 结论列密文需落在 String(500) 内：明文上限 80 个字符
+CONCLUSION_MAX_LEN = 80
+
+
+def decide(confidence: float, threshold: float) -> str:
+    """分流判定：confidence ≥ threshold → auto，否则 pending（边界取 ≥）。"""
+    return "auto" if float(confidence) >= float(threshold) else "pending"
+
+
+async def _threshold(db: AsyncSession, rules: dict | None) -> float:
+    """生效分流阈值：rules 缺省时读规则表 active 版本（无则代码默认值）。"""
+    if rules is None:
+        rules = await rule_evolution.active_params(db)
+    return rule_evolution.params(rules, _THRESHOLD_RULE)["threshold"]
+
+
+# ---------------- 结论草稿（各引擎的标注 → 台账行） ----------------
+
+def drafts_from_health_alerts(alerts: list[dict], *, subject_ref: str,
+                              hospital_id: int | None = None) -> list[dict]:
+    """health_engine 规则预警 → 分流草稿。
+
+    只收带置信度标注的结论（triage_key + confidence）；EEG 预警、档案完整性
+    提醒等未标注项不入台账。
+    """
+    out = []
+    for a in alerts:
+        key = a.get("triage_key")
+        if not key or a.get("confidence") is None:
+            continue
+        out.append({
+            "source": "health_alert", "subject_ref": subject_ref, "hospital_id": hospital_id,
+            "conclusion_key": str(key)[:120],
+            "conclusion": str(a.get("title", ""))[:CONCLUSION_MAX_LEN],
+            "confidence": float(a["confidence"]),
+            "basis": a.get("basis", ""),
+            "reason": str(a.get("confidence_reason", ""))[:400],
+        })
+    return out
+
+
+def drafts_from_cancer(report: dict, *, subject_ref: str,
+                       hospital_id: int | None = None) -> list[dict]:
+    """泛癌风险报告 → 分流草稿：每个时相（即时/未来）只取首位风险。
+
+    队列回退形态（未加载真模型权重）给出的是人群占比基线而非个体结论：
+    subject_ref 置空，同一癌种全平台共用一条，由平台侧复核。
+
+第5页
+数链医疗智能体决策治理系统 V1.0
+    """
+    out = []
+    is_baseline = report.get("engine") == "cohort_fallback"
+    for horizon, horizon_label in (("concurrent", "即时"), ("future", "未来")):
+        rows = (report.get("risks") or {}).get(horizon) or []
+        if not rows or rows[0].get("confidence") is None:
+            continue
+        top = rows[0]
+        name = top.get("cancer_zh") or top.get("cancer")
+        if is_baseline:
+            key, subject = f"baseline:{top['cancer']}", ""
+            conclusion = f"{name} 队列人群占比 {top.get('prob', 0):.1%}（人群基线，非个体风险）"
+        else:
+            key, subject = f"{top['cancer']}:{horizon}", subject_ref
+            conclusion = f"{name}{horizon_label}风险 {top.get('prob', 0):.1%}（{top.get('level', '')}）"
+        out.append({
+            "source": "cancer", "subject_ref": subject,
+            "hospital_id": None if is_baseline else hospital_id,
+            "conclusion_key": key, "conclusion": conclusion[:CONCLUSION_MAX_LEN],
+            "confidence": float(top["confidence"]),
+            "basis": top.get("basis", ""), "reason": str(top.get("confidence_reason", ""))[:400],
+        })
+    return out
+
+
+# ---------------- 分流入台账 ----------------
+
+async def record(db: AsyncSession, drafts: list[dict], rules: dict | None = None) -> dict[str, str]:
+    """结论入台账（幂等）：返回 {conclusion_key: status} 供接口回注。"""
+    thr = await _threshold(db, rules)
+    now = datetime.now(UTC)
+    out: dict[str, str] = {}
+    for d in drafts:
+        confidence = min(1.0, max(0.0, float(d["confidence"])))
+        status_now = decide(confidence, thr)
+        row = (await db.execute(
+            select(TriageItem).where(
+                TriageItem.source == d["source"],
+                TriageItem.subject_ref == (d.get("subject_ref") or ""),
+                TriageItem.conclusion_key == d["conclusion_key"],
+            ).limit(1))).scalar_one_or_none()
+        if row is None:
+            row = TriageItem(
+                id=str(uuid.uuid4()), source=d["source"],
+                subject_ref=d.get("subject_ref") or "", hospital_id=d.get("hospital_id"),
+                conclusion_key=d["conclusion_key"], conclusion=d.get("conclusion", ""),
+                confidence=confidence, threshold=thr,
+                basis=d.get("basis", ""), reason=d.get("reason", ""),
+                status=status_now, occurrences=1, last_seen_at=now,
+            )
+
+第6页
+数链医疗智能体决策治理系统 V1.0
+            db.add(row)
+            out[d["conclusion_key"]] = status_now
+            continue
+
+        row.occurrences = (row.occurrences or 1) + 1
+        row.last_seen_at = now
+        row.hospital_id = d.get("hospital_id")  # 患者转院后复核归属随之更新
+        if row.status in ("auto", "pending"):
+            # 未复核：反映最新一次出现的结论与置信度
+            row.conclusion = d.get("conclusion", "")
+            row.confidence, row.threshold = confidence, thr
+            row.basis, row.reason = d.get("basis", ""), d.get("reason", "")
+            if row.status == "auto" and status_now == "pending":
+                row.status = "pending"  # 阈值上调或证据变弱 → 回到复核队列
+        # approved / rejected：终态，复核决定对后续同名结论持续生效
+        out[d["conclusion_key"]] = row.status
+    await db.commit()
+    return out
+
+
+# ---------------- 人工复核 ----------------
+
+async def _resolve_triage_reviewed(db: AsyncSession, ref: str, payload: dict,
+                                   apply: bool) -> list[dict]:
+    """传播事件解析器：triage.reviewed → 低置信结论状态更新（approved / rejected）。"""
+    item = await db.get(TriageItem, ref)
+    if item is None or item.status != "pending":
+        return []
+    action = payload.get("action")
+    if action not in REVIEW_ACTIONS:
+        return []
+    if apply:
+        item.status = REVIEW_OUTCOME[action]
+    return [propagation._affected(
+        "triage_item", ref, "update", f"低置信结论人工复核：{action}（→ {REVIEW_OUTCOME[action]}）",
+        applied=apply)]
+
+
+# 注册进传播事件注册表（propagation 不反向依赖本模块，避免循环导入）
+propagation._RESOLVERS["triage.reviewed"] = _resolve_triage_reviewed
+
+
+def _review_digest(item: TriageItem, action: str, note: str, reviewer_id: str,
+                   reviewed_at: datetime) -> str:
+    return json.dumps({
+        "id": item.id, "source": item.source, "subject_ref": item.subject_ref,
+        "conclusion_key": item.conclusion_key, "action": action, "note": note,
+        "reviewer_id": reviewer_id, "reviewed_at": reviewed_at.isoformat(),
+    }, ensure_ascii=False, sort_keys=True)
+
+
+第7页
+数链医疗智能体决策治理系统 V1.0
+
+async def review(db: AsyncSession, item_id: str, action: str, note: str,
+                 reviewer_id: str) -> dict:
+    """人工复核：仅 pending 可复核；复核字段与传播事件同一事务落库（原子）。
+
+    抛 ValueError：invalid_action / triage_not_found / triage_not_pending。
+    """
+    if action not in REVIEW_ACTIONS:
+        raise ValueError("invalid_action")
+    item = await db.get(TriageItem, item_id)
+    if item is None:
+        raise ValueError("triage_not_found")
+    affected = await propagation._run_resolver(
+        db, "triage.reviewed", item_id, {"action": action, "note": note}, apply=False)
+    if not affected:
+        raise ValueError("triage_not_pending")
+
+    last = (await db.execute(
+        select(TriageItem)
+        .where(TriageItem.review_hash.isnot(None))
+        .order_by(TriageItem.reviewed_at.desc()).limit(1))).scalar_one_or_none()
+    reviewed_at = datetime.now(UTC)
+    # 复核时间严格递增：链按复核时间串联，粗粒度时钟下连续两次复核不得同刻。
+    # 库中读回的时间戳不带时区（存的是 UTC 墙钟），统一成 aware 再比较。
+    if last is not None and last.reviewed_at is not None:
+        last_reviewed = (last.reviewed_at if last.reviewed_at.tzinfo is not None
+                         else last.reviewed_at.replace(tzinfo=UTC))
+        if reviewed_at <= last_reviewed:
+            reviewed_at = last_reviewed + timedelta(microseconds=1)
+    prev = last.review_hash if last else "0" * 64
+    # 先写复核字段（未提交），由 execute_event 的提交与状态更新一并落库
+    item.reviewer_id = reviewer_id
+    item.review_note = note or ""
+    item.reviewed_at = reviewed_at
+    item.review_prev_hash = prev
+    item.review_hash = hashlib.sha256(
+        (prev + hashlib.sha256(_review_digest(
+            item, action, note or "", reviewer_id, reviewed_at).encode()).hexdigest()).encode()
+    ).hexdigest()
+    event = await propagation.execute_event(
+        db, "triage.reviewed", item_id,
+        {"action": action, "note": note, "reviewer": reviewer_id})
+    if event is None:
+        await db.rollback()
+        raise ValueError("triage_not_pending")
+    return item_to_dict(item) | {"event_id": event["id"]}
+
+
+# ---------------- 查询与校验 ----------------
+
+
+第8页
+数链医疗智能体决策治理系统 V1.0
+def item_to_dict(t: TriageItem) -> dict:
+    return {
+        "id": t.id, "source": t.source, "subject_ref": t.subject_ref,
+        "hospital_id": t.hospital_id,
+        "conclusion_key": t.conclusion_key, "conclusion": t.conclusion,
+        "confidence": t.confidence, "threshold": t.threshold,
+        "basis": t.basis, "basis_label": BASE_LABELS.get(t.basis, t.basis),
+        "reason": t.reason, "status": t.status, "occurrences": t.occurrences,
+        "created_at": t.created_at.isoformat() if t.created_at else None,
+        "last_seen_at": t.last_seen_at.isoformat() if t.last_seen_at else None,
+        "reviewer_id": t.reviewer_id, "review_note": t.review_note,
+        "reviewed_at": t.reviewed_at.isoformat() if t.reviewed_at else None,
+        "review_prev_hash": t.review_prev_hash, "review_hash": t.review_hash,
+    }
+
+
+def _utc(dt: datetime) -> datetime:
+    """库中读回的时间戳不带时区（存的是 UTC 墙钟）：统一成 aware 再排序。"""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def verify_chain(items: list[TriageItem]) -> bool:
+    """复核存证链连续性校验（测试与审计用）：按复核时间串联 review_prev_hash/review_hash。"""
+    prev = "0" * 64
+    for t in sorted((i for i in items if i.review_hash), key=lambda x: _utc(x.reviewed_at)):
+        if t.review_prev_hash != prev:
+            return False
+        prev = t.review_hash
+    return True
+
+
+async def stats(db: AsyncSession, rows: list[TriageItem] | None = None) -> dict:
+    """分流统计。rows 缺省为全量台账；路由层按租户 scope 预筛后传入。"""
+    if rows is None:
+        rows = (await db.execute(select(TriageItem))).scalars().all()
+    by_status: dict[str, int] = {}
+    by_source: dict[str, int] = {}
+    by_basis: dict[str, int] = {}
+    for t in rows:
+        by_status[t.status] = by_status.get(t.status, 0) + 1
+        by_source[t.source] = by_source.get(t.source, 0) + 1
+        by_basis[t.basis] = by_basis.get(t.basis, 0) + 1
+    # 自动通过率 = 未经人工复核即放行的结论占全部已分流结论的比例
+    # （分母含已复核条目：队列被处理掉不会让该比率虚高）
+    review_events = int((await db.execute(
+        select(func.count()).select_from(propagation.PropagationEvent).where(
+            propagation.PropagationEvent.event_type == "triage.reviewed"))).scalar() or 0)
+    return {
+        "total": len(rows),
+        "by_status": by_status, "by_source": by_source, "by_basis": by_basis,
+
+第9页
+数链医疗智能体决策治理系统 V1.0
+        "auto_rate": round(by_status.get("auto", 0) / len(rows), 4) if rows else None,
+        "threshold": await _threshold(db, None),
+        "review_events": review_events,
+        "chain_valid": verify_chain(rows),
+        "caliber": "置信度为规则校准的启发式估计（补齐信息后结论不被改写），非临床验证的校准概率",
+    }
+
+"""浙江电信·医疗数链平台 · 可演化治理规则路由（P2 · 对标 SAGEAgent 规则「提出-检查-淘汰」）
+
+GET  /api/governance/rules                  —— 规则目录（代码默认值 + 当前生效参数/来源/版本）
+GET  /api/governance/rules/history          —— 版本历史（含被拒提案；可按 rule_key 过滤）
+POST /api/governance/rules/replay           —— 回放预览（不落库）
+POST /api/governance/rules/propose          —— 提案（自动附回放报告；劣化即拒并留痕）
+POST /api/governance/rules/{id}/activate    —— 上线（复验通过才生效；存量对象受影响闭包入传播链）
+POST /api/governance/rules/{id}/retire      —— 淘汰（回落代码默认值；同样过回放门）
+
+权限：提案 operator / regulator，上线与淘汰仅 regulator——提案与上线分离；
+查看对治理相关角色开放；member 无权（生产模式 403 落越权审计）。
+"""
+
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.deps import require_roles
+from app.services import rule_evolution
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/governance/rules", tags=["可演化治理规则"])
+
+# 调用方错误（422）；其余为生命周期冲突（409，如回放劣化、状态不符）
+_CLIENT_CODES = {"unknown_rule", "note_required", "invalid_source", "invalid_params"}
+
+
+class ProposeRequest(BaseModel):
+    rule_key: str = Field(description="规则键，见规则目录")
+    params: dict = Field(description="新参数（结构校验 + 金标回放）")
+    note: str = Field(min_length=1, max_length=500, description="为什么改（入版本行存证链）")
+    source: str = Field(default="manual", pattern="^(manual|reflection)$",
+                        description="manual=人工提出 / reflection=从复核经验反思得出")
+
+
+class ReplayRequest(BaseModel):
+    rule_key: str
+    params: dict
+
+
+
+第10页
+数链医疗智能体决策治理系统 V1.0
+def _fail(e: rule_evolution.RuleError) -> None:
+    raise HTTPException(
+        status_code=422 if e.code in _CLIENT_CODES else 409,
+        detail={"code": e.code, "detail": e.detail, "replay": e.report})
+
+
+@router.get("")
+async def rule_catalog(db: AsyncSession = Depends(get_db),
+                       _actor: dict = Depends(require_roles(
+                           "regulator", "operator", "hospital_admin"))):
+    """规则目录：每条规则的代码默认值与当前生效参数（source=rule 表示规则表版本在生效）。"""
+    return await rule_evolution.catalog(db)
+
+
+@router.get("/history")
+async def rule_history(rule_key: str | None = None,
+                       db: AsyncSession = Depends(get_db),
+                       _actor: dict = Depends(require_roles(
+                           "regulator", "operator", "hospital_admin"))):
+    """版本历史：谁/何时/为什么改，含被拒提案与回放报告；附存证链校验。"""
+    rows = (await rule_evolution.history(db, rule_key))
+    return {"rule_key": rule_key, "items": rows}
+
+
+@router.post("/replay")
+async def replay_rule(req: ReplayRequest, db: AsyncSession = Depends(get_db),
+                      _actor: dict = Depends(require_roles("operator", "regulator"))):
+    """回放预览（不落库）：金标指标（放行门）+ 存量数据翻转预览。"""
+    try:
+        return await rule_evolution.replay(db, req.rule_key, req.params)
+    except rule_evolution.RuleError as e:
+        _fail(e)
+
+
+@router.post("/propose")
+async def propose_rule(req: ProposeRequest, db: AsyncSession = Depends(get_db),
+                       actor: dict = Depends(require_roles("operator", "regulator"))):
+    """提出规则变更：结构校验 → 金标回放 → 版本行入存证链。
+
+    回放劣化的提案同样入库留痕（status=rejected，附报告），不可上线。
+    """
+    try:
+        row = await rule_evolution.propose(
+            db, rule_key=req.rule_key, raw_params=req.params, note=req.note,
+            proposed_by=actor.get("public_id") or "proposer", source=req.source)
+    except rule_evolution.RuleError as e:
+        _fail(e)
+    return rule_evolution.rule_to_dict(row)
+
+
+
+第11页
+数链医疗智能体决策治理系统 V1.0
+@router.post("/{rule_id}/activate")
+async def activate_rule(rule_id: str, db: AsyncSession = Depends(get_db),
+                        actor: dict = Depends(require_roles("regulator"))):
+    """提案上线：复验回放通过才生效；替换当前版本，存量对象受影响闭包入传播事件链。"""
+    try:
+        row = await rule_evolution.activate(
+            db, rule_id, actor=actor.get("public_id") or "regulator")
+    except rule_evolution.RuleError as e:
+        _fail(e)
+    return rule_evolution.rule_to_dict(row)
+
+
+@router.post("/{rule_id}/retire")
+async def retire_rule(rule_id: str, db: AsyncSession = Depends(get_db),
+                      actor: dict = Depends(require_roles("regulator"))):
+    """淘汰生效中的规则版本：回落代码默认值（默认值不得劣于现行版本，否则 409）。"""
+    try:
+        row = await rule_evolution.retire(
+            db, rule_id, actor=actor.get("public_id") or "regulator")
+    except rule_evolution.RuleError as e:
+        _fail(e)
+    return rule_evolution.rule_to_dict(row)
+
+"""可演化治理规则（P2 · 对标 SAGEAgent 语义记忆：规则「提出-检查-淘汰」）。
+
+治理规则不再是写死在代码里的一次性人工决定，而是带版本的状态行：
+提案 → 金标集回放验证（指标不劣化才准上线）→ 上线 / 被新版本替换 / 淘汰。
+
+设计要点：
+- **默认值回落**：规则表没有 active 版本时，各模块用代码默认值（RULE_CATALOG）
+  ——与规则表引入前行为逐字一致（存量回归保护）；
+- **显式传入、无全局缓存**：调用方 `active_params(db)` 读一次库，把结果传给
+  规则逻辑（如 `exchange_qa.run_qa(manifest, rules)`）。阈值因此「热生效」且
+  多进程口径一致，不存在缓存过期各进程不一致的问题；
+- **金标集独立判卷**：只标注「任何可容许规则下结论都应一致」的样本（明显
+  达标/不达标、结构性缺失、台账判定为 4 级的数据域），不用现行规则给自己
+  判卷；金标文件缺失或损坏 → 回放失败即拒（fail-closed）；
+- **回放报告双段**：golden（金标指标，放行门）+ history（存量数据按新规则
+  重跑的翻转预览，供提案人评估影响——历史决定不是真值，不作放行门）；
+- **上线/淘汰走传播事件链**（rule.activated / rule.retired / rule.rejected）：
+  动作留痕谁/何时，并解析存量对象的受影响闭包（如分流阈值上调后，已自动
+  通过的低置信结论回到复核队列）。
+
+回放门口径：accuracy_new ≥ accuracy_base 且 false_accept_new ≤ false_accept_base。
+false_accept = 不该放行却放行（坏应用过质保门 / 4 级域免隐私声明 / 合理的
+属性差异被判矛盾 / 低置信结论被自动通过）。
+"""
+
+from __future__ import annotations
+
+
+第12页
+数链医疗智能体决策治理系统 V1.0
+import hashlib
+import json
+import logging
+import re
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.data_classification import get_field_level, registry
+from app.models import ExchangeApplication, GovernanceRule, TriageItem
+from app.services.ontology import propagation
+from app.services.ontology.schema import CDM_OBJECTS
+
+logger = logging.getLogger(__name__)
+
+_GOLDEN_PATH = Path(__file__).resolve().parents[3] / "data" / "governance_rule_golden.json"
+
+# 提案来源：manual=人工提出；reflection=从复核/运行经验中反思得出（预留）
+SOURCES = ("manual", "reflection")
+STATUSES = ("proposed", "active", "retired", "rejected")
+
+# 传播闭包里逐对象列出的上限（超出只在规则更新说明里给总数）
+MAX_AFFECTED = 20
+
+
+class RuleError(Exception):
+    """规则生命周期错误：code 供路由映射状态码，report 附带回放报告（劣化时）。"""
+
+    def __init__(self, code: str, detail: str, report: dict | None = None):
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.report = report
+
+
+# ---------------------------------------------------------------------------
+# 规则目录：代码默认值的唯一事实源（模块 / 适用阶段 / 行动方向对齐 SAGEAgent）
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RuleSpec:
+    key: str
+    label: str
+    module: str   # 适用模块：exchange_qa / conflict / triage
+    stage: str    # 适用阶段：apply / detect / triage
+
+第13页
+数链医疗智能体决策治理系统 V1.0
+    action: str   # 行动方向：reject / detect / review
+    default: dict
+    description: str
+
+
+RULE_CATALOG: dict[str, RuleSpec] = {s.key: s for s in (
+    RuleSpec("exchange.eval_threshold", "质保门评估分线", "exchange_qa", "apply", "reject",
+             {"threshold": 0.70, "min_threshold": 0.60},
+             "应用上架须评估证据 ≥ threshold；manifest 自带阈值低于 min_threshold 时按下限抬升"),
+    RuleSpec("exchange.level4_domains", "质保门 4 级数据域清单", "exchange_qa", "apply", "reject",
+             {"objects": ["encounter", "condition", "medication", "eeg_session", "imaging_study",
+                          "cancer_assessment", "archive_document", "archive_record",
+                          "archive_attachment"]},
+             "触及清单内 CDM 对象的应用必须声明隐私技术与同意依据"),
+    RuleSpec("conflict.contradiction_attributes", "冲突裁定·矛盾检测属性", "conflict", "detect", "detect",
+             {"attributes": ["sex"]},
+             "同一患者跨院治理结果中需比对矛盾的稳定属性（随时间变化的属性如年龄不应入列）"),
+    RuleSpec("triage.confidence_threshold", "置信度分流阈值", "triage", "triage", "review",
+             {"threshold": 0.60},
+             "智能体结论 confidence ≥ threshold 自动通过，低于则进入人工复核队列"),
+)}
+
+# 金标标注的「放行方向」标签（fired=True 的含义）
+_POSITIVE_LABEL = {
+    "exchange.eval_threshold": "pass",
+    "exchange.level4_domains": "pass",
+    "conflict.contradiction_attributes": "detect",
+    "triage.confidence_threshold": "auto",
+}
+
+
+def default_params(rule_key: str) -> dict:
+    return dict(RULE_CATALOG[rule_key].default)
+
+
+def params(rules: dict | None, rule_key: str) -> dict:
+    """生效参数：传入的 active 版本参数覆盖代码默认值（上线前已校验，键齐全）。"""
+    merged = dict(RULE_CATALOG[rule_key].default)
+    override = (rules or {}).get(rule_key)
+    if override:
+        merged.update(override)
+    return merged
+
+
+async def active_params(db: AsyncSession) -> dict[str, dict]:
+    """各规则当前 active 版本的参数；无 active 版本的规则不在返回值里（→ 回落默认值）。
+
+    规则表是治理增强层而非正确性依赖：库中缺表等 schema 问题只告警并回落默认值，
+    不让质保门/冲突检测/分流因规则层故障而中断。
+    """
+
+第14页
+数链医疗智能体决策治理系统 V1.0
+    try:
+        rows = (await db.execute(
+            select(GovernanceRule)
+            .where(GovernanceRule.status == "active")
+            .order_by(GovernanceRule.version.desc()))).scalars().all()
+    except SQLAlchemyError as e:
+        logger.warning("规则表不可读，回落代码默认值：%s", e)
+        return {}
+    return {r.rule_key: r.params_json for r in rows}
+
+
+async def active_row(db: AsyncSession, rule_key: str) -> GovernanceRule | None:
+    return (await db.execute(
+        select(GovernanceRule)
+        .where(GovernanceRule.rule_key == rule_key, GovernanceRule.status == "active")
+        .order_by(GovernanceRule.version.desc()).limit(1))).scalar_one_or_none()
+
+
+# ---------------------------------------------------------------------------
+# 参数校验（结构校验；语义是否成立交给金标回放）
+# ---------------------------------------------------------------------------
+
+def _validate(rule_key: str, raw: dict) -> dict:
+    if not isinstance(raw, dict):
+        raise RuleError("invalid_params", "params 须为 JSON 对象")
+    if rule_key == "exchange.eval_threshold":
+        try:
+            threshold = float(raw["threshold"])
+            min_threshold = float(raw["min_threshold"])
+        except (KeyError, TypeError, ValueError):
+            raise RuleError("invalid_params", "threshold 与 min_threshold 须为数值") from None
+        if not 0.0 < min_threshold <= threshold <= 1.0:
+            raise RuleError("invalid_params", "须满足 0 < min_threshold ≤ threshold ≤ 1")
+        return {"threshold": threshold, "min_threshold": min_threshold}
+    if rule_key == "exchange.level4_domains":
+        objects = raw.get("objects")
+        if not isinstance(objects, list) or not objects:
+            raise RuleError("invalid_params", "objects 须为非空数组")
+        out: list[str] = []
+        for o in objects:
+            if o not in CDM_OBJECTS:
+                raise RuleError("invalid_params", f"未知 CDM 对象：{o}")
+            if o not in out:
+                out.append(o)
+        return {"objects": out}
+    if rule_key == "conflict.contradiction_attributes":
+        attrs = raw.get("attributes")
+        if not isinstance(attrs, list):
+            raise RuleError("invalid_params", "attributes 须为数组")
+        out = []
+
+第15页
+数链医疗智能体决策治理系统 V1.0
+        for a in attrs:
+            if not isinstance(a, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,29}", a or ""):
+                raise RuleError("invalid_params", f"属性名须为小写标识符：{a!r}")
+            if a not in out:
+                out.append(a)
+        return {"attributes": out}
+    # triage.confidence_threshold
+    try:
+        threshold = float(raw["threshold"])
+    except (KeyError, TypeError, ValueError):
+        raise RuleError("invalid_params", "threshold 须为数值") from None
+    if not 0.0 < threshold <= 1.0:
+        raise RuleError("invalid_params", "threshold 须在 (0, 1] 内")
+    return {"threshold": threshold}
+
+
+# ---------------------------------------------------------------------------
+# 金标集
+# ---------------------------------------------------------------------------
+
+def load_golden() -> dict:
+    """加载金标集并做结构校验；缺失/损坏抛 ValueError（调用方按 fail-closed 处理）。"""
+    data = json.loads(_GOLDEN_PATH.read_text(encoding="utf-8"))
+    if not isinstance(data.get("version"), int) or not isinstance(data.get("rules"), dict):
+        raise ValueError("金标集缺 version / rules")
+    for key in ("exchange.eval_threshold", "conflict.contradiction_attributes",
+                "triage.confidence_threshold"):
+        cases = (data["rules"].get(key) or {}).get("cases")
+        if not cases:
+            raise ValueError(f"金标集缺 {key} 用例")
+        for c in cases:
+            if not c.get("id") or not c.get("label"):
+                raise ValueError(f"{key} 存在缺 id/label 的用例")
+    return data
+
+
+def ledger_level(object_key: str) -> int | None:
+    """CDM 对象的数据分级 = 分类台账中该对象相关字段的最高级别。
+
+    权威源表取**全部字段**（含未声明为 CDM 属性的字段，如附件二进制 content）；
+    派生对象无源表，沿属性的 source 说明追溯到物理字段；外部源对象无台账级别。
+    """
+    obj = CDM_OBJECTS[object_key]
+    levels = []
+    for table in obj.primary_tables:
+        levels += [lv for f, lv in ((f, get_field_level(table, f))
+                                    for f in registry().get(table, {})) if lv]
+    for attr in obj.attributes:
+        for table, field in re.findall(r"([a-z_]+)\.([a-z_]+)", attr.source):
+            level = get_field_level(table, field)
+
+第16页
+数链医疗智能体决策治理系统 V1.0
+            if level:
+                levels.append(level)
+    return max(levels) if levels else None
+
+
+def _golden_cases(rule_key: str, golden: dict) -> list[dict]:
+    if rule_key == "exchange.level4_domains":
+        # 金标由分类台账（规范性来源）推导：台账判定为 4 级的对象必须要求隐私声明
+        return [{"id": f"domain_{key}", "label": "pass" if ledger_level(key) != 4 else "reject",
+                 "data_domains": [key]} for key in CDM_OBJECTS]
+    return golden["rules"][rule_key]["cases"]
+
+
+def _decide(rule_key: str, case: dict, p: dict) -> bool:
+    """用**生产同款规则逻辑**对金标用例下结论（回放判卷与线上行为同一份代码）。"""
+    if rule_key in ("exchange.eval_threshold", "exchange.level4_domains"):
+        from app.services import exchange_qa
+        if rule_key == "exchange.eval_threshold":
+            manifest = {"eval_evidence": case.get("eval_evidence")}
+            return exchange_qa._rule_eval(manifest, {rule_key: p})["passed"]
+        return exchange_qa._rule_classification(
+            {"data_domains": case["data_domains"]}, {rule_key: p})["passed"]
+    if rule_key == "conflict.contradiction_attributes":
+        from app.models import GovernedRecord
+        from app.services import conflict
+        rows = [GovernedRecord(id=f"{case['id']}-{i}", user_id=str(case["user_id"]),
+                               structured=json.dumps({"patient": r}, ensure_ascii=False))
+                for i, r in enumerate(case["records"])]
+        found = {(c["user_id"], c["attribute"])
+                 for c in conflict.contradictions_in_rows(rows, p["attributes"])}
+        return (str(case["user_id"]), case["attribute"]) in found
+    from app.services import triage
+    return triage.decide(case["confidence"], p["threshold"]) == "auto"
+
+
+def _score(rule_key: str, cases: list[dict], p: dict) -> dict:
+    positive = _POSITIVE_LABEL[rule_key]
+    correct = false_accept = 0
+    false_accept_cases, missed_cases = [], []
+    for case in cases:
+        fired = _decide(rule_key, case, p)
+        if fired == (case["label"] == positive):
+            correct += 1
+        elif fired:
+            false_accept += 1
+            false_accept_cases.append(case["id"])
+        else:
+            missed_cases.append(case["id"])
+    return {"cases": len(cases), "correct": correct,
+            "accuracy": round(correct / len(cases), 4) if cases else 0.0,
+
+第17页
+数链医疗智能体决策治理系统 V1.0
+            "false_accept": false_accept,
+            "false_accept_cases": false_accept_cases,
+            "missed_cases": missed_cases}
+
+
+# ---------------------------------------------------------------------------
+# 存量数据回放（翻转预览，不作放行门）
+# ---------------------------------------------------------------------------
+
+async def _history(db: AsyncSession, rule_key: str, proposed: dict, baseline: dict) -> dict:
+    try:
+        if rule_key in ("exchange.eval_threshold", "exchange.level4_domains"):
+            from app.services import exchange_qa
+            rule_fn = (exchange_qa._rule_eval if rule_key == "exchange.eval_threshold"
+                       else exchange_qa._rule_classification)
+            rows = (await db.execute(select(ExchangeApplication))).scalars().all()
+            reject_now, pass_now = [], []
+            for a in rows:
+                before = rule_fn(a.manifest_json, {rule_key: baseline})["passed"]
+                after = rule_fn(a.manifest_json, {rule_key: proposed})["passed"]
+                if before and not after:
+                    reject_now.append(a.app_name)
+                elif after and not before:
+                    pass_now.append(a.app_name)
+            return {"replayed": len(rows), "would_reject_now": len(reject_now),
+                    "would_pass_now": len(pass_now),
+                    "apps_would_reject_now": reject_now[:10],
+                    "apps_would_pass_now": pass_now[:10]}
+        if rule_key == "conflict.contradiction_attributes":
+            from app.services import conflict
+            before = {d["subject_key"] for d in await conflict.dry_run(db, baseline["attributes"])
+                      if d["subject_type"] == "patient_attribute"}
+            after = {d["subject_key"] for d in await conflict.dry_run(db, proposed["attributes"])
+                     if d["subject_type"] == "patient_attribute"}
+            return {"replayed_records": await conflict.count_governed_records(db),
+                    "new_conflicts": len(after - before), "cleared_conflicts": len(before - after),
+                    "new_conflict_keys": sorted(after - before)[:10],
+                    "cleared_conflict_keys": sorted(before - after)[:10]}
+        # triage.confidence_threshold
+        rows = (await db.execute(select(TriageItem))).scalars().all()
+        would_requeue = [r for r in rows if r.status == "auto" and r.confidence < proposed["threshold"]]
+        pending_above = [r for r in rows if r.status == "pending"
+                         and r.confidence >= proposed["threshold"]]
+        return {"replayed": len(rows), "would_requeue": len(would_requeue),
+                "pending_above_threshold": len(pending_above),
+                "note": "pending 条目即使高于新阈值也不自动放行——离开队列须经人工复核"}
+    except (SQLAlchemyError, ValueError, TypeError, KeyError, AttributeError) as e:
+        # 存量回放只是影响预览：失败写进报告，不替金标门做判断
+        logger.warning("存量回放失败（不影响金标门）：%s", e)
+        return {"error": "history_replay_failed"}
+
+第18页
+数链医疗智能体决策治理系统 V1.0
+
+
+async def replay(db: AsyncSession, rule_key: str, proposed: dict,
+                 baseline: dict | None = None) -> dict:
+    """回放验证：金标集指标（放行门）+ 存量数据翻转预览。baseline 缺省为当前生效参数。"""
+    spec = RULE_CATALOG.get(rule_key)
+    if spec is None:
+        raise RuleError("unknown_rule", f"未知规则：{rule_key}")
+    proposed = _validate(rule_key, proposed)
+    if baseline is None:
+        baseline = params(await active_params(db), rule_key)
+    report: dict = {
+        "rule_key": rule_key,
+        "replayed_at": datetime.now(UTC).isoformat(),
+        "baseline_params": baseline,
+        "proposed_params": proposed,
+        "history": {},
+        "checks": [],
+        "degraded": True,
+    }
+    try:
+        golden = load_golden()
+        cases = _golden_cases(rule_key, golden)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        # fail-closed：金标不可用 = 无法证明不劣化 = 不准上线
+        report["golden"] = {"error": "golden_set_unavailable", "detail": str(e)[:200]}
+        report["checks"] = [{"name": "golden_available", "ok": False}]
+        return report
+
+    base = _score(rule_key, cases, baseline)
+    new = _score(rule_key, cases, proposed)
+    report["golden"] = {"version": golden["version"], "baseline": base, "proposed": new}
+    report["history"] = await _history(db, rule_key, proposed, baseline)
+    report["checks"] = [
+        {"name": "golden_accuracy", "ok": new["accuracy"] >= base["accuracy"],
+         "baseline": base["accuracy"], "proposed": new["accuracy"]},
+        {"name": "false_accept", "ok": new["false_accept"] <= base["false_accept"],
+         "baseline": base["false_accept"], "proposed": new["false_accept"]},
+    ]
+    report["degraded"] = not all(c["ok"] for c in report["checks"])
+    return report
+
+
+# ---------------------------------------------------------------------------
+# 生命周期：提案 → 上线 / 淘汰（状态迁移由传播解析器应用，动作入传播事件链）
+# ---------------------------------------------------------------------------
+
+def _rule_digest(r: GovernanceRule) -> str:
+    return json.dumps({
+        "id": r.id, "rule_key": r.rule_key, "version": r.version,
+
+第19页
+数链医疗智能体决策治理系统 V1.0
+        "params": r.params, "status": r.status, "note": r.note,
+        "source": r.source, "proposed_by": r.proposed_by,
+        "created_at": r.created_at.isoformat() if r.created_at else
+        datetime.now(UTC).isoformat(),
+    }, ensure_ascii=False, sort_keys=True)
+
+
+async def _append_chain(db: AsyncSession, row: GovernanceRule) -> None:
+    """版本行入存证链：event_hash = sha256(prev_hash + 本版本行摘要)。
+
+    created_at 显式赋值并保证严格递增：链按时间取前驱，而 Windows 时钟粒度粗，
+    同一时刻的两条提案否则可能取错前驱。
+    """
+    last = (await db.execute(
+        select(GovernanceRule)
+        .where(GovernanceRule.event_hash.isnot(None))
+        .order_by(GovernanceRule.created_at.desc()).limit(1))).scalar_one_or_none()
+    row.created_at = datetime.now(UTC)
+    if last is not None and last.created_at is not None:
+        # 库中读回的时间戳不带时区（存的是 UTC 墙钟），统一成 aware 再比较
+        last_created = (last.created_at if last.created_at.tzinfo is not None
+                        else last.created_at.replace(tzinfo=UTC))
+        if row.created_at <= last_created:
+            row.created_at = last_created + timedelta(microseconds=1)
+    row.prev_hash = last.event_hash if last else "0" * 64
+    row.event_hash = hashlib.sha256(
+        (row.prev_hash + hashlib.sha256(_rule_digest(row).encode()).hexdigest()).encode()
+    ).hexdigest()
+
+
+async def propose(db: AsyncSession, *, rule_key: str, raw_params: dict, note: str,
+                  proposed_by: str, source: str = "manual") -> GovernanceRule:
+    """提出规则变更：结构校验 → 金标回放 → 版本行入链。
+
+    回放劣化的提案同样留痕（status=rejected，附报告）——「想改但被拒」也是规则历史。
+    抛 RuleError：unknown_rule / note_required / invalid_source / invalid_params。
+    """
+    spec = RULE_CATALOG.get(rule_key)
+    if spec is None:
+        raise RuleError("unknown_rule", f"未知规则：{rule_key}")
+    if not (note or "").strip():
+        raise RuleError("note_required", "规则变更必须说明理由（谁/何时/为什么改）")
+    if source not in SOURCES:
+        raise RuleError("invalid_source", f"source 须为 {'/'.join(SOURCES)}")
+    validated = _validate(rule_key, raw_params)
+    report = await replay(db, rule_key, validated)
+
+    existing = (await db.execute(
+        select(GovernanceRule.version).where(GovernanceRule.rule_key == rule_key)
+    )).scalars().all()
+
+第20页
+数链医疗智能体决策治理系统 V1.0
+    row = GovernanceRule(
+        id=str(uuid.uuid4()), rule_key=rule_key, module=spec.module, stage=spec.stage,
+        action=spec.action, params=json.dumps(validated, ensure_ascii=False),
+        version=(max(existing) if existing else 0) + 1,
+        status="rejected" if report["degraded"] else "proposed",
+        note=note.strip()[:500], source=source,
+        replay_report=json.dumps(report, ensure_ascii=False), proposed_by=proposed_by,
+    )
+    await _append_chain(db, row)
+    db.add(row)
+    await db.commit()
+    return row
+
+
+async def activate(db: AsyncSession, rule_id: str, actor: str) -> GovernanceRule:
+    """提案上线：上线复验（金标回放重跑）→ 替换当前生效版本 → 存量对象受影响闭包。
+
+    抛 RuleError：rule_not_found / rule_not_proposed / replay_degraded（复验劣化，
+    提案转 rejected 并经 rule.rejected 事件留痕）。
+    """
+    row = await db.get(GovernanceRule, rule_id)
+    if row is None:
+        raise RuleError("rule_not_found", f"规则版本 {rule_id} 不存在")
+    if row.status != "proposed":
+        raise RuleError("rule_not_proposed", f"仅 proposed 状态可上线，当前 {row.status}")
+    # 上线复验：提案到上线之间金标集与存量数据都可能变化，以当前证据为准
+    report = await replay(db, row.rule_key, row.params_json)
+    row.replay_report = json.dumps(report, ensure_ascii=False)
+    if report["degraded"]:
+        await propagation.execute_event(
+            db, "rule.rejected", row.id, {"kind": "rejected", "actor": actor})
+        await db.commit()
+        raise RuleError("replay_degraded", "上线复验回放劣化，提案已拒绝", report)
+    event = await propagation.execute_event(
+        db, "rule.activated", row.id, {"kind": "activated", "actor": actor})
+    await db.commit()
+    if event is None:
+        raise RuleError("rule_not_proposed", "规则状态已变化，未上线")
+    return row
+
+
+async def retire(db: AsyncSession, rule_id: str, actor: str) -> GovernanceRule:
+    """淘汰生效中的规则版本 → 回落代码默认值。
+
+    回落默认值同样是一次生效参数变更，须过同一道回放门：默认值若劣于现行版本
+    （说明现行版本修正过默认值的缺陷）则拒绝淘汰，应改为提案新版本。
+    抛 RuleError：rule_not_found / rule_not_active / retire_degrades。
+    """
+    row = await db.get(GovernanceRule, rule_id)
+    if row is None:
+
+第21页
+数链医疗智能体决策治理系统 V1.0
+        raise RuleError("rule_not_found", f"规则版本 {rule_id} 不存在")
+    if row.status != "active":
+        raise RuleError("rule_not_active", f"仅 active 状态可淘汰，当前 {row.status}")
+    report = await replay(db, row.rule_key, default_params(row.rule_key),
+                          baseline=row.params_json)
+    if report["degraded"]:
+        raise RuleError(
+            "retire_degrades",
+            "回落代码默认值将使金标指标劣化——现行版本修正了默认值的缺陷，请改为提案新版本",
+            report)
+    event = await propagation.execute_event(
+        db, "rule.retired", row.id, {"kind": "retired", "actor": actor})
+    await db.commit()
+    if event is None:
+        raise RuleError("rule_not_active", "规则状态已变化，未淘汰")
+    return row
+
+
+async def _downstream(db: AsyncSession, rule_key: str, p: dict, apply: bool) -> list[dict]:
+    """规则生效参数变更对存量对象的影响闭包（上线取新参数，淘汰取默认值）。"""
+    out: list[dict] = []
+    if rule_key == "triage.confidence_threshold":
+        # 已自动通过但低于现行阈值的结论回到复核队列（实际的 update 动作）
+        rows = (await db.execute(
+            select(TriageItem).where(TriageItem.status == "auto",
+                                     TriageItem.confidence < p["threshold"]))).scalars().all()
+        for r in rows[:MAX_AFFECTED]:
+            if apply:
+                r.status = "pending"
+            out.append(propagation._affected(
+                "triage_item", r.id, "update",
+                f"置信度 {r.confidence:.2f} 低于现行阈值 {p['threshold']:.2f}，回到复核队列",
+                applied=apply))
+        if len(rows) > MAX_AFFECTED:
+            out.append(propagation._affected(
+                "triage_item", f"{len(rows) - MAX_AFFECTED} more", "update",
+                "其余同类结论同样回到复核队列", applied=apply))
+    elif rule_key.startswith("exchange."):
+        from app.services import exchange_qa
+        rule_fn = (exchange_qa._rule_eval if rule_key == "exchange.eval_threshold"
+                   else exchange_qa._rule_classification)
+        apps = (await db.execute(
+            select(ExchangeApplication)
+            .where(ExchangeApplication.status == "certified"))).scalars().all()
+        flagged = [a for a in apps if not rule_fn(a.manifest_json, {rule_key: p})["passed"]]
+        for a in flagged[:MAX_AFFECTED]:
+            out.append(propagation._affected(
+                "exchange_app", a.id, "flag_review",
+                f"已上架应用「{a.app_name}」在新规则下不再达标，需人工复核", applied=False))
+        if len(flagged) > MAX_AFFECTED:
+
+第22页
+数链医疗智能体决策治理系统 V1.0
+            out.append(propagation._affected(
+                "exchange_app", f"{len(flagged) - MAX_AFFECTED} more", "flag_review",
+                "其余同类应用同样需复核", applied=False))
+    elif rule_key == "conflict.contradiction_attributes":
+        from app.models import GovernanceConflict
+        from app.services import conflict
+        registered = set((await db.execute(
+            select(GovernanceConflict.subject_key).where(
+                GovernanceConflict.subject_type == "patient_attribute"))).scalars().all())
+        drafts = [d for d in await conflict.dry_run(db, p["attributes"])
+                  if d["subject_type"] == "patient_attribute" and d["subject_key"] not in registered]
+        for d in drafts[:MAX_AFFECTED]:
+            out.append(propagation._affected(
+                "patient_attribute", d["subject_key"], "flag_review", d["detail"], applied=False))
+        if len(drafts) > MAX_AFFECTED:
+            out.append(propagation._affected(
+                "patient_attribute", f"{len(drafts) - MAX_AFFECTED} more", "flag_review",
+                "其余新检出的属性矛盾待下次冲突检测登记", applied=False))
+    return out
+
+
+async def _resolve_rule_event(db: AsyncSession, rule_id: str, payload: dict,
+                              apply: bool) -> list[dict]:
+    """传播事件解析器：rule.activated / rule.retired / rule.rejected → 规则行更新 + 存量闭包。"""
+    row = await db.get(GovernanceRule, rule_id)
+    kind = payload.get("kind")
+    if row is None or kind not in ("activated", "retired", "rejected"):
+        return []
+    spec = RULE_CATALOG[row.rule_key]
+    now = datetime.now(UTC)
+
+    if kind == "rejected":
+        if row.status != "proposed":
+            return []
+        if apply:
+            row.status = "rejected"
+        return [propagation._affected(
+            "governance_rule", row.id, "update", "上线复验回放劣化，提案被拒", applied=apply)]
+
+    if kind == "activated":
+        if row.status != "proposed":
+            return []
+        current = await active_row(db, row.rule_key)
+        replaced = (f"替换 v{current.version}" if current and current.id != row.id
+                    else "替换代码默认值")
+        affected = [propagation._affected(
+            "governance_rule", row.id, "update",
+            f"规则「{spec.label}」v{row.version} 上线（{replaced}），生效参数 {row.params_json}",
+            applied=apply)]
+        affected += await _downstream(db, row.rule_key, row.params_json, apply)
+
+第23页
+数链医疗智能体决策治理系统 V1.0
+        if apply:
+            if current is not None and current.id != row.id:
+                current.status = "retired"
+                current.retired_at = now
+            row.status = "active"
+            row.activated_at = now
+        return affected
+
+    # retired
+    if row.status != "active":
+        return []
+    affected = [propagation._affected(
+        "governance_rule", row.id, "update",
+        f"规则「{spec.label}」v{row.version} 淘汰，回落代码默认值 {spec.default}",
+        applied=apply)]
+    affected += await _downstream(db, row.rule_key, dict(spec.default), apply)
+    if apply:
+        row.status = "retired"
+        row.retired_at = now
+    return affected
+
+
+# 注册进传播事件注册表（propagation 不反向依赖本模块，避免循环导入）
+propagation._RESOLVERS["rule.activated"] = _resolve_rule_event
+propagation._RESOLVERS["rule.retired"] = _resolve_rule_event
+propagation._RESOLVERS["rule.rejected"] = _resolve_rule_event
+
+
+# ---------------------------------------------------------------------------
+# 查询与校验
+# ---------------------------------------------------------------------------
+
+def rule_to_dict(r: GovernanceRule) -> dict:
+    return {
+        "id": r.id, "rule_key": r.rule_key,
+        "label": RULE_CATALOG[r.rule_key].label if r.rule_key in RULE_CATALOG else r.rule_key,
+        "module": r.module, "stage": r.stage, "action": r.action,
+        "params": r.params_json, "version": r.version, "status": r.status,
+        "note": r.note, "source": r.source,
+        "replay_report": r.replay_report_json, "proposed_by": r.proposed_by,
+        "prev_hash": r.prev_hash, "event_hash": r.event_hash,
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+        "activated_at": r.activated_at.isoformat() if r.activated_at else None,
+        "retired_at": r.retired_at.isoformat() if r.retired_at else None,
+    }
+
+
+async def history(db: AsyncSession, rule_key: str | None = None) -> list[dict]:
+    """规则版本历史（含被拒提案）：谁/何时/为什么改，逐版本可追溯。"""
+    stmt = select(GovernanceRule).order_by(GovernanceRule.created_at, GovernanceRule.version)
+
+第24页
+数链医疗智能体决策治理系统 V1.0
+    if rule_key:
+        stmt = stmt.where(GovernanceRule.rule_key == rule_key)
+    return [rule_to_dict(r) for r in (await db.execute(stmt)).scalars().all()]
+
+
+def _utc(dt: datetime) -> datetime:
+    """库中读回的时间戳不带时区（存的是 UTC 墙钟）：统一成 aware 再比较/排序。"""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def verify_chain(rows: list[GovernanceRule]) -> bool:
+    """版本行存证链连续性校验（测试与审计用，与 propagation.verify_chain 同款）。"""
+    prev = "0" * 64
+    for r in sorted(rows, key=lambda x: (_utc(x.created_at), x.version)):
+        if r.prev_hash != prev or not r.event_hash:
+            return False
+        prev = r.event_hash
+    return True
+
+
+async def catalog(db: AsyncSession) -> dict:
+    """规则目录：每条规则的代码默认值与当前生效参数/来源/版本。"""
+    active = await active_params(db)
+    rows = {r.rule_key: r for r in
+            (await db.execute(select(GovernanceRule).where(
+                GovernanceRule.status == "active"))).scalars().all()}
+    rules = []
+    for spec in RULE_CATALOG.values():
+        row = rows.get(spec.key)
+        rules.append({
+            "key": spec.key, "label": spec.label, "module": spec.module,
+            "stage": spec.stage, "action": spec.action, "description": spec.description,
+            "default": spec.default,
+            "effective": active.get(spec.key) or dict(spec.default),
+            "source": "rule" if row else "default",
+            "version": row.version if row else None,
+            "rule_id": row.id if row else None,
+            "active_since": row.activated_at.isoformat() if row and row.activated_at else None,
+        })
+    return {"rules": rules, "golden_version": _golden_version(),
+            "note": "effective=当前生效参数；source=default 表示规则表无 active 版本、回落代码默认值"}
+
+
+def _golden_version() -> int | None:
+    try:
+        return int(load_golden()["version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+
+第25页
+数链医疗智能体决策治理系统 V1.0
+async def rule_stats(db: AsyncSession) -> dict:
+    """规则演化台账统计（证据透明页口径）。"""
+    rows = (await db.execute(select(GovernanceRule))).scalars().all()
+    by_status: dict[str, int] = {}
+    for r in rows:
+        by_status[r.status] = by_status.get(r.status, 0) + 1
+    events = int((await db.execute(
+        select(func.count()).select_from(propagation.PropagationEvent).where(
+            propagation.PropagationEvent.event_type.in_(
+                ("rule.activated", "rule.retired", "rule.rejected"))))).scalar() or 0)
+    return {
+        "rules": len(RULE_CATALOG),
+        "overrides_active": sum(1 for r in rows if r.status == "active"),
+        "versions": len(rows),
+        "by_status": by_status,
+        "lifecycle_events": events,
+        "chain_valid": verify_chain(rows) if rows else True,
+        "golden_version": _golden_version(),
+    }
+
+class TriageItem(Base):
+    """置信度分流台账（P1 · 对标 SAGEAgent 不确定性驱动的决策与人工在环）。
+
+    智能体结论按置信度分流并留痕（不落姓名/原文/PHI，仅内部用户标识）：
+    - auto     高置信自动通过（同一结论重复出现只累计 occurrences）；
+    - pending  低置信进入医师/监管复核队列（同一结论仅一条在队，幂等）；
+    - approved / rejected  人工复核结论（终态：同一结论再次出现只累计次数，
+              不重新入队——复核决定对后续同名结论持续生效）。
+
+    幂等键 = (source, subject_ref, conclusion_key)；人群级结论（如队列基线）
+    subject_ref 为空，全平台共用一条。状态只会自动向「更需要人工关注」的方向
+    迁移（auto → pending，分流阈值上调时），离开 pending 必须经过人工复核。
+
+    confidence 为「补齐信息后结论不被改写」的估计（模型自报 + 规则校准）：
+    基于在场证据的规则置信高；基于数据缺失的规则置信低（他院就诊/外购药即可改写）。
+
+    分级：结论键/结论/依据说明/复核意见与用户标识组合即构成推断性健康评估
+    （管理办法判级规则 2），按 4 级存储加密；conclusion_key 需等值去重，用确定性
+    加密（小枚举集合，与 body_records.organ 同款权衡）。复核动作另经传播事件链
+    留痕（propagation_events，事件类型 triage.reviewed），两链可分别验证。
+    """
+
+    __tablename__ = "triage_items"
+
+    id = Column(String(36), primary_key=True)
+    source = Column(String(30), nullable=False)  # cancer / health_alert
+    subject_ref = Column(String(50), default="", index=True)  # 内部用户标识（不落 PHI）；人群级结论为空
+    # P2.3 多租户：结论所属患者的医院租户（NULL=平台/患者侧用户）；医师/院管按本院 scope 复核
+    hospital_id = Column(Integer, index=True, nullable=True)
+    # 等保三级·存储加密：结论键（规则名/癌种+时相）与用户组合即推断性健康评估（4 级）；
+
+第26页
+数链医疗智能体决策治理系统 V1.0
+    # 确定性加密——分流幂等去重按等值查找（小枚举集合）
+    conclusion_key = Column(DeterministicString, nullable=False, index=True)
+    conclusion = Column(EncryptedString, default="")  # 结论摘要（不含姓名/原文；4 级加密）
+    confidence = Column(Float, nullable=False)
+    threshold = Column(Float, nullable=False)  # 分流时生效阈值（口径留痕）
+    basis = Column(String(30), default="")  # 置信度依据：presence/pattern/absence/model/population_baseline
+    reason = Column(EncryptedText, default="")  # 置信度构成说明（含档案年龄等评估依据，4 级加密）
+    status = Column(String(20), nullable=False, default="pending", index=True)  # auto/pending/approved/rejected
+    occurrences = Column(Integer, default=1)  # 同一结论出现次数（留痕累计）
+    last_seen_at = Column(DateTime, nullable=True)
+    reviewer_id = Column(String(50), default="")
+    review_note = Column(EncryptedText, default="")  # 复核意见（可能含临床判断，4 级加密）
+    reviewed_at = Column(DateTime, nullable=True)
+    review_prev_hash = Column(String(64), nullable=True)
+    review_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+
+
+class GovernanceRule(Base):
+    """可演化治理规则表（P2 · 对标 SAGEAgent 语义记忆：规则「提出-检查-淘汰」）。
+
+    治理规则（质保门评估分线 / 4 级数据域清单 / 冲突检测属性 / 分流阈值）登记为
+    带版本的状态行：提案 → 金标集回放验证（指标不劣化才准上线）→ 上线/淘汰。
+    - proposed  已提案且回放通过，待 regulator 上线；
+    - rejected  回放劣化（提案即拒，或上线复验时劣化）——保留为「想改但被拒」的留痕；
+    - active    生效中；每条规则键同一时刻至多一个 active 版本；
+    - retired   被新版本替换或人工淘汰。
+    无 active 版本时回落代码默认值（与规则表引入前行为逐字一致）。上线/淘汰动作
+    另经传播事件链留痕（rule.activated / rule.retired，含存量对象受影响闭包）。
+    全部版本行 sha256 链留痕：谁/何时/为什么改。
+    """
+
+    __tablename__ = "governance_rules"
+
+    id = Column(String(36), primary_key=True)
+    rule_key = Column(String(60), nullable=False, index=True)  # exchange.eval_threshold 等
+    module = Column(String(30), nullable=False)  # 适用模块：exchange_qa / conflict / triage
+    stage = Column(String(30), nullable=False)  # 适用阶段：apply / detect / triage
+    action = Column(String(30), nullable=False)  # 行动方向：reject / detect / review
+    params = Column(Text, default="{}")  # JSON 规则内容
+    version = Column(Integer, nullable=False, default=1)
+    status = Column(String(20), nullable=False, default="proposed", index=True)  # proposed/active/retired/rejected
+    note = Column(String(500), default="")  # 为什么改
+    source = Column(String(30), default="manual")  # manual / reflection（规则演化来源）
+    replay_report = Column(Text, default="{}")  # JSON 回放报告（自动生成，随版本留痕）
+    proposed_by = Column(String(50), default="")
+    prev_hash = Column(String(64), nullable=True)
+    event_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), nullable=False)
+    activated_at = Column(DateTime, nullable=True)
+
+第27页
+数链医疗智能体决策治理系统 V1.0
+    retired_at = Column(DateTime, nullable=True)
+
+    @property
+    def params_json(self) -> dict:
+        return json.loads(self.params or "{}")
+
+    @property
+    def replay_report_json(self) -> dict:
+        return json.loads(self.replay_report or "{}")
+

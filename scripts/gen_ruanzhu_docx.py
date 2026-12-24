@@ -1,13 +1,14 @@
 """软著程序说明书 Word 生成：按「第 N 页」分块翻页，截图按页插入。
 
-运行：backend/.venv/Scripts/python scripts/gen_ruanzhu_docx.py
-输出：docs/软著申请/程序说明书-4-数链医疗数据本体引擎V1.0.docx
-      docs/软著申请/程序说明书-5-数链数据产品交易质保门系统V1.0.docx
+运行：backend/.venv/Scripts/python scripts/gen_ruanzhu_docx.py [件号 ...]
+  不带参数生成全部；只重出某几件时给件号（如 `4 7`）。
+输出：docs/软著申请/程序说明书-<件号>-*.docx（docx 不进 git，本地重建）
 """
 
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 from docx import Document
@@ -24,11 +25,14 @@ GRAY = RGBColor(0x64, 0x74, 0x8B)
 BODY_FONT = "微软雅黑"
 MONO_FONT = "Consolas"
 
-# 说明书 → 截图（页号 → docs/screenshots 文件名）
+# 说明书 → 截图（页号 → docs/screenshots 文件名）。
+# 说明书增删页后页号会移位、新增「界面参见截图」行时须同步，否则该页不出图（渲染时会告警）
 SHOT_MAP = {
     "程序说明书-4-数链医疗数据本体引擎V1.0.md": {
         3: "11-CDM本体页-对象目录.png",
         8: "12-CDM本体页-Ask数链.png",
+        9: "15-CDM本体页-判别路由.png",
+        10: "16-CDM本体页-参数抽取.png",
     },
     "程序说明书-5-数链数据产品交易质保门系统V1.0.md": {
         5: "13-数据要素市场-质保应用.png",
@@ -36,7 +40,16 @@ SHOT_MAP = {
     "程序说明书-6-数链医疗数据治理冲突裁定系统V1.0.md": {
         8: "14-委托方治理台.png",
     },
+    "程序说明书-7-数链医疗智能体决策治理系统V1.0.md": {
+        6: "17-委托方治理台-复核队列.png",
+        8: "18-委托方治理台-规则演化.png",
+    },
 }
+
+
+def doc_no(md_name: str) -> str:
+    """说明书 md 文件名里的件号（程序说明书-4-… → "4"）。"""
+    return md_name.split("-")[1]
 
 
 def set_run_font(run, size=10.5, bold=False, color=INK, font=BODY_FONT):
@@ -143,6 +156,8 @@ def render(md_path: Path, out_path: Path):
                 img = shots.get(page_no)
                 if img:
                     add_image(doc, SHOTS / img)
+                else:
+                    print(f"  !! 第 {page_no} 页写了「界面参见截图」但 SHOT_MAP 未登记该页")
             else:
                 add_para(doc, s)
             i += 1
@@ -152,7 +167,12 @@ def render(md_path: Path, out_path: Path):
 
 
 if __name__ == "__main__":
+    known = {doc_no(name) for name in SHOT_MAP}
+    wanted = sys.argv[1:] or sorted(known)
+    unknown = [w for w in wanted if w not in known]
+    if unknown:
+        sys.exit(f"未知件号：{' '.join(unknown)}（可选：{' '.join(sorted(known))}）")
     for md_name in SHOT_MAP:
-        md_path = DOCS / md_name
-        out = md_path.with_suffix(".docx")
-        render(md_path, out)
+        if doc_no(md_name) in wanted:
+            md_path = DOCS / md_name
+            render(md_path, md_path.with_suffix(".docx"))
