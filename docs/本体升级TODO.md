@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 清单版本 | v1.1 |
-| 状态 | 进行中（WP6 P0、WP1、WP2、WP3、WP4、WP5 已完成并提交；WP7–WP8 待推进） |
+| 状态 | 全部完成并上线（WP1–WP8 全部交付；线上无审核人模拟 certified 快照与术语同义词缺口已于 2026-12-24 二次复验收口；仅 T2.13 等 3 项明确不做的 P2 可选项保持未勾选） |
 | 基线提交 | `4399718`（2026-12-18） |
 | 依据方案 | `docs/本体升级方案.md`、`docs/本体升级决策记录.md` |
 | 对应规格 | `docs/本体升级Spec.md`（v1.1） |
@@ -29,7 +29,7 @@
 | WP5 | 契约门禁、版本化与训练清单持久化 | P1 | 3–4 人日 | ✅ 已完成 | `schema.py`（3.0/指纹/SYSTEM_COLUMNS/业务列映射）、`data/ontology/schema.lock.json`、`scripts/ontology_lock.py`、联邦两路由契约写入、`test_ontology_contracts.py` | `feat(本体): schema 3.0 列级契约映射与传播边口径修正` + `feat(本体): schema.lock.json 版本锁与 ontology_lock 校验脚本` + `feat(联邦): 任务创建持久化本体版本与特征契约哈希` + `test(本体): 新增契约门禁测试（列级/关系/术语/锁/任务）` | 19 项门禁全绿；相关套件 192 passed + 联邦 52 passed；迁移演练（副本 downgrade→upgrade 往返）hpcv_labels 1445/hpcv_residents 1200/hpcv_endoscopies 245 全保留；18 条无规则引用边改标 propagation=False 并说明 |
 | WP6 | 标签防伪造、严格状态机与 ADS 单口径闭环 | **P0** | 3–4 人日 | ✅ 已完成（7.0–7.3 + T6.6 复验） | `pipeline.py`（`simulate_double=False`）、`routers/hpcv.py`（`/pipeline/run` 提权+审计）、状态机校验、`persist_pipeline` 保护、`test_hpcv_label_state.py` | `fix(HPCV): 堵住模拟认证漏洞并严格标签状态机` | 防伪造修复应尽早并行提交；HPCV 相关 76 passed（含新增 9 项），本地库 `hpcv_labels` 仍 1445 全 `prelabel` |
 | WP7 | 前端 `/ontology` 分区呈现 | P1 | 3–4 人日 | ✅ 已完成（T7.1–T7.15） | `frontend/src/app/ontology/`、`api.ts` | `feat(前端): 本体页升级为契约/图谱/训练/术语/传播分区` | |
-| WP8 | 文档、验收与上线 | P1 | 1–2 人日 | ✅ 已完成（T8.1–T8.7；线上库数据态差异已披露待决策） | `docs/本体升级验收报告.md`、线上复验记录 | `docs(本体): 补充升级验收报告与线上复验记录` | |
+| WP8 | 文档、验收与上线 | P1 | 1–2 人日 | ✅ 已完成（T8.1–T8.7；线上库数据态差异已于 12/24 对账闭环） | `docs/本体升级验收报告.md`、线上复验记录 | `docs(本体): 补充升级验收报告与线上复验记录` | 二次复验：三任务 preview `n_rows=0 / n_certified_labels=0`，`q=胃痛` 命中 1 条 |
 
 ---
 
@@ -92,13 +92,13 @@
 
 - [x] **T2.1** 扩展 `CDMRelation` 字段：`resolver_type: str = "fk"`、`dynamic: bool = False`、`propagation: bool = True`（保留 `soft` 等既有字段；不破坏已有构造调用）。
 - [x] **T2.2** 新增 **7 条**关系边（28 → **35**，逐条对齐 Spec §3.3 表格；原计划中 `screening_endoscopy`/`screening_followup`/`treatment_retest_screening`/`condition_term`/`medication_term` 因代码无真实桥键/未核定编码已删除，**不得**再加入）：
-  - [ ] `followup_endoscopy`（`referral_followup → endoscopy_exam`，soft，`referral_no`，实测 245/245 命中）
-  - [ ] `endoscopy_label`（`endoscopy_exam → cohort_label`，soft，`resident_id` + `label_type=="内镜分级"`）
-  - [ ] `cohort_label_ads`（`cohort_label → hpcv_cohort`，fk，`cohort_label.resident_id == hpcv_cohort.id` 逻辑外键）
-  - [ ] `patient_governed_record`（`patient → governed_record`，soft，`governed_records.user_id` 归一化）
-  - [ ] `product_exchange_app`（`data_product → exchange_app`，soft，`exchange_applications.product_id` 无物理 FK）
-  - [ ] `observation_term`（`observation → terminology`，soft、`propagation=False`，仅 `OBSERVATION_LOINC` 6 项）
-  - [ ] `propagation_event_source`（`propagation_event → *`，dynamic，`target="*"`）
+  - [x] `followup_endoscopy`（`referral_followup → endoscopy_exam`，soft，`referral_no`，实测 245/245 命中）
+  - [x] `endoscopy_label`（`endoscopy_exam → cohort_label`，soft，`resident_id` + `label_type=="内镜分级"`）
+  - [x] `cohort_label_ads`（`cohort_label → hpcv_cohort`，fk，`cohort_label.resident_id == hpcv_cohort.id` 逻辑外键）
+  - [x] `patient_governed_record`（`patient → governed_record`，soft，`governed_records.user_id` 归一化）
+  - [x] `product_exchange_app`（`data_product → exchange_app`，soft，`exchange_applications.product_id` 无物理 FK）
+  - [x] `observation_term`（`observation → terminology`，soft、`propagation=False`，仅 `OBSERVATION_LOINC` 6 项）
+  - [x] `propagation_event_source`（`propagation_event → *`，dynamic，`target="*"`）
 - [x] **T2.3** 新增 `ISOLATED_EXEMPT: dict[str, str]`（默认空，若确有无关联对象则写明原因）与 `NEIGHBOR_UNSUPPORTED: dict[str, str]`（默认空）；导出给测试使用。
 - [x] **T2.4** 检查对象连通性：除 `propagation_event`（动态边）外，31 个对象全部有入边或出边；`terminology`、`exchange_app`、`governed_record` 由 T2.2 消除孤立。
 - [x] **T2.4b** 更新 `tests/test_ontology.py::test_relations_reference_defined_objects`：对 `dynamic=True` 或 `target=="*"` 的动态边跳过 `target in CDM_OBJECTS` 断言，非动态边仍严格校验；断言 `len(CDM_RELATIONS) == 35`（或在 WP5 门禁中断言）且不存在已删除的 5 个 key。
@@ -108,29 +108,29 @@
 - [x] **T2.5** 重构 `neighbors` 为 `NEIGHBOR_RESOLVERS` 注册表分派；返回新增 `supported: bool`、`notes: list[str]`、`reason: str`（原 `nodes/edges/counts/relations_used` 字段与结构保持不变）；`supported=false` **仅表示未实现**（固定中文 `reason`），已实现但无关联返回 `supported=true`、`nodes=[]`、`notes` 说明。
 - [x] **T2.6** 未注册对象兜底：`supported=false`、`reason="邻接解析尚未实现"`、空 nodes/edges（保留兜底能力；本轮 CI 目标为无未注册对象）。
 - [x] **T2.7** 实现/补齐以下对象 resolver（逐项对齐 Spec §4.4.1 表格）：
-  - [ ] `hospital`（`hospital_encounter` 软关联、`hospital_node`、`hospital_job`）
-  - [ ] `encounter`（回指 patient + `encounter_condition`）
-  - [ ] `condition` / `medication`（仅回指患者/就诊，`notes` 说明未建术语绑定，不产生 `*_term` 边）
-  - [ ] `observation`（回指患者/就诊 + `observation_term`，仅 6 项 LOINC 映射）
-  - [ ] 9 类患者归属对象（沿用现有 `_OWNER_MODELS` 回指 + 新边，如 `archive_record`/`archive_document` 保持现有边）
-  - [ ] `policy`（`eeg_policy`、`imaging_policy` soft；按 `policy_link_count` 留痕，无实例返回空 + notes；不建临床边）
-  - [ ] `data_product`（`product_transaction` 下游 + `product_exchange_app`）
-  - [ ] `transaction`（`product_transaction` 入 + `transaction_payment` 出）
-  - [ ] `payment_order`（`transaction_payment` 回指）
-  - [ ] `federation_job`（`hospital_job` + 经 `distributed_job_updates` 的 `node_job`）
-  - [ ] `federated_node`（`hospital_node` 回指 + `node_job`）
-  - [ ] `propagation_event`（动态边解析 `source_object` 到目标对象节点）
-  - [ ] `exchange_app`（`product_exchange_app` 回指产品）
-  - [ ] `governed_record`（`patient_governed_record` 回指患者）
-  - [ ] `terminology`（仅经 `observation_term` 返回 observation 或明确 notes 说明）
-  - [ ] `cohort_resident`（6 条出边全展开；可选 `?types=` 过滤；上限 50）
-  - [ ] `screening_visit`（仅回指居民 + `cohort_resident_screening_visit`；`notes` 说明无 `referral_no`/日期桥键）
-  - [ ] `endoscopy_exam`（回指居民 + `followup_endoscopy` 入边 + `endoscopy_label`）
-  - [ ] `cohort_label`（回指居民 + `endoscopy_label` 入边 + `cohort_label_ads`）
-  - [ ] `eradication_treatment`（仅回指居民 + `cohort_resident_treatment` 入边；不连筛查）
-  - [ ] `referral_followup`（回指居民 + `followup_endoscopy` 出边）
-  - [ ] `hpcv_cohort`（`cohort_resident_cohort` 入边 + `cohort_label_ads` 入边）
-  - [ ] `patient`（委托现有 `patient_graph` 不变）
+  - [x] `hospital`（`hospital_encounter` 软关联、`hospital_node`、`hospital_job`）
+  - [x] `encounter`（回指 patient + `encounter_condition`）
+  - [x] `condition` / `medication`（仅回指患者/就诊，`notes` 说明未建术语绑定，不产生 `*_term` 边）
+  - [x] `observation`（回指患者/就诊 + `observation_term`，仅 6 项 LOINC 映射）
+  - [x] 9 类患者归属对象（沿用现有 `_OWNER_MODELS` 回指 + 新边，如 `archive_record`/`archive_document` 保持现有边）
+  - [x] `policy`（`eeg_policy`、`imaging_policy` soft；按 `policy_link_count` 留痕，无实例返回空 + notes；不建临床边）
+  - [x] `data_product`（`product_transaction` 下游 + `product_exchange_app`）
+  - [x] `transaction`（`product_transaction` 入 + `transaction_payment` 出）
+  - [x] `payment_order`（`transaction_payment` 回指）
+  - [x] `federation_job`（`hospital_job` + 经 `distributed_job_updates` 的 `node_job`）
+  - [x] `federated_node`（`hospital_node` 回指 + `node_job`）
+  - [x] `propagation_event`（动态边解析 `source_object` 到目标对象节点）
+  - [x] `exchange_app`（`product_exchange_app` 回指产品）
+  - [x] `governed_record`（`patient_governed_record` 回指患者）
+  - [x] `terminology`（仅经 `observation_term` 返回 observation 或明确 notes 说明）
+  - [x] `cohort_resident`（6 条出边全展开；可选 `?types=` 过滤；上限 50）
+  - [x] `screening_visit`（仅回指居民 + `cohort_resident_screening_visit`；`notes` 说明无 `referral_no`/日期桥键）
+  - [x] `endoscopy_exam`（回指居民 + `followup_endoscopy` 入边 + `endoscopy_label`）
+  - [x] `cohort_label`（回指居民 + `endoscopy_label` 入边 + `cohort_label_ads`）
+  - [x] `eradication_treatment`（仅回指居民 + `cohort_resident_treatment` 入边；不连筛查）
+  - [x] `referral_followup`（回指居民 + `followup_endoscopy` 出边）
+  - [x] `hpcv_cohort`（`cohort_resident_cohort` 入边 + `cohort_label_ads` 入边）
+  - [x] `patient`（委托现有 `patient_graph` 不变）
 - [x] **T2.8** 实现去重与悬空边约束：节点按 id 去重、边按 `(source,target,relation)` 去重、只保留两端都在本次 nodes 中的边；每类节点上限沿用 `MAX_NODES_PER_TYPE=50`。
 - [x] **T2.9** 实现软关联匹配规则（Spec §5.1）：`followup_endoscopy` 要求 `referral_no` 非空且两端均匹配；`endoscopy_label` 按 `resident_id` + `label_type=="内镜分级"`；`patient_governed_record` 对 `user_id` 归一化；`product_exchange_app` 按 `product_id`；`observation_term` 仅匹配 `OBSERVATION_LOINC` 6 项且 `propagation=False`。所有软边空结果 `supported=true` + `notes` 说明口径。
 - [x] **T2.10** 新增 `resident_graph(db, resident_id)`：复用同一组装逻辑（只读；节点 7 类 + 仅基于真实桥键的边，仅保留两端在节点集内的边；居民不存在返回 `None` 由路由转 404）；**安全加固**：`hpcv_consents.datause` 未授权返回 403 信号、`followup` 未授权不返随访节点、成功读取审计（无 PHI）、30 次/分限流（429）、字段最小化（不返 age/gender/community/district/诊断病理原文/`label_value` 明文，`cohort_label` 仅类型+状态，`summary` 通用文案）。
@@ -165,10 +165,10 @@
 - [x] **T3.2** `execute_event` 改用 `EVENT_SOURCE_OBJECT` 为**目录规则事件**生成 `source_object=f"{canonical_key}:{source_ref}"`；写入前断言 key ∈ `CDM_OBJECTS`；修正旧的 `product:`/`cohort:` 前缀不一致（读取旧事件不报错，新目录事件一律规范）；**动态注册 resolver 的事件**（`conflict.adjudicated`、`triage.reviewed`、`rule.activated|retired|rejected` 及历史 `conflict:` 前缀事件）沿用既有 `prefix:ref` 逻辑，不强制前缀 ∈ `CDM_OBJECTS`（可标 `source_cdm=false`），避免打断既有业务。
 - [x] **T3.3** 扩展 `PropagationRule`：新增 `relations: tuple[str, ...]`、`actions: tuple[str, ...]`；补齐现有 6 条规则的 `relations/actions` 声明（Spec §5.2 表格 1–6；规则 7–10 按实际修正）。
 - [x] **T3.4** 新增 4 条 HPCV 规则及 resolver（Spec §5.2 表格 7–10，**已按真实桥键修正**）：
-  - [ ] `screening.positive`：查 `screening_visit` 阳性 → 经 `cohort_resident_screening_visit` 对所属居民 `flag_review`/`notify`（无 `referral_no`/日期桥键，不直接圈内镜/随访，note 说明）
-  - [ ] `endoscopy.graded`：查 `endoscopy_exam` → 经 `endoscopy_label` 标记 `cohort_label` 待复核/待认证、经 `followup_endoscopy` 对存在的 `referral_followup` 标记复核
-  - [ ] `label.certified`：查 `cohort_label` → 经 `cohort_label_ads` 标记 `hpcv_cohort` 同步导出复核、经 `cohort_resident_label` 通知居民、经 `endoscopy_label` 通知关联内镜
-  - [ ] `treatment.completed`：查 `eradication_treatment` → 经 `cohort_resident_treatment` 通知/标记居民（不直接圈筛查记录，note 说明）
+  - [x] `screening.positive`：查 `screening_visit` 阳性 → 经 `cohort_resident_screening_visit` 对所属居民 `flag_review`/`notify`（无 `referral_no`/日期桥键，不直接圈内镜/随访，note 说明）
+  - [x] `endoscopy.graded`：查 `endoscopy_exam` → 经 `endoscopy_label` 标记 `cohort_label` 待复核/待认证、经 `followup_endoscopy` 对存在的 `referral_followup` 标记复核
+  - [x] `label.certified`：查 `cohort_label` → 经 `cohort_label_ads` 标记 `hpcv_cohort` 同步导出复核、经 `cohort_resident_label` 通知居民、经 `endoscopy_label` 通知关联内镜
+  - [x] `treatment.completed`：查 `eradication_treatment` → 经 `cohort_resident_treatment` 通知/标记居民（不直接圈筛查记录，note 说明）
   - 约束：新规则 actions 仅 `flag_review`/`notify`；源对象不存在返回 None → 路由 404 且不写事件；规则 `relations` 不得引用已删除的 5 个 key。
 - [x] **T3.5** 新增动作目录 `ACTIONS: list[ActionSpec]`（`update/flag_review/notify`，含 `label/description/requires_review`）；`applied` 语义与 Spec §5.3 对齐。
 - [x] **T3.6** `rules_catalog()`（或现有规则列表函数）返回每条规则的 `label/description/relations/actions`；`resolve`/dry-run 不写库（新增 `apply: bool = False` 或等价机制，保证 `resolve()` 零写入）。
@@ -343,24 +343,24 @@
 - [x] **T7.3** 顶部概要：标题/说明 + `schema_version`/指纹短显示/对象数/关系数（调 `/meta`）；加载错误有提示，不白屏。
 - [x] **T7.4** Tab 结构（6 个：对象与契约 / 关系与图 / 训练契约 / 术语映射 / 变更传播 / 扩展能力；默认「对象与契约」）；保留现有 Ask-数链、回写分级、标杆 KPI、证据透明至「扩展能力」。
 - [x] **T7.5** **对象与契约**：
-  - [ ] 对象目录列表 + 详情属性表新增列：训练契约（T0/T1/T2、feature/label 徽章）、单位、值域、术语绑定、权威来源（Spec §6.2 列顺序）；`neither`/空值显示 `—`。
-  - [ ] 关系入/出边展示，可点击触发 neighbors 查询并在结果区展示节点/边/关系使用列表。
+  - [x] 对象目录列表 + 详情属性表新增列：训练契约（T0/T1/T2、feature/label 徽章）、单位、值域、术语绑定、权威来源（Spec §6.2 列顺序）；`neither`/空值显示 `—`。
+  - [x] 关系入/出边展示，可点击触发 neighbors 查询并在结果区展示节点/边/关系使用列表。
 - [x] **T7.6** **关系与图**：
-  - [ ] 患者跨域图谱（现有能力保留）。
-  - [ ] HPCV 队列图：输入/选择 `resident_id` → 调 `/residents/{id}/graph`，用现有 ECharts 力导向图展示 7 类节点与边（基于真实桥键，无 `screening_endoscopy` 等已删边）；展示节点数/边数/关系使用列表；仅对 `doctor`/`regulator`/`hospital_admin` 展示调用入口，`operator`/403/429/404/空态显示后端固定中文提示。
-  - [ ] 邻接查询结果：**仅当 `supported === false`** 显示提示条“该对象邻接查询暂未实现：{reason}”（禁止 `!supported`，以免旧后端 `undefined` 被误判为不支持）；`supported=true` 空结果展示 `notes`。
+  - [x] 患者跨域图谱（现有能力保留）。
+  - [x] HPCV 队列图：输入/选择 `resident_id` → 调 `/residents/{id}/graph`，用现有 ECharts 力导向图展示 7 类节点与边（基于真实桥键，无 `screening_endoscopy` 等已删边）；展示节点数/边数/关系使用列表；仅对 `doctor`/`regulator`/`hospital_admin` 展示调用入口，`operator`/403/429/404/空态显示后端固定中文提示。
+  - [x] 邻接查询结果：**仅当 `supported === false`** 显示提示条“该对象邻接查询暂未实现：{reason}”（禁止 `!supported`，以免旧后端 `undefined` 被误判为不支持）；`supported=true` 空结果展示 `notes`。
 - [x] **T7.7** **训练契约**：
-  - [ ] 任务列表（3 个任务）→ 选择任务调 preview；统计卡展示 `n_ads_rows`（1200）与 `n_rows`（可训练行数，全 prelabel 为 0）、`n_features`、`n_certified_labels`、`label_status_counts`。
-  - [ ] `label_gap` 用醒目但不误导的提示展示（不得隐藏）；`leakage_check` 以通过/失败标签展示。
-  - [ ] `feature_schema` 表格带 T0/T1/T2 与 role 徽章、单位、值域、术语（`observation.name` 显示 `LOINC:*`，自由文本显示 `—`）；展示 `excluded_t2_columns` 与 `feature_contract_hash`。
+  - [x] 任务列表（3 个任务）→ 选择任务调 preview；统计卡展示 `n_ads_rows`（1200）与 `n_rows`（可训练行数，全 prelabel 为 0）、`n_features`、`n_certified_labels`、`label_status_counts`。
+  - [x] `label_gap` 用醒目但不误导的提示展示（不得隐藏）；`leakage_check` 以通过/失败标签展示。
+  - [x] `feature_schema` 表格带 T0/T1/T2 与 role 徽章、单位、值域、术语（`observation.name` 显示 `LOINC:*`，自由文本显示 `—`）；展示 `excluded_t2_columns` 与 `feature_contract_hash`。
   - [ ] manifest 页面/按钮为可选（可延后，不阻塞 DoD）。
 - [x] **T7.8** **术语映射**：
-  - [ ] 搜索框 + 系统过滤 + 结果列表（调 search）；点击查看概念详情（同义词/出/入关系/出/入映射）；映射区可查 `maps`。
-  - [ ] 重载种子按钮仅 `operator`/`regulator` 角色可见（按现有用户信息 hook 判断），成功后刷新并提示 created/skipped 统计，失败展示错误。
+  - [x] 搜索框 + 系统过滤 + 结果列表（调 search）；点击查看概念详情（同义词/出/入关系/出/入映射）；映射区可查 `maps`。
+  - [x] 重载种子按钮仅 `operator`/`regulator` 角色可见（按现有用户信息 hook 判断），成功后刷新并提示 created/skipped 统计，失败展示错误。
 - [x] **T7.9** **变更传播**：
-  - [ ] 规则下拉展示 `relations` 路径与 `actions` 标签（含 `/actions` 动作目录映射）；源对象引用输入 + 可选 payload JSON + 执行按钮（loading 防重复点击）。
-  - [ ] 结果表：`source_object`（等宽字体）、受影响对象列表、存证哈希；事件列表展示。
-  - [ ] “验证事件链”按钮调 `/events/verify`，展示 `valid/count`；`valid=false` 高亮 `broken_at`。
+  - [x] 规则下拉展示 `relations` 路径与 `actions` 标签（含 `/actions` 动作目录映射）；源对象引用输入 + 可选 payload JSON + 执行按钮（loading 防重复点击）。
+  - [x] 结果表：`source_object`（等宽字体）、受影响对象列表、存证哈希；事件列表展示。
+  - [x] “验证事件链”按钮调 `/events/verify`，展示 `valid/count`；`valid=false` 高亮 `broken_at`。
 - [x] **T7.10** **扩展能力**：原 Ask-数链、智能体回写分级、标杆 KPI、证据透明保持功能不回归。
 - [x] **T7.11** 交互与错误态：所有异步请求有 loading/错误/空态；区域级错误处理（某接口失败不影响其他 Tab）；旧后端缺字段时对新增字段做可选兜底避免白屏。
 - [x] **T7.12** 视觉与性能：继续用现有 Tailwind 卡片与 ECharts，不新增重依赖；Tab 切换/数据加载做懒加载或按需请求；长文本可截断/title 提示。
@@ -387,22 +387,22 @@
 - [x] **T8.2** 更新 `docs/本体驱动模型训练提升方案.md` 顶部状态说明（已落地项/由本方案承接），避免两份文档口径冲突；确认 `docs/本体升级方案.md`、`docs/本体升级Spec.md`、`docs/本体升级TODO.md` 关系边总数 **35** 条口径与实现一致（不得出现 `39` 作为当前口径）。
 - [x] **T8.3** 本地全量回归：`cd backend; python -m pytest -q`（含覆盖率 ≥63%，目标 ≥74%）全绿、1 skipped 以内；记录通过数与覆盖率。
 - [x] **T8.4** 推送 `main`（中文 commit），等待 GitHub Actions：`CI` success、`Deploy to ModelScope` success；若 CI 失败按日志修复后重推。
-- [x] **T8.5**（线上库数据态差异见报告披露，待号主决策线上库口径） 线上复验（带浏览器 UA：`-UserAgent 'Mozilla/5.0'`，base `https://gsym236998-oumed-chain-demo.ms.show`），逐项勾选 Spec §8.3 清单 1–14：
+- [x] **T8.5**（线上库首验数据态差异已于 2026-12-24 二次复验对账闭环，见报告披露①②） 线上复验（带浏览器 UA：`-UserAgent 'Mozilla/5.0'`，base `https://gsym236998-oumed-chain-demo.ms.show`），逐项勾选 Spec §8.3 清单 1–14：
   - [x] `/api/health` 200
   - [x] `/api/ontology/meta` → `schema_version=="3.0"`、指纹非空、`counts.relations==35`
   - [x] `/api/ontology/objects/cohort_label` → 属性含契约字段、顶层 `schema_version`；另核 `encounter.diagnosis`/`condition.description` 的 `term` 为空、`observation.name` 为 `LOINC:*`
   - [x] `/api/ontology/training/tasks` → 3 个任务
-  - [x] `/api/ontology/training/tasks/gastric_risk_t0t1/preview` → `leakage_check=="passed"`、`n_ads_rows==1200`、`excluded_t2_columns` 非空、哈希 `sha256:` 开头均✅；**`n_rows=1198`、`n_certified_labels=1198`（线上库旧数据态，见报告披露①，≠清单预期的 0）**
-  - [!] `/api/ontology/terminology/search?q=胃痛` → 线上 `total:0`（5/5 稳定；线上库旧快照缺该同义词，见报告披露②；本机库已验证命中）
+  - [x] `/api/ontology/training/tasks/gastric_risk_t0t1/preview` → `leakage_check=="passed"`、`n_ads_rows==1200`、`excluded_t2_columns` 非空、哈希 `sha256:` 开头均✅；首验旧快照曾 `n_rows=1198`，**对账后三任务复验均为 `n_rows=0`、`n_certified_labels=0`**（提交 `1684eb8` 先备份后回退无审核人模拟 certified）
+  - [x] `/api/ontology/terminology/search?q=胃痛` → 首验旧快照曾 `total:0`，容器冷启动幂等补种后二次复测 **`total=1`**（命中「上腹痛」，同义词含「胃痛」）
   - [x] `/api/ontology/terminology/maps?source=自建:systolic_bp` → 命中 `LOINC:8480-6`
   - [x] `/api/ontology/propagation/rules` → ≥10 条且每条含 `relations/actions`，无已删边
   - [x] `/api/ontology/actions` → 3 个动作
   - [x] `/api/ontology/propagation/events/verify` → `valid=true`
   - [x] `/api/ontology/residents/HPCV000001/graph` → 线上（`DEMO_MODE=true`）`supported=true`、5 节点 5 边、无敏感字段明文✅；`operator`/`datause` 403 与 429 限流已在本地 `DEMO_MODE=false` 验证（见报告第二节）；线上无鉴权 200 属 DEMO_MODE 预期（披露③）
   - [x] `/ontology`、`/knowledge` → 均 200✅；构建 chunk 含新增模块标识（本机构建验证过）
-  - [!] 线上 `hpcv_labels` 复核 → **线上 certified:1437 / arbitrating:8 / prelabel:0**（三任务 preview 一致；与清单预期「全 prelabel」相反，见报告披露①待号主决策）
+  - [x] 线上 `hpcv_labels` 复核 → **线上现为 `prelabel:1437 / arbitrating:8 / certified:0`**（首验 `certified:1437` 旧模拟快照已安全回退；8 条 `arbitrating` 留合法复核队列）
 - [x] **T8.6** 将线上复验结果、CI/Deploy 运行号、commit 范围写入 `docs/本体升级验收报告.md`；清理临时文件（如 `frontend/in` 等），确认 `git status` 干净。
-- [x] **T8.7**：清单最终状态——WP1–WP8 全部完成（T8.5 线上库数据态差异已如实披露，等号主决策后即可归档） 更新本清单最终状态为全部完成并归档。
+- [x] **T8.7**：清单最终状态——WP1–WP8 全部完成并上线，T8.5 线上库口径差异已按「0 伪造认证标签」原则收口，本清单归档。
 
 ---
 
