@@ -66,6 +66,21 @@ async def lifespan(app: FastAPI):
 
         logging.getLogger(__name__).exception("数据库 schema 迁移失败（应用降级启动）")
 
+    # WP6 后线上持久库卫生收口：把旧模拟管线遗留的「无审核人 certified」在 SQLite
+    # 在线备份（密文保留 + integrity_check）后回退为 prelabel；带 arbiter 的真实人工
+    # 认证绝不动。与 init_db 分置独立 try/except，异常不阻塞启动且不写未备份数据。
+    try:
+        from app.services.hpcv.label_reconcile import reconcile_unattested_certified
+
+        async with async_session() as session:
+            await reconcile_unattested_certified(session)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "存量无审核人 certified 标签对账失败（未做备份的库不会被改写，不阻塞启动）"
+        )
+
     # P3/WP4 本体落库：术语种子幂等写入（优先读取 data/ontology/terminology_seed.json，
     # 缺失/损坏回退内置常量并告警）。与 init_db 分置两个独立 try/except——
     # 术语种子失败只告警不阻塞服务启动（保留常量降级路径）。
