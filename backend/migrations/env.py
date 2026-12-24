@@ -23,8 +23,11 @@ if config.get_main_option("sqlalchemy.url") in (None, "", "driver://user:pass@lo
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
+# 注：disable_existing_loggers=False——Alembic 只配自己的 logger，绝不能禁用
+# 应用已创建的 logger（默认 True 会把启动前导入的所有应用 logger 全部禁掉，
+# 线上表现为应用日志整体哑掉；2026-12-24 回归实测暴露）。
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # add your model's MetaData object here
 # for 'autogenerate' support

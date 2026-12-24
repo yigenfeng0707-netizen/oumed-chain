@@ -113,9 +113,12 @@ def test_run_backup_gfs_rotation(tmp_path):
     out_dir = tmp_path / "backups"
     out_dir.mkdir()
     # 用合法日期序列构造历史文件名（D-20 .. D-1，每天 1 份，避免手算跨月）
-    from datetime import date, timedelta
+    from datetime import UTC, datetime, timedelta
 
-    base = date.today()  # run_backup 以当天时间戳命名，基准必须随日期走（跨天不红）
+    # run_backup 按 UTC 命名（迭代二·C6：库内时间语义全是 UTC 墙钟，命名与之对齐，
+    # 避免本地时区切换/漂移时 GFS 按文件名 strptime 分桶错桶）——测试基准必须同为 UTC，
+    # 否则本地 00:00–08:00（UTC+8）时本地日与 UTC 日不同天导致「今天的新备份必在」误判。
+    base = datetime.now(UTC).date()
     for d in range(20, 0, -1):
         day = (base - timedelta(days=d)).strftime("%Y%m%d")
         (out_dir / f"yibao_{day}_000000_000000.db").write_bytes(b"old")

@@ -218,6 +218,8 @@ _REGISTRY: dict[str, dict[str, dict]] = {
     "federation_jobs": {
         "id": {"category": "其他", "level": 1},
         "task": {"category": "公共卫生", "level": 1, "note": "任务名"},
+        "ontology_version": {"category": "其他", "level": 1, "note": "任务创建时本体版本（可空，历史任务）"},
+        "feature_contract_hash": {"category": "其他", "level": 1, "note": "任务特征契约哈希（可空，历史任务）"},
         "rounds": {"category": "其他", "level": 1},
         "local_epochs": {"category": "其他", "level": 1},
         "dp_sigma": {"category": "其他", "level": 1, "note": "差分隐私参数"},
@@ -245,6 +247,8 @@ _REGISTRY: dict[str, dict[str, dict]] = {
     "distributed_federation_jobs": {
         "id": {"category": "其他", "level": 1},
         "task": {"category": "公共卫生", "level": 1, "note": "任务名"},
+        "ontology_version": {"category": "其他", "level": 1, "note": "任务创建时本体版本（可空，历史任务）"},
+        "feature_contract_hash": {"category": "其他", "level": 1, "note": "任务特征契约哈希（可空，历史任务）"},
         "rounds": {"category": "其他", "level": 1},
         "local_epochs": {"category": "其他", "level": 1},
         "dp_sigma": {"category": "其他", "level": 1, "note": "差分隐私参数"},
@@ -596,6 +600,20 @@ _REGISTRY: dict[str, dict[str, dict]] = {
         "from_key": {"category": "其他", "level": 2, "note": "被合并的源人员键（内部）"},
         "to_resident": {"category": "其他", "level": 1, "note": "归并后主索引"},
         "action": {"category": "其他", "level": 1, "note": "自动合并/人工确认/待核"},
+        "created_at": {"category": "其他", "level": 1},
+    },
+    "training_dataset_manifests": {
+        "id": {"category": "其他", "level": 1},
+        "task": {"category": "其他", "level": 1, "note": "训练任务标识（gastric_risk_t0t1 等）"},
+        "ontology_version": {"category": "其他", "level": 1, "note": "本体版本（3.0）"},
+        "feature_contract_hash": {"category": "其他", "level": 1, "note": "特征契约哈希"},
+        "dataset_version": {"category": "其他", "level": 1, "note": "数据集版本（可空）"},
+        "n_rows": {"category": "其他", "level": 1, "note": "可训练行数（聚合统计）"},
+        "n_features": {"category": "其他", "level": 1, "note": "特征数（聚合统计）"},
+        "n_certified_labels": {"category": "其他", "level": 1, "note": "认证标签数（聚合统计）"},
+        "feature_schema": {"category": "其他", "level": 1,
+                          "note": "特征 schema JSON（聚合元数据，无行级数据与标签明文）"},
+        "created_by": {"category": "其他", "level": 1, "note": "清单创建人（登录身份）"},
         "created_at": {"category": "其他", "level": 1},
     },
     "hpcv_gate_runs": {
