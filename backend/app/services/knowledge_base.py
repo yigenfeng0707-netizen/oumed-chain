@@ -512,7 +512,7 @@ class KnowledgeBase:
 
     @staticmethod
     def _resolve_onnx_dir() -> Path | None:
-        """定位预置 all-MiniLM-L6-v2 ONNX 模型目录（含 model.onnx + tokenizer.json）。"""
+        """定位预置 all-MiniLM-L6-v2 ONNX 模型目录（含 model.onnx + vocab.txt/tokenizer.json）。"""
         candidates: list[Path] = []
         env_dir = os.environ.get("CHROMA_ONNX_MODEL_DIR", "").strip()
         if env_dir:
@@ -529,7 +529,9 @@ class KnowledgeBase:
             Path(os.path.expanduser("~")) / ".cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx",
         ]
         for cand in candidates:
-            if (cand / "model.onnx").is_file() and (cand / "tokenizer.json").is_file():
+            if (cand / "model.onnx").is_file() and (
+                (cand / "vocab.txt").is_file() or (cand / "tokenizer.json").is_file()
+            ):
                 return cand
         return None
 
@@ -554,31 +556,126 @@ class KnowledgeBase:
         except Exception as e:  # noqa: BLE001
             logger.debug("ONNX 缓存路径探测失败（忽略）: %s", e)
 
+    @staticmethod
+    def _is_chinese_char(cp: int) -> bool:
+        return (
+            0x4E00 <= cp <= 0x9FFF
+            or 0x3400 <= cp <= 0x4DBF
+            or 0x20000 <= cp <= 0x2A6DF
+            or 0x2A700 <= cp <= 0x2B73F
+            or 0x2B740 <= cp <= 0x2B81F
+            or 0x2B820 <= cp <= 0x2CEAF
+            or 0xF900 <= cp <= 0xFAFF
+            or 0x2F800 <= cp <= 0x2FA1F
+        )
+
+    @classmethod
+    def _bert_tokenize(cls, text: str, vocab: dict[str, int], max_tokens: int = 256) -> list[int]:
+        """BERT uncased WordPiece 分词（纯 Python，对齐 all-MiniLM-L6-v2）。
+
+        不依赖 tokenizers 库（其各版本 Python API 变动会导致在线环境
+        encode/enable_truncation 缺失）；只用镜像预置的 vocab.txt。
+        """
+        import unicodedata
+
+        def is_ws(ch: str) -> bool:
+            if ch in (" ", "\t", "\n", "\r"):
+                return True
+            return unicodedata.category(ch) == "Zs"
+
+        def is_control(ch: str) -> bool:
+            if ch in ("\t", "\n", "\r"):
+                return False
+            return unicodedata.category(ch).startswith("C")
+
+        def is_punct(ch: str) -> bool:
+            cp = ord(ch)
+            if (33 <= cp <= 47) or (58 <= cp <= 64) or (91 <= cp <= 96) or (123 <= cp <= 126):
+                return True
+            return unicodedata.category(ch).startswith("P")
+
+        def strip_accents(s: str) -> str:
+            s = unicodedata.normalize("NFD", s)
+            return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+        cleaned = []
+        for ch in text or "":
+            cp = ord(ch)
+            if cp == 0 or cp == 0xFFFD or is_control(ch):
+                continue
+            if is_ws(ch):
+                cleaned.append(" ")
+            elif cls._is_chinese_char(cp):
+                cleaned.append(" " + ch + " ")
+            else:
+                cleaned.append(ch)
+        basic_tokens: list[str] = []
+        for token in "".join(cleaned).split():
+            token = strip_accents(token.lower())
+            buf: list[str] = []
+            for ch in token:
+                if is_punct(ch):
+                    if buf:
+                        basic_tokens.append("".join(buf))
+                        buf = []
+                    basic_tokens.append(ch)
+                else:
+                    buf.append(ch)
+            if buf:
+                basic_tokens.append("".join(buf))
+
+        ids: list[int] = [101]  # [CLS]
+        unk = vocab.get("[UNK]", 100)
+        for token in basic_tokens:
+            if len(token) > 100:
+                ids.append(unk)
+                continue
+            start = 0
+            while start < len(token):
+                end = len(token)
+                piece_id = None
+                while start < end:
+                    piece = token[start:end]
+                    if start > 0:
+                        piece = "##" + piece
+                    if piece in vocab:
+                        piece_id = vocab[piece]
+                        break
+                    end -= 1
+                if piece_id is None:
+                    ids.append(unk)
+                    break
+                ids.append(piece_id)
+                start = end
+        ids.append(102)  # [SEP]
+        if len(ids) > max_tokens:
+            ids = ids[: max_tokens - 1] + [102]
+        return ids
+
     def _onnx_embed(self, texts: list[str]) -> list[list[float]]:
         """自实现 ONNX 嵌入（all-MiniLM-L6-v2，mean pooling + L2 归一化）。
 
-        不依赖 chromadb 的 tokenizer 包装（其 enable_truncation 等 API 与部分
-        tokenizers 版本不兼容）；只用 tokenizers.Tokenizer.from_file + encode
-        与 onnxruntime.InferenceSession，跨版本稳定。模型文件来自镜像预置。
+        不依赖 chromadb 的 tokenizer 包装与 tokenizers 库（各版本 API 变动
+        会导致在线环境 encode/enable_truncation 缺失）；使用纯 Python BERT
+        WordPiece（vocab.txt）+ onnxruntime.InferenceSession。模型文件来自镜像预置。
         """
         import numpy as np
         import onnxruntime as ort
-        from tokenizers import Tokenizer
 
         state = self._onnx_state
         if state.get("session") is None:
             model_dir = self._resolve_onnx_dir()
             if model_dir is None:
-                raise RuntimeError("未找到预置 ONNX 嵌入模型文件（model.onnx/tokenizer.json）")
-            tok = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
-            # 清掉 tokenizer.json 内嵌的 padding/truncation 配置（部分模型配置
-            # 会默认补齐到固定长度且把 pad 标成真实 token，污染 mean pooling）；
-            # 截断与补齐由下方按 ids[:256] 与 attention mask 手动控制。
-            for fn_name in ("no_padding", "no_truncation"):
-                try:
-                    getattr(tok, fn_name)()
-                except Exception:  # noqa: BLE001
-                    pass
+                raise RuntimeError("未找到预置 ONNX 嵌入模型文件（model.onnx/vocab.txt）")
+            vocab: dict[str, int] = {}
+            vocab_path = model_dir / "vocab.txt"
+            if vocab_path.is_file():
+                for i, line in enumerate(
+                    vocab_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+                ):
+                    vocab[line.strip()] = i
+            if not vocab:
+                raise RuntimeError("预置 ONNX 模型缺少 vocab.txt，无法分词")
             so = ort.SessionOptions()
             so.log_severity_level = 3
             so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -587,27 +684,24 @@ class KnowledgeBase:
                 sess_options=so,
                 providers=ort.get_available_providers(),
             )
-            state["tokenizer"] = tok
+            state["vocab"] = vocab
             state["session"] = sess
             state["input_names"] = {i.name for i in sess.get_inputs()}
-            logger.info("内置 ONNX 嵌入模型已加载: %s", model_dir)
+            logger.info("内置 ONNX 嵌入模型已加载: %s（词表 %d）", model_dir, len(vocab))
 
-        tok = state["tokenizer"]
         sess = state["session"]
+        vocab = state["vocab"]
         input_names = state["input_names"]
         out: list[list[float]] = []
         max_tokens = 256
         batch_size = 16
         for start in range(0, len(texts), batch_size):
             batch = texts[start:start + batch_size]
-            encs = [tok.encode(t or " ") for t in batch]
-            id_lists = [e.ids[:max_tokens] for e in encs]
+            id_lists = [self._bert_tokenize(t or " ", vocab, max_tokens) for t in batch]
             maxlen = max((len(x) for x in id_lists), default=1) or 1
             input_ids = np.zeros((len(batch), maxlen), dtype=np.int64)
             attention = np.zeros((len(batch), maxlen), dtype=np.int64)
             for r, ids in enumerate(id_lists):
-                if not ids:
-                    ids = [0]
                 input_ids[r, :len(ids)] = ids
                 attention[r, :len(ids)] = 1
             feeds = {
